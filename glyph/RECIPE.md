@@ -1,6 +1,6 @@
 # Glyph
 
-An icon-first window for watching coding agents. A dark rail on the left lists every machine, project and tab. A strip on top holds the shown project's tabs. A floating window copies files from one machine to another. A list has the projects you closed, to open one again. A program is its logo, a state is a color and a motion, and a button is an icon. Words are kept for names and for what tells two agents apart. The colors are Catppuccin Mocha.
+An icon-first window for watching coding agents. A dark rail on the left lists every machine, project and tab. A strip on top holds the shown project's tabs. A floating window copies files from one machine to another, and a panel beside the panes shows the folder of the pane you are in. A list has the projects you closed, to open one again. A program is its logo, a state is a color and a motion, and a button is an icon. Words are kept for names and for what tells two agents apart. The colors are Catppuccin Mocha.
 
 ![Glyph](preview.png)
 
@@ -46,6 +46,21 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - Each pane is a card: 12px corners, a 1px border, `#b4befe66` when focused, 8px apart.
 - Its 28px header shows the program's logo, the folder when it isn't the project's own, the branch, and the agent's state at the right.
 
+**Files panel**
+
+- The panel beside the panes, 368px wide, as a card with 10px corners and a 1px border. Changes is the other page of that panel.
+- A 40px head: the way down to the folder on show, as the transfer window draws it, then four 24px buttons: find (a magnifier), read again (a rim that turns forward), fold every folder (two chevrons closing on a line), and back to this pane's folder (a sight), which is in the accent while the panel shows another folder.
+- The tree: 26px rows, a 12px chevron for a folder, an open or closed folder or a file at 14px, the name at 12.5px. Each level stands in 14px, with a 1px line in `#313244` down from the chevron of the folder it is in.
+- git's state is a color. A file's name and its letter at the row's end are green (`#a6e3a1`) and "A" when new or added, peach (`#fab387`) and "M" when changed, red (`#f38ba8`) and "U" when in conflict. A deleted file keeps its row, struck through in red with "D". These are the Changes panel's colors and letters.
+- A folder that holds changes wears a 6px dot at its row's end, in the color of the most urgent state inside it, however deep: red, then peach, then green.
+- The file on show is tinted with the accent (`#cba6f7` at 20%), its icon in the accent. The row the arrow keys are on has a 1px outline in `#45475a`.
+- At most 200 rows. When there are more, the head says "200 / 1734" before its buttons, and a line under the rows "200 of 1734 rows shown: fold folders, or find by name, for the rest". A folder of more entries than are read puts a + on both, and says under its own row "The first 1000 are listed: find by name for the rest".
+- A path being typed, or a word being found, takes the place of the way down, in a field with an accent border. After a path that can't be read the border is peach. The find field has a magnifier and a clear button of its own, and the find button is not there while it is open.
+- With a word found, the tree gives way to the files found: a file icon, the name with the letters found in the accent, then its folder at 11.5px in the dim grey. The first has the outline. At most 150 rows, and under them "150 of 812 shown".
+- A file on show takes the panel's lower half, under the tree: a 32px head with its icon, its name and letter in git's color, and three buttons (copy its path, the whole panel, close), then its text in the terminal's font at 12px, with line numbers and colors. The copy button wears a tick for 1.5 s after it copied.
+- Loading is a turning ring, in place of a folder's chevron while it is read. An empty folder reads "Empty", one that can't be read says why in one peach line, and "No folder" stands for a pane with none.
+- Files dragged in from outside the app light the folder they would land in: its row takes a 1px accent outline and the accent at 15%, or for the folder on show the whole tree takes an accent border and the accent at 10%.
+
 **Empty page**
 
 - A project whose last tab was closed, or ended by itself, shows a 56px tile, its name at 16px, and a larger dashed pill of the same launchers, centered.
@@ -82,14 +97,21 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - A floating window, 880 by 560px, on chrome `#11111b`: a 40px head, and under it two sides with a round 38px arrow between them.
 - Each side, from the top:
   - Every machine as a 24px chip: a laptop or server icon and its name at 12px. The machine the side shows is raised (`#313244`).
-  - 22px tiles for places on that machine: home as a house, the top folder as "/", then each project there.
-  - The way down to the folder on show, at 12px, starting from the house or from "/".
+  - 22px tiles for places on that machine: home as a house, the top folder as "/", then each project there. On a Windows computer or machine the top folder is the top of the drive the folder on show is on, drawn as its letter ("C:").
+  - The way down to the folder on show, at 12px, starting from the house, from "/", or on Windows from the drive ("C:"), in a 22px box whose edge shows under the pointer. At the row's right end is the find box, a magnifier.
   - The folder as a card of 26px rows: a folder or file icon, the name at 12.5px, a file's size at 11px, a folder's chevron. Folders come first, and names that start with a dot come last and dim.
+  - At most 150 rows. When there are more, a line at 12px under them says how many are drawn of how many there are: "150 of 420 shown". A folder of more entries than are read has a + on the total: "150 of 1000+ shown".
+  - While a side draws fewer rows than it has, the end of the way down says it too, before the magnifier, at 11px in the dim grey: "150 / 420", or "150 / 1000+".
+- A path being typed takes the place of the way down, in a field with an accent border. After a path that can't be read the border is peach.
+- The find box opens into a field 150px wide: a magnifier, what is typed, and an × once something is. Its border takes the accent while it has the keyboard. Short of room, the parts of the way down before the folder on show are cut first.
+- With something typed in it, the list has only the names found, the best first, with the letters found in the accent. The first row has a 1px outline in `#45475a`: it is the one Enter takes. When no name is found the list reads "Nothing by that name".
 - A picked row is tinted with the accent (`#cba6f7` at 20%).
 - The arrow is dashed, with two opposed arrows, while nothing is picked. With rows picked it is filled with the accent and points at the other side. With more than one picked it wears their number in a 16px badge.
 - Between two other machines the arrow wears a second 16px badge at its foot, for the way the copy would go: a laptop while it would pass through this computer, a bolt in the accent once a password is typed in the head's field (below) and it would be a direct copy.
-- Picked rows being carried to the other side are faint in their place. A 26px chip by the pointer shows the first of them and how many more. While they are over the other side, its list is filled with the accent at 10%.
-- The side that would take the files gets an accent border. Dashed rows on top of its list are what would land there, at most four and then a count. A row that would be replaced gets a dashed outline.
+- Picked rows being carried to the other side are faint in their place. A 26px chip by the pointer shows the first of them and how many more. While they are over the other side, its list is filled with the accent at 10% and its border is solid.
+- Over a folder's row there, that row takes a 1px accent outline and the accent at 15%, with its folder icon in the accent, and the list is not filled.
+- Files dragged over the window from outside the app light the list, or the folder's row, under the pointer in the same way, on either side.
+- The side that would take the files gets an accent border. A row that would be replaced gets a dashed outline, except while a folder's row of that side is lit.
 - A copy under way is a pill in the head: a 16px orb with the turning blue arc, its first name and how many more, the machine it goes to, and scp's own figures at 11.5px: its speed, and for a single file its percent before that and the time left after ("42%  11.2MB/s  00:07 left"). One that failed wears the peach ring and "!".
 - The picture in the orb is the way the copy goes: an arrow when this computer is one of its two ends, a laptop when it passes through this computer between two other machines, and a bolt when it goes directly from one of them to the other.
 - A direct copy does not pass through this computer, and takes a password ("Moving files" below).
@@ -215,13 +237,47 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 **Panes**
 
 - Hover a pane's header for split right, split down and close. Zoom shows only when the tab has other panes.
-- Files and Changes in the bar open Herdr's panels beside the panes.
+- Files and Changes in the bar open the panel beside the panes, on glyph's Files panel or on Herdr's Changes panel.
+
+**The Files panel**
+
+- It shows the folder of the pane that has the keyboard, on that pane's machine. Another pane, or the same pane after a `cd`, brings that folder, with the folders that were open there and the file that was on show last time.
+- Click a folder's row to open it or close it, and double-click it to make it the folder on show. The folder left is kept as it was before the double-click. Closing a folder closes the folders inside it. The fold button closes them all.
+- Click a part of the way down to go there, the last part to read the folder again. Click the box beside the parts to type a path: it holds the folder's whole path, all of it picked. Enter goes there once that machine has read it. `~`, a path from the folder on show and `..` work, as in the transfer window. A file's path shows its folder with that file on show. A path that can't be read leaves the field open in peach, and a notice says why. Esc closes the field and goes nowhere.
+- A folder gone to by hand stays until the pane with the keyboard changes, or its folder does, or until the button back to this pane's folder, lit while the panel is elsewhere.
+- Click a file to show it under the tree. The head's buttons copy its path, give it the whole panel and back, and close it. A binary file, one that is over 1 MiB or one that is gone says so in one line.
+- Click the magnifier, or type, to find a file by name under the folder on show, all the way down, not only in the open folders. Every character typed has to be in a name, in that order, as in the transfer window's find. Enter shows the first file found, a click that one, and the folders down to it open in the tree. Esc empties the find and the tree is back.
+- In a git repo the find goes through the files git knows or would add (`git ls-files`), elsewhere through what a walk of the folder finds, skipping `.git` and `node_modules`. Of a big tree it takes the first 5000 and says so. Where neither can be had, it goes through the files of the open folders and says so.
+- Drag any row onto a terminal: its path is pasted there, without Enter, in single quotes when it has a space.
+- Drop files from outside Herdr on a folder's row to copy them into that folder, on a file's row to copy them into the folder it is in, and anywhere else on the tree to copy them into the folder on show. The copy is the transfer window's, with its pill in the bar. A drop replaces nothing: if a name is already there it copies nothing and says so. A folder is never copied into itself.
+- After a click in the panel it has the keyboard. Letters start a find, `/` or `~` a path. Backspace with nothing found goes up a folder. The arrow keys walk the tree: right opens a folder or goes into it, left closes it or goes to the folder it is in, and Enter takes the row they are on, or the first file found. F5 reads everything again. Esc undoes one thing at a time: the path field, then the find, then the file on show, and nothing else.
+- Click the read-again button, or press F5, to read every open folder and git's state at once. It turns while it reads.
+- A folder the panel goes to is read at once, with git's state, whether Herdr's window is in front or not, and so is the folder on show when the panel comes back on show.
+- It notices changes by itself: a watch on the folder on show, on this computer, and a look every 10 s while Herdr's window is in front, the panel on show. A copy that starts or ends is a change too.
 
 **Moving files**
 
 - The transfer button in the bar, or ⇧⌘T, opens the transfer window, and closes it when it is on show. Its left side opens at the shown tab's folder. Its right side opens where it was left. The first time, that is the home of the first other machine in reach when the left side is on this computer, and this computer's home otherwise.
 - Click a machine's chip for its home, a tile for that place, a part of the way down to go back up, and its last part to read the folder again.
+- The button left of the window's ×, or F5, reads both sides again in place: what is picked or found stays where its rows still are. It turns until both sides have answered.
 - A folder opens by its chevron or a double-click.
+- Click the box of the way down beside its parts to type a path, as in a file manager's address bar. The field holds the folder's whole path as that machine writes it, all of it picked. On Windows that is with its drive and `/`: `C:/Users/me`.
+  - Enter goes there once that machine has read it. Meanwhile the side stays as it is.
+  - A path starts with `/`, or with `~` for home on that machine. Anything else is taken from the folder on show, `..` included. Spaces around it, and one pair of quotes around it, are dropped.
+  - On a Windows side a path may be written with either slash. It starts with a drive (`C:\Users`, `c:/work`), with `~`, with `/c/` for drive C as Git's sh writes it, or with a slash alone for the top of the drive on show. Another drive is reached by typing its path.
+  - A file's path shows its folder, with that file picked alone and scrolled into sight. A find that would hide it goes, and when it would be past the 150 rows drawn, its name goes in the find box.
+  - A path that can't be read leaves the side on its folder and the field open with what was typed, in peach, and a notice says why.
+  - Esc closes the field and goes nowhere. So does a click on the side's list, the find box or the password field, which take the keyboard, and going to another folder or machine.
+- Click the magnifier, or type, to find by name on that side. Every character typed has to be in a name, in that order and in any case, but not necessarily next to each other. A space parts words, which each have to be there.
+  - The names found come best first: a word found whole beats scattered letters, then letters at the start of the name beat letters at the start of a word in it (after `.`, `-`, `_`, a space, or a capital after a small letter), which beat letters inside a word, then fewer and shorter gaps win, then the shorter name.
+  - Enter takes the first row: a folder opens, and a file is picked alone.
+  - The × empties the field. Going to another folder or machine empties it too, and reading the folder again keeps it.
+  - Rows the find hides stay picked, and the arrow's number counts them. A ⇧-click range and a sweep take only the rows on show, in the order on show.
+- A side draws its first 150 rows, or the first 150 found. The others are reached by name: the find box goes through every entry read. Rows past the 150 count as rows the find hides: picked, they stay picked, and a ⇧-click range or a sweep never takes them. Hover the count at the end of the way down for how to reach the rest.
+- Typing while no field has the keyboard goes to the side under the pointer, else to the side clicked last, the left one at first. `/` or `~` starts a path there, and any other character a find, whose field then has the keyboard for the rest.
+  - Backspace takes the last character off the find, or with none goes up a folder. At "/" or the top of a drive it does nothing. Enter takes the first row found.
+  - Esc undoes one thing at a time: a path being typed, then the find of the side under the pointer, then the other side's, and then it closes the window. In a field, Esc ends only what that field is doing.
+  - A click on a list's rows, or on its empty part, gives the window the keyboard back, so typing then finds on that side. What is typed in the password field stays there.
 - Picking rows works as in a file manager:
   - Click a row to pick it alone.
   - ⇧-click to pick every row from the last one clicked to this one. With ⌘ held too, they are added to what is picked.
@@ -230,9 +286,12 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
   - Click the one picked row, or the empty part of a list, to let go of everything.
   - A pick on one side lets go of what was picked on the other.
 - Click the arrow to copy what is picked into the other side's folder. It is a copy: nothing is removed from where it was.
-- Or carry the picked rows across: hold one of them, move to the other side and let go there. A row that is not picked is picked and carried by itself when the pointer moves sideways first. Let go anywhere else, nothing is copied.
+- Or carry the picked rows across: hold one of them, move to the other side and let go there. Let go on a folder's row there, they go into that folder. Let go anywhere else, nothing is copied.
+- A row that is not picked is picked and carried by itself when the pointer moves sideways first. Moved down or up first, it sweeps, and once the pointer reaches the other side it is carried by itself: the rows swept on the way are let go. A sweep from the empty part of a list stays a sweep.
 - When a picked name is already there, the first press turns the arrow and those rows red, and a second press within 3 s replaces them. Rows let go on the other side count as a press of the arrow.
-- Drop files from outside Herdr (Finder) on a side to copy them into its folder. A drop replaces nothing: if a name is already there it copies nothing and says so.
+- Rows let go on a folder's row are one gesture, and replace nothing. That folder is read first. If a name is already in it, or it can't be read, nothing is copied, a notice says why, and the rows stay picked.
+- Drop files from outside Herdr (Finder) on a side to copy them into its folder, or on a folder's row to copy them into that folder. A drop replaces nothing: if a name is already there it copies nothing and says so.
+- A folder is never copied into itself, nor into a folder inside it. On one machine, the arrow does nothing while the other side shows a picked folder or a folder inside one, and says so on hover. Carried rows and files dropped from this computer are refused the same way.
 - A copy between two other machines passes through this computer, unless you give it a password. When one of the two can log in to the other with a password, the head shows a field beside the name of the machine whose password it asks for.
 - One of the two is enough. The machine that can log in runs the copy either way: it sends its files to the other, or fetches the other's. The user it logs in as is written before the other machine's name. Hover the bolt for which machine logs in to which.
 - Click the field and type the password. The arrow, or Enter in the field, then starts the copy on one of the two machines, and the files go directly to the other. Left empty, the copy passes through this computer.
@@ -245,7 +304,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - A copy that failed stays in the head. Hover it for scp's last line, click it to dismiss it.
 - Click a copy under way for Herdr's peek at its terminal: scp's own meter, and the way to end it.
 - The window takes the keyboard when it opens, so nothing typed reaches the terminal behind it. Click a terminal to type there again.
-- Drag the window by its head or by any spot that is not a control. Its × or Esc closes it.
+- Drag the window by its head or by any spot that is not a control. Its ×, or Esc once there is nothing left to undo, closes it.
 
 ## Built from
 
@@ -258,7 +317,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
   - `bar`: a block, 42px, `window_drag`, the mod with `{ "role": "bar" }`.
   - `body`: a row, padding 8, gap 8.
     - `main`: a block with `{ "tab": "active" }`. Pane frames: gap 8, radius 12, `lone: true`, header 28px on top, always shown, the mod with `{ "role": "pane" }`.
-    - `panel`: a hidden column, 368px (280 to 900), holding the stack `panel-body` of Herdr's `files` and `changes`.
+    - `panel`: a hidden column, 368px (280 to 900), holding the stack `panel-body`: `files`, the mod with `{ "role": "files" }`, and Herdr's `changes`.
 
 **Theme**
 
@@ -267,21 +326,21 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 **Mod**
 
 - `mods/glyph/`, whose `mod.json` is `{ "place": "none", "title": "Glyph" }`.
-- `main.js` picks a part from `props().role`: `rail.js`, `bar.js`, `pane.js`, `menu.js` (a popup the mod opens for a tab), `goto.js` (the Go-to list, a popup the bar opens), `wants.js` (the list of the tabs that need you or that finished, a popup the bell and the tick open), `history.js` (the list of closed projects, a popup the rail and the bar open) or `blank.js` (a project's empty page, as a tab's only pane).
+- `main.js` picks a part from `props().role`: `rail.js`, `bar.js`, `pane.js`, `files.js` (the Files panel), `menu.js` (a popup the mod opens for a tab), `goto.js` (the Go-to list, a popup the bar opens), `wants.js` (the list of the tabs that need you or that finished, a popup the bell and the tick open), `history.js` (the list of closed projects, a popup the rail and the bar open) or `blank.js` (a project's empty page, as a tab's only pane).
 - A part's repeating timers end with its copy: `main.js` ends them when Herdr calls the copy's `close()`, as a popup closes or another layout is shown (`repeat()` in `data.js`). The transfer window's are its own.
 - `data.js` shapes Herdr's lists into machines, projects and tabs. `ui.js` draws the tile, the orb, the bead and the icon button.
-- `transfer.js` is the transfer window, opened as a Herdr window overlay with props `{ "role": "transfer" }`. `copy.js` reads folders, starts, lists and ends copies, and finds out whether one machine can log in to another.
+- `transfer.js` is the transfer window, opened as a Herdr window overlay with props `{ "role": "transfer" }`. `copy.js` reads folders, starts, lists and ends copies, and finds out whether one machine can log in to another. `find.js` matches names against what is typed in a find box, and ranks them.
 - `fonts/`: Nunito Sans SemiBold and Bold, for Linux and Windows, as they come from `github.com/googlefonts/NunitoSans`, with their license beside them (`OFL.txt`, the SIL Open Font License).
-- `icons/`: 34 SVGs on a 24px grid with round strokes, drawn in `currentColor`. Program logos are Herdr's own, from `icons/` in Herdr's home (`~/.config/herdr-app`).
+- `icons/`: 39 SVGs on a 24px grid with round strokes, drawn in `currentColor`. Program logos are Herdr's own, from `icons/` in Herdr's home (`~/.config/herdr-app`).
 
 **From Herdr**
 
 - Reads: `spaces`, `panes`, `terminals`, `agents`, `machines`, `focused`, `layout`, `window`, `settings`, `keys`, `updates`, `theme`, `props`, `knownAgents`, `checking`.
-- Calls: `run`, `hc`, `exec`, `openOverlay`, `closeOverlay`, `nextCommand`, `notify`, `shared`, `setShared`, `setAgentOrder`, `setBadge`.
+- Calls: `run`, `hc`, `exec`, `readTextFile`, `watchFolder`, `openOverlay`, `closeOverlay`, `nextCommand`, `notify`, `shared`, `setShared`, `setAgentOrder`, `setBadge`, and the clipboard (`cx.write_to_clipboard`).
 - Shared values: `space.colors` (the hues, shared with Herdr's Spaces list), `glyph.machines` (the order of the machines, as the rail's drag left them), `new-menu.agents` (read: the agents each machine can start, as Herdr's `new-menu` mod keeps them, for the launchers and the start keys before `knownAgents` has answered), `glyph.blank` (the name and folder an empty project's page shows, noted while its last tab is still there), `glyph.shut` (a close asked of the bar), `glyph.copies` (the copies under way and the ones that failed), `glyph.side` (where the transfer window's right side was left), `glyph.routes` (what was last learned of the direct way between two machines), `glyph.history` (the projects that were closed, the last one first).
 - Kept in the rail's `localStorage`: `seen` (since when each tab has rested), `folded` (the folded machines) and `tucked` (the folded projects). Kept in the bar's: `notes` (what each open project would be listed as if it closed now). Each place the layout puts the mod is a copy with a `localStorage` of its own.
 - Commands: `tab.select`, `tab.new`, `tab.close`, `tab.settle`, `tab.move`, `tab.next`, `tab.prev`, `space.select`, `space.new`, `space.move`, `pane.focus`, `pane.split`, `pane.zoom`, `pane.close`, `terminal.peek`, `overlay.close`, `mod.open`, `layout.resize`, `layout.select`, `layout.show`, `layout.hide`, `app.settings`, `window.minimize`, `window.maximize`, `window.close`.
-- Herdr's own mods, opened as they are: `menu` (the project menu), `prompt` (rename), `new-menu`, `machine-add`, `files`, `changes`.
+- Herdr's own mods, opened as they are: `menu` (the project menu), `prompt` (rename), `new-menu`, `machine-add`, `changes`.
 - `setAgentOrder` follows the rail, so `agent.next` and `agent.prev` walk it top to bottom.
 
 **Programs**
@@ -290,13 +349,16 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - Marking finished tabs as read runs `hc label <terminal> herdr.seen=<turn>` for each of their agents that finished, sub-agents included, and `hc get <terminal> --json` first for one whose turn Herdr's listing lacks.
 - The bell's and the tick's lists run `hc get <terminal> --json` on a row's agent when Herdr has no time for its tab, once for each row.
 - The rail runs `whoami` on every other machine in reach every 10 s, through Herdr's `exec`, and times it. It goes over the connection Herdr keeps to that machine.
-- The transfer window lists a folder by running `sh` on the machine that side shows, through Herdr's `exec`: a loop over the folder's names and `ls -lnA` for the sizes.
-- A copy is `scp -3 -r -o BatchMode=yes -o ConnectTimeout=20`, started on this computer with `hc run --bg --no-parent --no-notify --label glyph.copy=1`. The window reads its screen with `hc read`. When it ends the bar asks how with `hc get`, reads scp's last lines if it failed, and removes the terminal with `hc rm`.
+- The transfer window lists a folder by running `sh` on the machine that side shows, through Herdr's `exec`: a loop over the folder's names and `ls -lnA` for the sizes. It lists a folder's row the same way when rows or files are let go on it, and a path typed in a side's path field, which may be a file's.
+- A copy is `scp -3 -r -o BatchMode=yes -o ConnectTimeout=20`, started on this computer with `hc run --bg --no-parent --no-notify --label glyph.copy=1`. Between two folders of a Windows computer it is `cp -R`, run the same way by that computer's `sh`. The window reads its screen with `hc read`. When it ends the bar asks how with `hc get`, reads scp's last lines if it failed, and removes the terminal with `hc rm`.
 - With two other machines on the sides, the window finds out whether one can log in to the other:
   - On this computer it runs `ssh -G` for how ssh reaches each machine (user, name, port), `ssh-keygen -F` for the host key on record here, and `getent hosts` or `dscacheutil` for the address behind the name.
   - On each of the two, through Herdr's `exec`, it runs `ssh -V` and one `ssh` to the other with no key, no agent and no password. That attempt is refused, and the refusal says whether the other machine was reached and takes passwords.
 - A direct copy is `scp -r` started on one of the two machines with `hc run --on <machine>` and the same labels. It is given `-F none`, `PubkeyAuthentication=no`, `IdentityAgent=none`, `ControlMaster=no`, `NumberOfPasswordPrompts=1`, and `KnownHostsCommand=/bin/echo * <key>` with empty known-hosts files, so it reads none of that machine's ssh settings and accepts only the host key this computer has on record.
 - The window types the password into that scp's prompt with `hc send`, and ends a copy whose login was refused with `hc kill`.
+- The Files panel reads a folder with the reader the transfer window uses, through Herdr's `exec` on the machine on show. On a Windows computer or machine without `sh` it runs `powershell -NoProfile -NonInteractive -Command` with a script that prints the folder the same way.
+- Every git it runs starts with `--no-optional-locks -c core.fsmonitor=false`, in the folder on show. For git's state that is `rev-parse --show-prefix`, then `status --porcelain=v1 -z --no-renames --untracked-files=all -- .`. Its find runs `ls-files -z --cached --others --exclude-standard`, else `find . -name .git -prune -o -name node_modules -prune -o -type f -print | head -n 5001` through `sh`.
+- It reads a file on show with Herdr's `readTextFile`, and watches the folder on show with `watchFolder`.
 - The mod opens no connection of its own. scp connects to your machines over ssh with your keys, and reads and writes the files you pick. In a direct copy, scp on one of your machines connects to the other with the password you typed. Besides that the mod reads the names and sizes in the folders you browse, the host keys in your known-hosts files, and no other file outside Herdr's home.
 - The password is kept in the window's memory until scp's last prompt has it, or the window closes. It is in no shared value, no `localStorage` and no file.
 
@@ -480,18 +542,62 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - A copy is not a tab and gets no row in the rail: its terminal has no pane and no parent. `hc ls --all --label glyph.copy=1` lists the copies hc still has.
 - The bar says how a copy ended. With another layout on show the copy still runs, and its notice comes when glyph shows again.
 - scp's percent and time left are for the file it is on, so the pill shows them for a single file only. Its speed is shown for any copy. A copy that scp calls stalled says "stalled" in peach where the time left would be.
-- Folders are read by the machine's own `sh`, so only Unix machines can be browsed. A Windows computer has no `sh` unless someone installed one, and a side that shows it says so. One that has an `sh` was not tried. A folder shows its first 1000 entries. A size comes from `ls -l`, and a name with a line break in it shows none.
+- Folders are read by the machine's own `sh`. A Windows computer or machine has one only if someone installed one, most often with Git for Windows. Without it a side that shows this computer says so, and one that shows another machine names it.
+- Git's sh writes a Windows folder as `/c/Users/me`, and takes `/` for Git's own folder. scp and every other Windows program want the drive. So on Windows the window has `sh` print each folder with its drive, and writes every path one way, with `/`: `C:/Users/me`, which Windows' scp, Git's sh and an scp on another machine all take ("Windows machines" in the platform doc). That is why a typed `/` goes to the top of the drive.
+- An `sh` on Windows that can't print a folder with its drive, or a folder on no drive (`\\server\share`), leaves the side with a line that says so, never with a path scp could not take.
+- Herdr starts a program on Windows with a command line, and Git's sh takes a word of it that has no space as a pattern: `c[1].txt` was read as another file, `c1.txt`. So the path a folder is read at, and the paths a copy takes, go inside the script, which has spaces and reaches `sh` whole.
+- Windows' own scp copies from one folder of its computer to another with cmd's `copy` and `xcopy`, without quotes, so a name with a space fails there. Such a copy is that computer's `cp` instead, from the `sh` its folders were read with.
+- A folder's first 1000 entries are read, and a side draws 150 of them. A size comes from `ls -l`, and a name with a line break in it shows none.
 - The app sorts text by letter codes, every capital before every small letter. The mod sorts names itself, whatever their case and with numbers by value.
-- Herdr's manual says a window overlay does not take the keyboard when it opens, and that a mod may. The window takes it as it starts and again 300 ms later, and the password field takes it at a press on the field. Esc is the window's only key besides that field. A layout switch closes it.
+- Herdr's manual says a window overlay does not take the keyboard when it opens, and that a mod may. The window takes it as it starts, and again 300 ms later unless one of its fields has it by then. A field takes it at a press on its box. A layout switch closes the window.
 - ⇧ and ⌘ work without the keyboard: every press tells the mod which keys were held.
 - The window is closed by the bar. The window notes its overlay in a variable of `copy.js` when it starts and clears it when Herdr calls its `close()`, and copies of a mod share its modules. The bar forgets that overlay as it asks for it to close, so a window that did not go is opened again by the next press, not asked twice.
 
+**Typing a path and finding by name**
+
+- A character typed into a field reaches the window's own key handler first, and one that handler kept would never reach the field. So the window acts on a key only while it holds the keyboard itself, not one of its fields. Esc is the one key a field lets through to it, once the field has nothing of its own to dismiss.
+- Herdr tells a field that it got the keyboard or lost it at its next draw. That is how the window knows which field an Esc is for, and that a path field lost the keyboard.
+- A field whose text the window sets says nothing of it, so the window updates the list itself when a character typed to it starts a find.
+- A field that is no longer drawn takes the keyboard with it, and keys then reach nothing in the window. So the window takes the keyboard back when it closes a path field that had it.
+- A path is read by that machine's own `sh`, which also finds `~` there: the window never guesses another machine's home. The folder shown is the one that `sh`'s `cd` lands in, `..` and symbolic links followed as `cd` follows them.
+- Only the last path tried counts. One read after the field closed, or after another try, goes nowhere.
+- Names are matched by whole characters, so an emoji or a letter with its accent is never cut in two. A name a Mac keeps with its accents apart from their letters is found by the accented letter typed. An accent is part of its letter: `e` does not find `é`.
+- The rows are ranked when the words or the folder change, not at each draw: the window is drawn at every move of the pointer while a row is held, and Herdr cuts a draw off after 50 ms.
+- A find goes through the entries the window has, the first 1000 of a folder. In a folder of more, the + stays on the total at the list's foot even when every row found is drawn: the entries not read were not searched.
+- A side draws 150 rows at most. Herdr cuts a draw off after 50 ms, and a row with the letters found in the accent takes twice as long to build as a plain one. With 300 a side, a find on both sides kept the window from being drawn. A list that builds only the rows in sight can't give each row a press, a move, a release and a drop of its own, so the list is cut instead.
+- The first letter typed in a folder of names with accents or emoji takes longer than the next ones: each name is read once, and those have no quick way.
+- Keys with ⌘ or Ctrl are Herdr's and the fields' own (copy, paste, select all), never the window's.
+
+**The Files panel**
+
+- Herdr's own Files panel was a mod of Herdr's, `files`, which glyph's layout no longer uses. glyph's panel does what it did, and keeps git's state the way Herdr's Changes panel shows it.
+- A mod is told which pane has the keyboard (`focused()`), not when the panel takes the keyboard itself. While the panel or nothing with a folder has it, the panel stays where it is.
+- git is run by the panel itself, not shared with Herdr's Changes panel. The looks that repeat do not run while Herdr's window is not in front. A folder the panel goes to or comes back on show to is still read then, git included, once, and so is one read again by hand. A `git status` that took over half a second puts the next look off by five times as long, up to a minute.
+- git runs in whatever folder the pane is in, a repo the person only stepped into too. A repo's own `core.fsmonitor`, which can name a program for git to run, is set off, and git takes no lock: the person's own git never meets one of the panel's. No hook runs. `git status` may still run a clean filter that a repo's attributes name, for a file whose size or time changed, as any `git status` there does, a shell's prompt too: nothing turns every filter off.
+- A folder of this computer is watched for changes, but not home nor the top of a disk: too much changes there. On Linux Herdr's watch skips folders git ignores, and a tree of over 4096 folders can't be watched at all: the looks every 10 s still find what changed. Another machine's folders are not watched, only looked at.
+- Out of sight (another page of the panel, or the panel closed), the panel stops its watch and reads nothing. The folder, its open folders and git are read once as soon as it is on show again, by its first draw. The turning mark is drawn only while a read is under way.
+- git's own folder, `.git`, is not listed, as in Herdr's panel. A deleted file keeps a row only in a folder that is still there: a deleted folder shows as its parent's dot.
+- Herdr reads a file of up to 1 MiB, and refuses one that is not UTF-8, which is how a binary file is told. The panel shows 400000 characters of a file at most, and says "cut short" in its head.
+- At most 200 rows are drawn: Herdr cuts a draw off after 50 ms, which a busy or slower computer eats into, and a row with its guide lines takes about 0.05 to 0.1 ms to build. With 300, the whole panel took 30 ms on a busy Mac. A list that builds only the rows in sight can't give each row a press, a drop and a drag of its own.
+- A find ranks names while the words change, never while the panel is drawn. It goes by a file's name, not its folder's.
+- A row dropped on a terminal arrives as a paste: no Enter, in single quotes when it has a space, and a space after it. Nothing runs until Enter is pressed (seen on Linux).
+- A row is dragged as a path of the machine the panel shows. By Herdr's manual a terminal of another machine refuses it, unless it is a file of this computer, which Herdr copies there. That was not tried.
+- Files dragged in from outside the app light where they would land the way the transfer window lights them, and the light goes the same way: 1.5 s after nothing more was heard of the drag, 5 s on Linux.
+- On Linux F5 sent by xdotool reached the panel with Alt held. F5 is the one key the panel and the transfer window take with Alt.
+
 **Picking and carrying rows**
 
-- A mod is told of a press, of moves over whatever is under the pointer, and of a release over the element the pointer is on. It is not told whether a button is down during a move. So while a row is held, every move heard in the window counts as made with the button down.
-- A hold ends when the button comes up anywhere in the window. It also ends at the next press on a row or a control, 400 ms after the pointer leaves the window unless it comes back, and when 15 s pass without a move heard. A release outside the window is never heard, and copies nothing.
+- The window hears every move and every release of the button in Herdr's window, wherever the pointer is, and each move says whether the button is held. That came with herdr-app 0.1.18. So a held row is followed over the rest of Herdr and back.
+- A hold ends when the button comes up. Over the transfer window, the element under the pointer says where: a folder's row, a side, or neither. Over the rest of Herdr, nothing is copied. A release outside Herdr's window is not heard: the next move says the button is up, and the hold ends there with nothing copied. A press on a control ends a hold too.
+- A release reaches the window twice: once as a release anywhere in Herdr's window, and once from the elements under the pointer. The window does not count on which comes first, and ends a hold that none of the elements ended only a moment later. Where the pointer is comes from the row and the side that hear a move, in whichever order they hear it.
 - A press becomes more than a click once the pointer is 5px from where it went down. Down or up first makes it a sweep, sideways first a carry. A row that was picked before the press is carried whichever way the pointer goes, so several picked rows can be taken by any one of them.
-- A sweep never copies, wherever it is let go. Only a carry let go over the other side does.
+- Only a carry let go over the other side copies. A sweep from a row turns into one over there, and a sweep from the empty part of a list never copies.
+- Carried rows are never let go on a row of their own side.
+- Files dragged in from outside the app reach the window as moves with the button held, with no press before them in Herdr's window. That is how the window tells them from a drag of its own, a press that moves the window included. Herdr says nothing when such a drag leaves the window, so the light goes once nothing was heard of the drag for a while: 1.5 s on macOS and Windows, and 5 s on Linux, where the system tells where such a drag is only when the pointer moves. Held still for longer, the light goes, and comes back at the next move. A drop there still lands where the pointer is.
+- A press that a part of the window keeps for itself, such as one on a list's scroll bar, is not heard. A drag from there over the rows may light them as files from outside the app would, and copies nothing.
+- Herdr does not say which files are dragged in until they are dropped, so a folder's row lights up even when one of their names is in it. The drop then copies nothing and says so.
+- A drop on a folder's row goes to that row alone, not to its side.
+- Whether a folder lies inside another is told by their paths, as each machine's `sh` writes them, on Windows in any case. A folder reached through a symbolic link is not seen to be inside the one it links to.
 - A list does not scroll by itself during a sweep. For rows out of sight, click the first, scroll, and ⇧-click the last.
 - The empty part of a list is an element after its rows that takes the height they leave. A full list has none, and then ⌘-click or a click on the one picked row lets go.
 - There is no z-order, so the chip of what is carried is drawn last, over everything else in the window.
@@ -500,6 +606,7 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 **Direct copies between two machines**
 
 - No machine is given a lasting way into another: no key is installed and no agent is forwarded. The password is asked for each copy.
+- scp started on a Windows machine for a direct copy would be given `/bin/echo` to check the other machine's host key, and Windows has none. Such a copy was not tried.
 - It needs three things, and the bolt is faint, with the reason on hover, when one is missing:
   - OpenSSH 9 or later on the machine that runs scp.
   - The other machine reached from there, taking `password` or `keyboard-interactive` logins.
@@ -516,11 +623,12 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 **Limits**
 
 - The launcher pill shows at most four agents.
-- The transfer window needs `sh`, `ls`, `scp` and `ssh` on this computer. A Mac and a Linux computer have them. On a Windows computer the window opens and can't list this computer's folders.
+- The transfer window needs `sh`, `ls`, `scp` and `ssh` on this computer. A Mac and a Linux computer have them. Windows has `scp` and `ssh`, and `sh` and `ls` come with Git for Windows. Without them the window opens and can't list this computer's folders.
 - The rail's default must stay labelled. A rail of logos alone did not say which agent was which.
 - Only the rail shows a machine's bars. The bar, the Go-to list and the transfer window name machines without them.
-- Not built: git ahead and behind counts, opening a closed project with every tab it had or with what its agents were doing, moving a project to another machine or a tab to another project, a custom toast, a menu on a sub-agent's row (the peek has keep and close), and in the transfer window moving (a copy that removes the original), renaming, deleting, typing a path, picking with the keyboard, carrying rows onto a folder's row or out of the window, and a direct copy by key or forwarded agent. Zoom still shows in Herdr's terminal right-click menu for a lone pane, since a layout can only replace that menu whole.
-- Built on macOS, first with herdr-app 0.1.15 and since with 0.1.16, and run on Ubuntu 26.04 and on Windows 11 with 0.1.18. It needs 0.1.16 or later: the rail reads `checking`, which came with that version.
+- Not built in the Files panel: renaming, deleting, creating or moving files, a right-click menu, finding by a folder's name, the rows of a deleted folder, and a watch on another machine's folders.
+- Not built: git ahead and behind counts, opening a closed project with every tab it had or with what its agents were doing, moving a project to another machine or a tab to another project, a custom toast, a menu on a sub-agent's row (the peek has keep and close), and in the transfer window moving (a copy that removes the original), renaming, deleting, picking with the keyboard, carrying rows out of the window, a direct copy by key or forwarded agent, finding in the folders inside a folder, completing a path as it is typed, a path written `machine:path`, a folder on no drive (`\\server\share`), a Windows machine's drives as places (another drive is reached by its path), and reading a Windows machine's folders without an `sh`. Zoom still shows in Herdr's terminal right-click menu for a lone pane, since a layout can only replace that menu whole.
+- Built and checked on macOS, first with herdr-app 0.1.15, then 0.1.16, and since with 0.1.18. It needs 0.1.18 or later: the transfer window follows a held row with pointer events that came with that version, and the Files panel's rows are dragged as paths, which came with 0.1.17. The rail reads `checking`, which came with 0.1.16. It also ran on Linux (Ubuntu 26.04 under X11) and on Windows 11, with 0.1.18. The Files panel, built last, has run there only, not on macOS.
 - On Linux and Windows no real agent was run. The states there came from a script that reports them to Herdr as an agent does.
 - Drawn without a graphics card, as on a virtual display, motion costs. One working tab took the app from 7% to 176% of two cores, where Herdr's own layout took 98% with the same tabs.
 - A tab's hover words can stay drawn over the menu or the list that a press on it opened, until the pointer moves.
@@ -563,6 +671,17 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - ⇧⌘T with the transfer window on show closes it.
 - A click on a row and a ⇧-click on another pick every row between them, and the arrow shows how many. Holding a row and moving down the list picks the rows passed.
 - Holding a picked row, moving to the other side and letting go there starts the same copy the arrow would. Let go on its own side, nothing is copied.
+- Holding a picked row and letting go on a folder's row of the other side copies it into that folder, and that row is lit while the pointer is over it. A row held and moved down and across to the other side is carried by itself.
+- Dropping a file from Finder on a folder's row copies it into that folder.
+- A click beside the way down shows the folder's whole path in a field. Typing another folder's path and Enter shows that folder, and a file's path shows its folder with the file picked.
+- With the pointer over a side, typing a few letters of a name narrows its list to the names that have them, those letters in the accent. Enter opens the first folder found. Esc empties the find, and the next Esc closes the window.
+- A folder of more than 150 entries shows 150 rows, and its list ends with "150 of" and how many there are. The end of its way down reads "150 /" and the same number. A file's path typed past those 150 shows that file picked, with its name in the find box.
+- The bar's Files button opens the panel on the folder of the pane on show. In a git repo a changed file's name is peach with "M" and a new one green with "A", a deleted one struck through in red, and the folders above them wear a dot in the most urgent color.
+- Clicking a folder's row opens it, clicking a file shows it under the tree in color, and typing a few letters lists the files under the folder that have them, from every folder down. Enter shows the first.
+- A click beside the way down shows the folder's whole path in a field. Typing another folder's path and Enter shows that folder, and the button back to this pane's folder is lit until it is pressed.
+- Dragging a file's row onto a terminal types its path there. Dropping a file from Finder on a folder's row copies it into that folder.
+- With a file made in the folder behind the panel's back, the read-again button lists it. In the transfer window, the button left of the × does the same for both sides.
+- On a Windows computer with Git for Windows, the transfer window lists this computer's folders from their drive ("C:"). A file with a space in its name and a folder, copied to another folder and back by the window, are the same as before.
 - With two other machines on the sides, one of which can log in to the other by password, the head shows a bolt, the other machine's name and a password field. With a file picked and the field empty, the arrow wears a laptop and starts `scp -3` on this computer.
 - With the password typed, the arrow wears a bolt and starts scp on one of the two machines (`hc get` on the copy's address, `machine/t…`, shows it), its pill has a bolt, and the file lands on the other machine. A wrong password ends the copy with a notice that names the machine that refused it.
 - On Linux or Windows, project names and the letters on tiles are bold, in Nunito Sans. With a second machine, the rail's first line reads "This computer", whole in the 160px rail too.

@@ -2,6 +2,7 @@
 // for, and what the bar watches over once it is under way.
 // A copy is one `scp`, run on this computer in a terminal of herdr-core's that has no pane:
 // it goes on when the window or the app closes, has no time limit, and can be peeked at.
+// Between two folders of a Windows computer it is that computer's `cp` instead (scpArgs).
 // scp reaches a machine the way hc does (its ssh target), and a copy between two other
 // machines passes through this computer, so those two need not reach each other.
 // Shared COPIES lists the copies under way and the ones that failed. The bar says how each
@@ -16,9 +17,48 @@ export const COPIES = "glyph.copies";
 export const STARTING = 2000;
 
 const text = (e) => String(e?.message ?? e);
-export const base = (path) => path.replace(/\/+$/, "").split("/").pop() ?? "";
+// A Windows path ("C:\Users\me", "C:/Users/me") as the window writes it throughout: with
+// "/", which Windows takes as it takes "\". Any other path is left as it is: on a Unix
+// machine "\" can be part of a name.
+export const plain = (path) => (/^[A-Za-z]:(?:[\\/]|$)/.test(path ?? "") ? path.replace(/\\/g, "/") : path);
+// The top of the drive a Windows path is on ("C:/"), or null for any other path.
+export const drive = (path) => /^([A-Za-z]:)(?:\/|$)/.exec(plain(path) ?? "")?.[1].toUpperCase().concat("/") ?? null;
+export const base = (path) => plain(path).replace(/\/+$/, "").split("/").pop() ?? "";
 export const join = (dir, name) => (dir.endsWith("/") ? dir : dir + "/") + name;
 export const nameOf = (machine) => machine ?? here();
+// Whether `path` is the folder `dir` or lies inside it. Windows takes a name in any case.
+export const within = (path, dir) => {
+  const [p, d] = drive(dir) ? [plain(path).toLowerCase(), plain(dir).toLowerCase()] : [path, dir];
+  return p === d || p.startsWith(d.endsWith("/") ? d : `${d}/`);
+};
+// What a path typed in a path field stands for, as that machine's sh takes it (LIST below).
+// Spaces around it go, and then one pair of quotes around it: pasted paths often have them.
+// An absolute path stays as it is, `~` and `~/…` are left for that machine to find its
+// home in, and anything else is taken from `from`, the folder on show. Null: nothing typed.
+// On a Windows machine (`from` is on a drive) a path is written with either slash, and starts
+// with a drive ("C:\…"), with `~`, or with a slash for the top of the drive on show, as
+// Windows has it. `/c/…` is drive C as Git's sh writes it, and `//…` is left to that sh.
+// The transfer window's sides and the Files panel both take paths this way.
+export function typedPath(text, from) {
+  let p = String(text ?? "").trim();
+  if (p.length >= 2 && (p[0] === '"' || p[0] === "'") && p[p.length - 1] === p[0]) p = p.slice(1, -1);
+  if (!p) return null;
+  const top = drive(from);
+  if (top) {
+    p = p.replace(/\\/g, "/");
+    if (/^[A-Za-z]:/.test(p) || /^\/[A-Za-z](?:\/|$)/.test(p) || p.startsWith("//") || p === "~" || p.startsWith("~/")) return p;
+    return p.startsWith("/") ? top + p.replace(/^\/+/, "") : join(from, p);
+  }
+  return p.startsWith("/") || p === "~" || p.startsWith("~/") || !from ? p : join(from, p);
+}
+// ms files dragged in from outside the app are taken to be over a part with nothing heard of
+// them: a drag that leaves the window says nothing. On a Mac the system tells the app where
+// such a drag is again and again while the pointer rests, and on Windows at each move. On
+// Linux (X11, and Wayland too) it says so only when the pointer moves, so a drag held still
+// over a row is heard of no more: there the light waits longer. The transfer window and the
+// Files panel light where such files would land.
+export const QUIET = 1500, STILL = 5000;
+export const quietFor = () => (win()?.platform === "linux" ? STILL : QUIET);
 // What a copy carries, in a few words: its first name, and how many more.
 export const what = (c) => c.name + (c.n > 1 ? ` +${c.n - 1}` : "");
 // Whether a copy goes from one other machine to another through this computer.
@@ -64,13 +104,48 @@ export function goneTransfer(id) {
   if (shown === id) shown = null;
 }
 
-// What a folder holds, asked of its machine's own sh: the folder ("" is home) and home as
-// that machine writes them, then each entry's kind and name. Fields end in a NUL, so any
-// name gets through. After an empty field comes `ls -l`, read only for the files' sizes.
+// What a folder holds, asked of its machine's own sh: the folder and home as that machine
+// writes them, then each entry's kind and name. Fields end in a NUL, so any name gets
+// through. After an empty field comes `ls -l`, read only for the files' sizes.
+// The folder asked for is a path of that machine: "" is home, and so is `~`, and `~/…` is
+// under it, as that machine has it. A file's path lists its folder, and says the file's
+// name in the third field (empty for a folder).
+// On Windows the sh is one someone installed, Git's most often, which writes this
+// computer's folders its own way ("/c/Users/me") and takes "/" as its own folder. scp and
+// every other Windows program want the drive ("C:/Users/me"), which Git's sh prints with
+// `pwd -W`. So there a "\" in the path asked for parts folders as "/" does, and the folder
+// and home are printed with their drive. An sh that can't print them so, or a folder that
+// is on no drive, ends the listing with 3 and says why. A Unix machine runs none of this.
+// Herdr hands the script to a Windows sh in a command line, where Git's sh reads two
+// backslashes in a row as one, so the script writes none: the "\" is printf's \134.
 export const MOST = 1000;
 export const LIST = [
-  'cd "${1:-$HOME}" || exit 2',
-  'printf "%s\\0%s\\0" "$PWD" "$HOME"',
+  "w=",
+  "case $OS$OSTYPE in Windows_NT*|msys*|cygwin*) w=1 ;; esac",
+  'p=${1:-$HOME}',
+  'if [ -n "$w" ]; then',
+  "  b=$(printf '\\134') q=",
+  '  while :; do case $p in *"$b"*) q=$q${p%%"$b"*}/; p=${p#*"$b"} ;; *) break ;; esac; done',
+  "  p=$q$p",
+  "fi",
+  'case $p in "~") p=$HOME ;; "~/"*) p=$HOME/${p#??} ;; esac',
+  'f=',
+  'if [ -e "$p" ] && [ ! -d "$p" ]; then',
+  '  f=${p##*/}',
+  '  case $p in */*) p=${p%/*}; p=${p:-/} ;; *) p=. ;; esac',
+  'fi',
+  'cd "$p" || exit 2',
+  "d=$PWD h=$HOME",
+  'if [ -n "$w" ]; then',
+  "  d=$(pwd -W 2>/dev/null) || d=$PWD",
+  '  h=$(cd "$HOME" 2>/dev/null && { pwd -W 2>/dev/null || pwd; })',
+  "  case $d in",
+  "    [A-Za-z]:/*) ;;",
+  '    //*) echo "only folders on a drive can be read here" >&2; exit 3 ;;',
+  '    *) echo "this sh does not write paths as Windows does, which scp needs" >&2; exit 3 ;;',
+  "  esac",
+  "fi",
+  'printf "%s\\0%s\\0%s\\0" "$d" "$h" "$f"',
   "n=0",
   "for p in * .[!.]* ..?*; do",
   '  [ -e "$p" ] || [ -L "$p" ] || continue',
@@ -84,21 +159,30 @@ export const LIST = [
 
 // Names in the order a person reads them: whatever their case, and numbers by their value.
 // (The app's own compare goes by letter codes: every capital before every small letter.)
+// What a name is sorted by is worked out once for each name, not at each of the 10000 or so
+// comparisons 1000 names take: those took 300 ms in Herdr's engine, where a task has 500.
+// A name's key: its parts in small letters, the runs of digits apart from the rest, and the
+// value of each run of digits (null for the rest).
+function sortKey(name) {
+  const parts = name.toLowerCase().match(/\d+|\D+/g) ?? [];
+  return { name, parts, values: parts.map((p) => (/^\d/.test(p) ? Number(p) : null)) };
+}
 function byName(a, b) {
-  const x = a.toLowerCase().match(/\d+|\D+/g) ?? [], y = b.toLowerCase().match(/\d+|\D+/g) ?? [];
+  const x = a.parts, y = b.parts;
   for (let i = 0; i < Math.min(x.length, y.length); i++) {
     if (x[i] === y[i]) continue;
-    const both = /^\d/.test(x[i]) && /^\d/.test(y[i]);
-    return (both ? Number(x[i]) - Number(y[i]) : 0) || (x[i] < y[i] ? -1 : 1);
+    const both = a.values[i] !== null && b.values[i] !== null;
+    return (both ? a.values[i] - b.values[i] : 0) || (x[i] < y[i] ? -1 : 1);
   }
-  return x.length - y.length || (a < b ? -1 : a > b ? 1 : 0);
+  return x.length - y.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
 
-// Folders first, then files; in each, names that start with a dot come last.
+// Folders first, then files; in each, names that start with a dot come last. `file`: the
+// name of the file whose path was asked for, else null.
 export function parse(out) {
   const f = out.split("\0");
   const entries = [];
-  let i = 2;
+  let i = 3;
   for (; i + 1 < f.length && f[i] !== ""; i += 2) entries.push({ name: f[i + 1], dir: f[i] === "d", size: null });
   const sizes = new Map();
   for (const line of f.slice(i + 1).join("\0").split("\n")) {
@@ -107,22 +191,32 @@ export function parse(out) {
   }
   for (const e of entries) if (!e.dir && sizes.has(e.name)) e.size = sizes.get(e.name);
   const more = entries.length > MOST;
-  const dot = (e) => e.name.startsWith(".");
   entries.length = Math.min(entries.length, MOST);
-  entries.sort((a, b) => Number(b.dir) - Number(a.dir) || Number(dot(a)) - Number(dot(b)) || byName(a.name, b.name));
-  return { path: f[0] ?? "", home: f[1] ?? "", entries, more };
+  const keys = entries.map((e) => ({ e, dir: Number(e.dir), dot: Number(e.name.startsWith(".")), key: sortKey(e.name) }));
+  keys.sort((a, b) => b.dir - a.dir || a.dot - b.dot || byName(a.key, b.key));
+  return { path: f[0] ?? "", home: f[1] ?? "", file: f[2] || null, entries: keys.map((k) => k.e), more };
 }
 
-// Reads a folder of a machine (null: this computer). Rejects with why it can't be read.
+// A text as one word of sh, in single quotes.
+export const quote = (s) => `'${String(s).replace(/'/g, `'"'"'`)}'`;
+// How sh is given LIST and the path. On Windows, Git's sh takes a word of its command line
+// that has no space as a pattern ("c[1].txt" was read as the file "c1.txt", and "d{e}" as
+// "de"), so the path is set inside the script, which has spaces and so reaches it in quotes.
+export const readerArgs = (path) => ["-c", `set -- ${quote(path ?? "")}\n${LIST}`, "glyph"];
+
+// Reads a folder of a machine (null: this computer), or the folder of a file there. Rejects
+// with why it can't be read.
 export const NO_SH = "Folders are read with sh, which this Windows computer lacks";
 export async function listing(on, path) {
   let r;
   try {
-    r = await exec("sh", ["-c", LIST, "glyph", path ?? ""], { on });
+    r = await exec("sh", readerArgs(path), { on });
   } catch (e) {
     // A Windows computer has no sh unless someone installed one: say that, not Herdr's
-    // words for a program that could not start.
-    throw new Error(on === null && win()?.platform === "windows" ? NO_SH : text(e));
+    // words for a program that could not start. Of another machine Herdr says only that a
+    // program was not found, so it is named here.
+    const why = text(e);
+    throw new Error(on === null && win()?.platform === "windows" ? NO_SH : on !== null && /program not found/i.test(why) ? `Folders are read with sh, which ${on} lacks` : why);
   }
   if (r.code !== 0) throw new Error(lastLine(r.stderr).replace(/^.*\bcd: /, "") || "This folder can't be read");
   return parse(r.stdout);
@@ -132,7 +226,14 @@ export async function listing(on, path) {
 // folder `dir` of machine `to` (null: this computer). `machines` is fleet().
 // A source on another machine is matched as a pattern there, so its special letters are
 // escaped. scp of OpenSSH 9 or later takes every other path as it is written.
+// A path on a Windows computer or machine is written with its drive ("C:/Users/me"), which
+// Windows' scp does not take for a machine's name. From one folder of a Windows computer to
+// another, scp hands the copy to cmd's `copy` and `xcopy` without quotes, so a name with a
+// space fails there. That copy is the `cp` of the sh its folders were read with, as scp's
+// own is on a Mac or Linux, with the paths inside the script for the same reason as the
+// reader's (readerArgs).
 export function scpArgs(job, machines) {
+  if (job.from === null && job.to === null && drive(job.dir)) return ["sh", "-c", `cp -R -- ${[...job.paths, join(job.dir, "")].map(quote).join(" ")}`];
   const host = {}, ports = new Set();
   for (const k of [job.from, job.to]) {
     if (k === null) continue;

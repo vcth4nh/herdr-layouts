@@ -58,6 +58,14 @@ one "LISTED=1" transfer p3 256 transfer sp2
 one "LISTED=1 COPIES=1 PICK=0:stock-2026-11.parquet,suppliers.csv,README.md,fixtures" transfer p3 256 transfer-picked sp2
 one "LISTED=1 COPIES=1 SURE=1 PICK=0:stock-2026-11.parquet,suppliers.csv,README.md,fixtures" transfer p3 256 transfer-sure sp2
 one "LISTED=1 PICK=0:stock-2026-11.parquet,suppliers.csv,fixtures CARRY=560,250" transfer p3 256 transfer-carry sp2
+one "LISTED=1 PICK=0:stock-2026-11.parquet,suppliers.csv,fixtures CARRY=600,245:src" transfer p3 256 transfer-carry-into sp2
+one "LISTED=1 OUTSIDE=1:config" transfer p3 256 transfer-outside sp2
+one "LISTED=1 FIND=0:sc" transfer p3 256 transfer-find sp2
+one "LISTED=1 ADDRESS=1" transfer p3 256 transfer-address sp2
+one "LISTED=1 ADDRESS=1:bad" transfer p3 256 transfer-address-bad sp2
+one "LISTED=1 BIG=1" transfer p3 256 transfer-big sp2
+one "LISTED=1 BIG=0,1 FIND=1:scan" transfer p3 256 transfer-cut sp2
+one "PLATFORM=windows LISTED=1" transfer p3 256 transfer-windows sp2
 one "LISTED=1 COPIES=direct DIRECT=1" transfer p3 256 transfer-direct-idle alpha/sp4
 one "LISTED=1 COPIES=direct DIRECT=1 PICK=0:Makefile,logs" transfer p3 256 transfer-direct alpha/sp4
 one "LISTED=1 COPIES=direct DIRECT=typed PICK=0:Makefile,logs" transfer p3 256 transfer-direct-typed alpha/sp4
@@ -72,3 +80,17 @@ one "SURE=1 PLATFORM=linux" menu alpha/tb8 256 menu-sure-linux alpha/sp4
 one "ROOM=700 PLATFORM=linux" bar p9 256 bar-room-700 alpha/sp4
 one "ROOM=440 PLATFORM=linux" bar p9 256 bar-room-440 alpha/sp4
 one "ROOM=380 PLATFORM=linux" bar p9 256 bar-room-380 alpha/sp4
+one - files p3 256 files-start sp2
+one "LISTED=1 OPEN=tests,tests/fixtures,src" files p3 256 files sp2
+one "LISTED=1 OPEN=tests,src FIND=im" files p3 256 files-find sp2
+one "LISTED=1 FIND=zzz" files p3 256 files-find-none sp2
+one "LISTED=1 ADDRESS=1" files p3 256 files-address sp2
+one "LISTED=1 ADDRESS=bad" files p3 256 files-address-bad sp2
+one "LISTED=1 OPEN=tests,src SHOW=import.py" files p3 256 files-show sp2
+one "LISTED=1 SHOW=stock-2026-11.parquet" files p3 256 files-binary sp2
+one "LISTED=1 SHOW=import.py WIDE=1" files p3 256 files-wide sp2
+one "LISTED=1 TOP=/Users/me/archive" files p3 256 files-cut sp2
+one "LISTED=1 TOP=/Users/me/nowhere" files p3 256 files-error sp2
+one "LISTED=1 OPEN=tests,src OUTSIDE=tests" files p3 256 files-outside sp2
+one "LISTED=1 OUTSIDE=." files p3 256 files-outside-tree sp2
+one "PLATFORM=windows LISTED=1 OPEN=src" files p3 256 files-windows sp2

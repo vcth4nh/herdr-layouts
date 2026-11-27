@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """spec2html.py OUT.html [--rail F] [--bar F] [--pane F] [--body F] [--over F] [--over-box X,Y,W,H]
-                [--only rail|bar|pane|body] [--w N] [--h N] [--rail-width N]
+                [--panel F] [--panel-width N] [--code F] [--only rail|bar|pane|body|panel]
+                [--w N] [--h N] [--rail-width N]
 
 Turns `herdr-app check --print-spec` trees into an approximate HTML page: gpui's flexbox
 is close enough to CSS flexbox to judge spacing, sizes and color before the real window.
 Animations are drawn still (a loop at its `to` value, a spin at rest).
+--panel draws a part in the layout's panel beside the panes (the Files panel), --panel-width
+wide (368). A code view (`Editor`) holds no text in the tree: --code gives it a file's text,
+drawn plain with line numbers.
 """
 import base64, html, os, re, sys
 
@@ -117,7 +121,8 @@ SIMPLE = {
     "truncate": "overflow:hidden;text-overflow:ellipsis;white-space:nowrap",
     "border_1": "border-width:1px", "border_dashed": "border-style:dashed",
     "overflow_x_hidden": "overflow-x:hidden", "overflow_hidden": "overflow:hidden", "overflow_y_scrollbar": "overflow-y:hidden",
-    "cursor_pointer": "", "cursor_grabbing": "", "whitespace_nowrap": "white-space:nowrap", "max_w_full": "max-width:100%",
+    "cursor_pointer": "", "cursor_grabbing": "", "cursor_text": "", "whitespace_nowrap": "white-space:nowrap", "max_w_full": "max-width:100%",
+    "line_through": "text-decoration:line-through",
 }
 VALUE = {
     "w": "width", "h": "height", "min_w": "min-width", "min_h": "min-height", "max_w": "max-width", "max_h": "max-height",
@@ -142,6 +147,7 @@ def style(node):
         elif name == "px": st.append("padding-left:%s;padding-right:%s" % (px(v), px(v)))
         elif name == "py": st.append("padding-top:%s;padding-bottom:%s" % (px(v), px(v)))
         elif name == "p": st.append("padding:%s" % px(v))
+        elif name == "m": st.append("margin:%s" % px(v))
         elif name == "mx": st.append("margin-left:%s;margin-right:%s" % (px(v), px(v)))
         elif name == "my": st.append("margin-top:%s;margin-bottom:%s" % (px(v), px(v)))
         elif name == "rounded_r": st.append("border-top-right-radius:%s;border-bottom-right-radius:%s" % (px(v), px(v)))
@@ -160,7 +166,7 @@ def style(node):
         elif name == "tooltip": title = v
         elif name == "loop":
             if a and a[0] == "opacity": st.append("opacity:%g" % a[2])
-        elif name in ("id", "hover", "spin", "transition", "spring", "track_focus", "track_scroll") or name.startswith("on_"): pass
+        elif name in ("id", "hover", "spin", "transition", "spring", "track_focus", "track_scroll", "drag_paths") or name.startswith("on_"): pass
         else: unknown.add(name)
     return ";".join(x for x in st if x), title
 
@@ -185,6 +191,12 @@ def render(node):
     if k == "Input":
         # What was typed is the state's, not the tree's: an empty field, its caret at the start.
         return '<div%s style="display:flex;align-items:center;%s"><div style="width:1.5px;height:1.25em;background-color:currentColor"></div></div>' % (t, st)
+    if k == "Editor":
+        # The text is the state's, not the tree's: --code's, with line numbers, in the mono face.
+        lines = CODE.split("\n") if CODE else []
+        if lines and lines[-1] == "": lines.pop()
+        rows = "".join('<div style="display:flex;white-space:pre"><span style="width:3em;flex:none;text-align:right;padding-right:1.2em;color:#585b70">%d</span><span>%s</span></div>' % (n + 1, html.escape(l)) for n, l in enumerate(lines))
+        return '<div%s style="%s;font-family:\'JetBrains Mono\',Menlo,monospace;line-height:1.5;padding-top:4px;overflow:hidden;color:#cdd6f4">%s</div>' % (t, st, rows)
     if k == "image":
         return '<img%s src="%s" style="display:block;%s">' % (t, data_uri(node["arg"]), st)
     return '<div%s style="%s">%s</div>' % (t, st, "".join(render(c) for c in node["children"]))
@@ -218,7 +230,11 @@ TERM = """<span class="p">✻</span> <b>Stock importer: supplier detection</b>
 """
 
 
+CODE = ""
+
+
 def main():
+    global CODE
     a = sys.argv[1:]
     out = a[0]
     opt = dict(zip(a[1::2], a[2::2]))
@@ -226,6 +242,10 @@ def main():
     rw = int(opt.get("--rail-width", 160))
     part = lambda key: render(parse(opt[key])) if key in opt else ""
     only = opt.get("--only")
+    if "--code" in opt: CODE = open(opt["--code"]).read()
+    # --panel: a part in the layout's panel, beside the panes (the Files panel).
+    pw = int(opt.get("--panel-width", 368))
+    panel = '<div style="width:%dpx;flex:none;min-height:0;display:flex;flex-direction:column">%s</div>' % (pw, part("--panel")) if "--panel" in opt else ""
     # --over: a window overlay's tree (the transfer window) floating over the whole window, at
     # --over-box X,Y,W,H. The frame is Herdr's, read off a real frame: a 1px border, 6px corners, no shadow.
     over = ""
@@ -246,7 +266,7 @@ def main():
             + '<div style="height:28px;flex:none">%s</div>' % part("--pane")
             # --body: a mod pane's own tree (a project's empty page) where the terminal would be.
             + ('<div style="flex:1;min-height:0">%s</div>' % part("--body") if "--body" in opt else '<div class="term" style="flex:1">%s</div>' % TERM)
-            + "</div></div></div>" + over + "</div>"
+            + "</div>" + panel + "</div></div>" + over + "</div>"
         )
     # The app's own UI font (found inside the app, kept in .local/fonts/), so widths match the window.
     geist = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".local", "fonts", "06-GeistRegular.ttf")

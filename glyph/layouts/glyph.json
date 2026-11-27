@@ -69,7 +69,7 @@
                   "type": "stack",
                   "active": "files",
                   "children": [
-                    { "id": "files", "type": "block", "content": { "mod": "files" } },
+                    { "id": "files", "type": "block", "content": { "mod": "glyph", "props": { "role": "files" } } },
                     { "id": "changes", "type": "block", "content": { "mod": "changes" } }
                   ]
                 }

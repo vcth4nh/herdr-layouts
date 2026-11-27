@@ -21,15 +21,29 @@
 # Cmd, the picked rows carried over the other side and let go on a name that is already
 # there (the arrow turns red, nothing is copied), then the same carry without that name,
 # which copies. Frames land in .local/shots/pick-*.png. The real pointer is never moved,
-# so this says nothing about what a real press or drag delivers.
+# so this says nothing about what a real press or drag delivers. A pretended move says the
+# left button is held, as a real one does during a drag; the real pointer moved over Herdr
+# meanwhile says it is not, which ends a pretended hold.
+#
+# transfer-pass.sh browse: the same window on two throwaway folders of this computer, for
+# what the path box, the find box and a folder's row show. No other machine is used. The
+# stand-in sets what the left side finds, gives its find field the keyboard and takes it
+# back, opens the right side's path field on its folder's path, has it try a path that is
+# not there (a notice says so) and then a file's path, carries a row onto a folder's row of
+# the other side and lets go there, which copies into that folder, and last pretends files
+# dragged in from outside the app over that row, which lights it for a moment. The two
+# fields have the keyboard for about two seconds each: keys typed in Herdr then go to them.
+# Frames land in .local/shots/browse-*.png. No key is pressed and the real pointer is never
+# moved, so this says nothing about what a real key or a real drag delivers.
 S=$(cd "$(dirname "$0")/.." && pwd)
 L=$(cd "$S/../../glyph" && pwd)
 H="$HOME/.config/herdr-app"
-DIRECT=; A=; PICK=
+DIRECT=; A=; PICK=; BROWSE=
 [ "$1" = direct ] && { DIRECT=1; A=$2; shift 2; }
 [ "$1" = pick ] && { PICK=1; shift; }
+[ "$1" = browse ] && { BROWSE=1; shift; }
 M=$1; MB=${2:-150}
-[ -n "$PICK" ] || { [ -n "$M" ] && { [ -z "$DIRECT" ] || [ -n "$A" ]; }; } || { echo "usage: transfer-pass.sh MACHINE [MB]   or   transfer-pass.sh direct A B   or   transfer-pass.sh pick"; exit 2; }
+[ -n "$PICK$BROWSE" ] || { [ -n "$M" ] && { [ -z "$DIRECT" ] || [ -n "$A" ]; }; } || { echo "usage: transfer-pass.sh MACHINE [MB]   or   transfer-pass.sh direct A B   or   transfer-pass.sh pick   or   transfer-pass.sh browse"; exit 2; }
 cmp -s "$L/mods/glyph/transfer.js" "$H/mods/glyph/transfer.js" || { echo "the installed transfer.js is not the repo's: run tools/sync.sh first"; exit 1; }
 W=$S/.local/transfer-pass
 R=/tmp/glyph-transfer-pass-$$
@@ -76,8 +90,8 @@ if [ -n "$PICK" ]; then
 import json, sys
 src, out, frm, to = sys.argv[1:5]
 s = open(src).read()
-tick = "    cx.timer.every(1500, (cx) => this.tick(cx));\n"
-keep = "        if (i === 1 && (was?.on !== s.on || was?.path !== s.path)) setShared(SIDE, { on: s.on, path: s.path });\n"
+tick = "    this.ticking = cx.timer.every(1500, (cx) => this.tick(cx));\n"
+keep = "    if (i === 1 && (was?.on !== s.on || was?.path !== s.path)) setShared(SIDE, { on: s.on, path: s.path });\n"
 assert s.count(tick) == 1 and s.count(keep) == 1
 # The pass's two folders, never remembered; then the window's own handlers, called with
 # made-up pointer events at points of the window.
@@ -85,30 +99,31 @@ play = """    Object.assign(this.sides[0], { on: null, path: %(frm)s, lenient: f
     Object.assign(this.sides[1], { on: null, path: %(to)s, lenient: false });
     this.load(0, cx);
     this.load(1, cx);
-    const at = (x, y, keys = {}) => ({ click_count: 1, modifiers: keys, position: { x, y }, local_position: { x, y } });
-    const say = (changed, cx) => { if (changed) cx.notify(); };
+    const at = (x, y, keys = {}) => ({ click_count: 1, modifiers: keys, position: { x, y }, local_position: { x, y }, pressed_button: "left" });
+    // A move as Herdr delivers it: to the window's listener of every move, then to the row
+    // and the side under the pointer.
+    const point = (cx, x, y, i = null, name = null) => { const ev = at(x, y); this.move(null, null, ev, cx); if (name !== null) this.move(i, name, ev, cx); if (i !== null) this.move(i, null, ev, cx); };
     cx.timer.after(3000, (cx) => {
       this.press(0, "b-notes.txt", at(200, 300), cx);
-      say(this.move(0, "c-data.bin", at(202, 330)), cx);
-      say(this.move(0, "d-table.csv", at(203, 356)), cx);
+      point(cx, 202, 330, 0, "c-data.bin");
+      point(cx, 203, 356, 0, "d-table.csv");
     });
-    cx.timer.after(3400, (cx) => this.up(0, cx));
-    cx.timer.after(5000, (cx) => { this.press(0, "f-report.md", at(200, 400, { platform: true }), cx); this.up(0, cx); });
+    cx.timer.after(3400, (cx) => this.up(0, null, cx));
+    cx.timer.after(5000, (cx) => { this.press(0, "f-report.md", at(200, 400, { platform: true }), cx); this.up(0, "f-report.md", cx); });
     cx.timer.after(7000, (cx) => {
       this.press(0, "c-data.bin", at(200, 330), cx);
-      say(this.move(0, "c-data.bin", at(240, 332)), cx);
-      say(this.move(null, null, at(330, 250)), cx);
+      point(cx, 240, 332, 0, "c-data.bin");
+      point(cx, 330, 250);
     });
-    cx.timer.after(9000, (cx) => { say(this.move(1, null, at(600, 260)), cx); say(this.move(null, null, at(600, 260)), cx); });
-    cx.timer.after(11000, (cx) => this.up(1, cx));
-    cx.timer.after(15000, (cx) => { this.press(0, "b-notes.txt", at(200, 300, { platform: true }), cx); this.up(0, cx); });
+    cx.timer.after(9000, (cx) => point(cx, 600, 260, 1));
+    cx.timer.after(11000, (cx) => this.up(1, null, cx));
+    cx.timer.after(15000, (cx) => { this.press(0, "b-notes.txt", at(200, 300, { platform: true }), cx); this.up(0, "b-notes.txt", cx); });
     cx.timer.after(15300, (cx) => {
       this.press(0, "c-data.bin", at(200, 330), cx);
-      say(this.move(0, "c-data.bin", at(240, 332)), cx);
-      say(this.move(1, null, at(600, 260)), cx);
-      say(this.move(null, null, at(600, 260)), cx);
+      point(cx, 240, 332, 0, "c-data.bin");
+      point(cx, 600, 260, 1);
     });
-    cx.timer.after(16300, (cx) => this.up(1, cx));
+    cx.timer.after(16300, (cx) => this.up(1, null, cx));
 """ % {k: json.dumps(v) for k, v in dict(frm=frm, to=to).items()}
 open(out, "w").write(s.replace(keep, "").replace(tick, tick + play))
 PY
@@ -135,6 +150,73 @@ PY
   echo "frames: $SHOTS/pick-{read,swept,more,carried,over,armed,again,landed}.png"
   exit 0
 fi
+if [ -n "$BROWSE" ]; then
+  rm -rf "$W"; mkdir -p "$W/from/a-archive" "$W/landing/inbox"
+  for n in b-notes.txt c-data.bin d-table.csv e-readme.md f-report.md g-last.log "my report final.txt" "ReadMe Notes.md"; do echo "nothing here matters: $n" > "$W/from/$n"; done
+  echo old > "$W/landing/b-notes.txt"
+  python3 - "$L/mods/glyph/transfer.js" "$W/transfer-pass.js" "$W/from" "$W/landing" <<'PY'
+import json, sys
+src, out, frm, to = sys.argv[1:5]
+s = open(src).read()
+tick = "    this.ticking = cx.timer.every(1500, (cx) => this.tick(cx));\n"
+keep = "    if (i === 1 && (was?.on !== s.on || was?.path !== s.path)) setShared(SIDE, { on: s.on, path: s.path });\n"
+assert s.count(tick) == 1 and s.count(keep) == 1
+# The pass's two folders, never remembered; then the window's own methods, as a key, a
+# click or a pointer would call them.
+play = """    Object.assign(this.sides[0], { on: null, path: %(frm)s, lenient: false });
+    Object.assign(this.sides[1], { on: null, path: %(to)s, lenient: false });
+    this.load(0, cx);
+    this.load(1, cx);
+    const at = (x, y) => ({ click_count: 1, modifiers: {}, position: { x, y }, local_position: { x, y }, pressed_button: "left" });
+    const point = (cx, x, y, i = null, name = null) => { const ev = at(x, y); this.move(null, null, ev, cx); if (name !== null) this.move(i, name, ev, cx); if (i !== null) this.move(i, null, ev, cx); };
+    // What the left side finds, set as typing at the window sets it, its field without the keyboard.
+    cx.timer.after(2500, (cx) => this.seek(0, "re", cx));
+    // The field with the keyboard, as after a click on it, and then without it again.
+    cx.timer.after(4500, (cx) => this.look(0, cx));
+    cx.timer.after(6000, (cx) => { this.handle.focus(); this.seek(0, "my f", cx); });
+    // The right side's path field, as after a click on the blank part of its box.
+    cx.timer.after(8000, (cx) => { this.clear(0, cx, true); this.edit(1, this.sides[1].path, cx, true); });
+    cx.timer.after(10000, (cx) => { this.sides[1].address.set_value("/nowhere/at-all"); this.reach(1, cx); });
+    cx.timer.after(12000, (cx) => { this.sides[1].address.set_value(%(frm)s + "/d-table.csv"); this.reach(1, cx); });
+    cx.timer.after(14000, (cx) => this.go(1, null, %(to)s, cx));
+    // A row carried onto a folder's row of the other side, and let go there.
+    cx.timer.after(15500, (cx) => {
+      this.press(0, "c-data.bin", at(200, 330), cx);
+      point(cx, 240, 332, 0, "c-data.bin");
+      point(cx, 600, 300, 1, "inbox");
+    });
+    cx.timer.after(18000, (cx) => this.up(1, "inbox", cx));
+    // Files dragged in from outside the app, over that row: moves with the button held and
+    // no press before them. Nothing more is heard of them, so the light goes by itself.
+    cx.timer.after(22500, (cx) => { this.down = false; point(cx, 600, 300, 1, "inbox"); });
+    cx.timer.after(23500, (cx) => point(cx, 600, 300, 1, "inbox"));
+""" % {k: json.dumps(v) for k, v in dict(frm=frm, to=to).items()}
+open(out, "w").write(s.replace(keep, "").replace(tick, tick + play))
+PY
+  [ -s "$W/transfer-pass.js" ] || { echo "could not make the stand-in"; exit 1; }
+  first=$(herdr-app shot "$SHOTS/.before.png" >/dev/null 2>&1; md5 -q "$SHOTS/.before.png")
+  cp "$W/transfer-pass.js" "$H/mods/glyph/transfer.js"
+  sleep 0.8
+  open_window
+  sleep 0.8
+  herdr-app shot "$SHOTS/browse-read.png" >/dev/null 2>&1
+  [ "$(md5 -q "$SHOTS/browse-read.png")" = "$first" ] && { echo "STALE: window not on screen, nothing more tried"; exit 1; }
+  herdr-app status | python3 -c 'import json,sys; d=json.load(sys.stdin); print("overlays", json.dumps(d["overlays"])[:300], "errors", json.dumps(d["errors"])[:600])'
+  sleep 1.6; herdr-app shot "$SHOTS/browse-find.png" >/dev/null 2>&1
+  sleep 2;   herdr-app shot "$SHOTS/browse-find-keyed.png" >/dev/null 2>&1
+  sleep 1.6; herdr-app shot "$SHOTS/browse-find-words.png" >/dev/null 2>&1
+  sleep 2;   herdr-app shot "$SHOTS/browse-path.png" >/dev/null 2>&1
+  sleep 2;   herdr-app shot "$SHOTS/browse-path-bad.png" >/dev/null 2>&1
+  sleep 2;   herdr-app shot "$SHOTS/browse-path-file.png" >/dev/null 2>&1
+  sleep 3.4; herdr-app shot "$SHOTS/browse-into.png" >/dev/null 2>&1
+  sleep 3.4; herdr-app shot "$SHOTS/browse-landed.png" >/dev/null 2>&1
+  echo "in the folder the row was let go on: [$(ls "$W/landing/inbox" | tr '\n' ';')]"
+  sleep 2.6; herdr-app shot "$SHOTS/browse-outside.png" >/dev/null 2>&1
+  sleep 3;   herdr-app shot "$SHOTS/browse-quiet.png" >/dev/null 2>&1
+  herdr-app status | python3 -c 'import json,sys; d=json.load(sys.stdin); print("errors", json.dumps(d["errors"])[:600])'
+  echo "frames: $SHOTS/browse-{read,find,find-keyed,find-words,path,path-bad,path-file,into,landed,outside,quiet}.png"
+  exit 0
+fi
 if [ -n "$DIRECT" ]; then
   rm -rf "$W"; mkdir -p "$W"
   hc exec --on "$A" -- sh -c "mkdir -p '$R/from' && echo 'nothing here matters' > '$R/from/notes.txt'" || { echo "can't make a folder on $A"; exit 1; }
@@ -143,9 +225,9 @@ if [ -n "$DIRECT" ]; then
 import json, sys
 src, out, a, frm, b, to = sys.argv[1:7]
 s = open(src).read()
-tick = "    cx.timer.every(1500, (cx) => this.tick(cx));\n"
-keep = "        if (i === 1 && (was?.on !== s.on || was?.path !== s.path)) setShared(SIDE, { on: s.on, path: s.path });\n"
-names = "import { theme, props, run, shared, setShared, notify, closeOverlay } from \"herdr\";\n"
+tick = "    this.ticking = cx.timer.every(1500, (cx) => this.tick(cx));\n"
+keep = "    if (i === 1 && (was?.on !== s.on || was?.path !== s.path)) setShared(SIDE, { on: s.on, path: s.path });\n"
+names = "import { theme, props, run, shared, setShared, notify, closeOverlay, settings, window as win } from \"herdr\";\n"
 assert s.count(tick) == 1 and s.count(keep) == 1 and s.count(names) == 1
 s = s.replace(names, names.replace("{ theme,", "{ hc, theme,"))
 # What stands in for scp at a password prompt: it says whether what was typed is the word it was started with.
@@ -220,8 +302,8 @@ python3 - "$L/mods/glyph/transfer.js" "$W/transfer-pass.js" "$W/from" "$M" "$R/l
 import json, sys
 src, out, frm, machine, to = sys.argv[1:6]
 s = open(src).read()
-tick = "    cx.timer.every(1500, (cx) => this.tick(cx));\n"
-keep = "        if (i === 1 && (was?.on !== s.on || was?.path !== s.path)) setShared(SIDE, { on: s.on, path: s.path });\n"
+tick = "    this.ticking = cx.timer.every(1500, (cx) => this.tick(cx));\n"
+keep = "    if (i === 1 && (was?.on !== s.on || was?.path !== s.path)) setShared(SIDE, { on: s.on, path: s.path });\n"
 assert s.count(tick) == 1 and s.count(keep) == 1
 # The pass's own folders on the two sides, never remembered; then a pick and a press.
 play = """    Object.assign(this.sides[0], { on: null, path: %s, lenient: false });

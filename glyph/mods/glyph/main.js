@@ -3,6 +3,7 @@
 //   { "role": "rail" }  the left column: every machine, project and tab (rail.js)
 //   { "role": "bar" }   the top strip: this project's tabs, starters, alerts (bar.js)
 //   { "role": "pane" }  the header on each pane; the app adds { pane, terminal } (pane.js)
+//   { "role": "files" } the panel beside the panes: the folder of the pane with the keyboard (files.js)
 // five it opens over the window itself:
 //   { "role": "menu", tab }      a tab's right-click menu (menu.js)
 //   { "role": "goto" }           the list you type in to go to a tab (goto.js)
@@ -26,6 +27,7 @@ import { Wants } from "./wants.js";
 import { History } from "./history.js";
 import { Blank } from "./blank.js";
 import { Transfer } from "./transfer.js";
+import { Files } from "./files.js";
 import { face } from "./ui.js";
 import { endRepeats } from "./data.js";
 
@@ -33,7 +35,7 @@ export default class Glyph extends View {
   init(_props, cx) {
     const p = props() ?? {};
     const role = p.role ?? (p.pane ? "pane" : "rail");
-    this.part = role === "bar" ? new Bar(cx) : role === "pane" ? new PaneHead(cx) : role === "menu" ? new Menu(cx) : role === "goto" ? new Goto(cx) : role === "wants" ? new Wants(cx) : role === "history" ? new History(cx) : role === "blank" ? new Blank(cx) : role === "transfer" ? new Transfer(cx) : new Rail(cx);
+    this.part = role === "bar" ? new Bar(cx) : role === "pane" ? new PaneHead(cx) : role === "menu" ? new Menu(cx) : role === "goto" ? new Goto(cx) : role === "wants" ? new Wants(cx) : role === "history" ? new History(cx) : role === "blank" ? new Blank(cx) : role === "transfer" ? new Transfer(cx) : role === "files" ? new Files(cx) : new Rail(cx);
   }
 
   render(cx) {

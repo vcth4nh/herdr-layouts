@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Transfer } from "./transfer.mjs";
 import { Bar } from "./bar.mjs";
-import { LIST, parse, scpArgs, bytes, settle, reach, hops, hopFor, directArgs, meter, listing, NO_SH } from "./copy.mjs";
-import { byId, walk } from "./kit-stub.mjs";
-import { CALLS, ASKS, SHARED, spaces, terminals } from "./herdr-fake.mjs";
+import { LIST, readerArgs, parse, scpArgs, bytes, settle, reach, hops, hopFor, directArgs, meter, listing, NO_SH, plain, drive, base, join } from "./copy.mjs";
+import { byId, walk, focusHandle, FOCUS } from "./kit-stub.mjs";
+import { CALLS, ASKS, SHARED, spaces, terminals, asWindows, pathOf } from "./herdr-fake.mjs";
 
 let failed = 0, passed = 0;
 const ok = (cond, what) => { if (cond) passed++; else { failed++; console.log("FAIL:", what); } };
@@ -18,17 +18,22 @@ let stopped = 0; // how many presses the mod kept to itself
 let held = 0; // how often the mod took the keyboard
 const store = {};
 globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
-const timers = [];
+const timers = [], waits = []; // what timer.after was given: what to do, and in how many ms
+const tasks = []; // what timer.every gave back
 const cx = {
   notify() { drawn += 1; }, stop_propagation() { stopped += 1; }, spawn(fn) { return Promise.resolve().then(() => fn(cx)); },
-  timer: { every() {}, after(_ms, fn) { timers.push(fn); } }, focus_handle: () => ({ focus() { held += 1; } }),
+  // A timer that repeats is a Task, which the test sees: how often and whether it was ended.
+  timer: { every(ms) { const t = { ms, cancelled: false, cancel() { this.cancelled = true; } }; tasks.push(t); return t; }, after(ms, fn) { timers.push(fn); waits.push(ms); } }, focus_handle: () => focusHandle(() => { held += 1; }),
 };
+FOCUS.cx = cx;
 const settled = () => new Promise((r) => setTimeout(r, 10));
 const runs = () => CALLS.filter((c) => c[0] === "run").map((c) => [c[1], c[2]]);
 const said = () => CALLS.filter((c) => c[0] === "notify").map((c) => [c[1].level, c[1].title]);
 const asked = (verb) => ASKS.filter((a) => a[0] === "hc" && a[1][0] === verb).map((a) => a[1]);
 // The folders read: a machine's sh asked for a listing (not what ssh is asked about another machine).
-const reads = () => ASKS.filter((a) => a[0] === "exec" && a[1] === "sh" && !String(a[2][1]).includes("getent"));
+// The path asked for, which copy.js sets in the script (readerArgs), is put where it would be
+// as an argument: a[2][3].
+const reads = () => ASKS.filter((a) => a[0] === "exec" && a[1] === "sh" && !String(a[2][1]).includes("getent")).map((a) => [a[0], a[1], [...a[2], pathOf(a[2][1])], a[3]]);
 const under = (node) => { const all = []; const go = (n) => { if (n.id) all.push(n.id); for (const c of n.children) if (c?.__node) go(c.__node); }; go(node); return all; };
 const text = (node) => { const out = []; const go = (n) => { for (const c of n.children) { if (typeof c === "string") out.push(c); else if (c?.__node) go(c.__node); } }; go(node); return out.join(" "); };
 const icons = (node) => { const out = []; walk({ __node: node }, (n) => { if (n.kind === "svg") out.push(n.arg.split("/").pop().replace(".svg", "")); }); return out; };
@@ -36,12 +41,34 @@ const icons = (node) => { const out = []; walk({ __node: node }, (n) => { if (n.
 // keys held, and where in the window. The button stays down until lift().
 const CMD = { platform: true }, SHIFT = { shift: true };
 const press = (root, id, count = 1, keys = {}, at = { x: 100, y: 100 }) => byId(root, id).handlers["on_mouse_down:left"]({ click_count: count, modifiers: keys, position: at }, cx);
-// The button comes up over a side, or over the window ("transfer").
-const lift = (root, id) => byId(root, id).handlers["on_mouse_up:left"]({}, cx);
-// The pointer moves over an element, to a point in the window. True when the mod redrew.
-const glide = (root, id, at) => { const was = drawn; byId(root, id).handlers.on_mouse_move({ position: at, local_position: at, bounds: { x: 0, y: 0, width: 880, height: 560 }, modifiers: {} }, cx); return drawn > was; };
+// The pointer moves to a point, as Herdr tells it: first to the window's listener of every
+// move in Herdr's window, then to the elements under the pointer (`ids`, innermost first;
+// none: beside the transfer window). The left button is held, unless `button` is null.
+// `late`: the window's listener hears it last instead. True when the mod redrew.
+const step = (root, at, ids = [], button = "left", late = false) => {
+  const ev = { position: at, local_position: at, bounds: { x: 0, y: 0, width: 880, height: 560 }, modifiers: {}, ...(button ? { pressed_button: button } : {}) };
+  const was = drawn;
+  const all = () => byId(root, "transfer").handlers.on_window_mouse_move(ev, cx);
+  if (!late) all();
+  for (const id of ids) byId(root, id).handlers.on_mouse_move(ev, cx);
+  if (late) all();
+  return drawn > was;
+};
+// The same over a row (its id, e0-…), and then its side, or over a side; "transfer": over
+// the window between them.
+const glide = (root, id, at, button = "left", late = false) => step(root, at, id === "transfer" ? [] : id.startsWith("side") ? [id] : [id, `side${id[1]}`], button, late);
+// The left button comes up, as Herdr tells it: to the window's listener of every release in
+// Herdr's window, then to the elements under the pointer (none: beside the transfer window).
+const release = (root, ids = [], late = false) => {
+  const all = () => byId(root, "transfer").handlers["on_window_mouse_up:left"]({ button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} }, cx);
+  if (!late) all();
+  for (const id of ids) byId(root, id).handlers["on_mouse_up:left"]({}, cx);
+  if (late) all();
+};
+// The same over a row and what holds it, over a side, or over the window ("transfer").
+const lift = (root, id, late = false) => release(root, id === "transfer" ? ["transfer"] : id.startsWith("side") ? [id, "transfer"] : [id, `list${id[1]}`, `side${id[1]}`, "transfer"], late);
 // A click on a row: down and up in place. also(): with Cmd held, one more row or one fewer.
-const tap = (root, id, keys = {}) => { press(root, id, 1, keys); lift(w.render(), `side${id[1]}`); };
+const tap = (root, id, keys = {}) => { press(root, id, 1, keys); lift(w.render(), id); };
 const also = (root, id) => tap(root, id, CMD);
 const click = (root, id) => byId(root, id).handlers.on_click({}, cx);
 // The words a hover shows over an element, or null when it has none.
@@ -58,7 +85,8 @@ const rows = (root, i) => under(byId(root, `list${i}`)).filter((id) => id.starts
   mkdirSync(path.join(dir, "empty"));
   const files = [["b10.txt", 5], ["b9.txt", 6], ["a b [1] {x}.txt", 1500], [".env", 3], ["big.bin", 2 * 1024 * 1024], ["-dash", 1], ["it's $HOME *.txt", 7]];
   for (const [n, size] of files) writeFileSync(path.join(dir, n), Buffer.alloc(size));
-  const sh = (at) => execFileSync("sh", ["-c", LIST, "glyph", at], { env: { ...process.env, HOME: dir }, stdio: ["ignore", "pipe", "ignore"] }).toString();
+  // As listing() starts it: the path set at the top of the script.
+  const sh = (at) => execFileSync("sh", readerArgs(at), { env: { ...process.env, HOME: dir }, stdio: ["ignore", "pipe", "ignore"] }).toString();
   const got = parse(sh(dir));
   eq([got.path, got.home, got.more], [dir, dir, false], "the folder and home as the machine writes them");
   eq(got.entries.filter((e) => e.dir).map((e) => e.name), ["empty", "sub dir", ".cache"], "folders first, a dot name last");
@@ -69,10 +97,75 @@ const rows = (root, i) => under(byId(root, `list${i}`)).filter((id) => id.starts
   ok(got.entries.filter((e) => e.dir).every((e) => e.size === null), "a folder has no size");
   eq(parse(sh(path.join(dir, "empty"))).entries, [], "an empty folder");
   eq(parse(sh("")).path, dir, "no folder asked: home");
+  eq(got.file, null, "a folder's listing names no file");
+  // Home as the machine has it: `~` and `~/…` are found by its own sh, not by the window.
+  eq([parse(sh("~")).path, parse(sh("~/sub dir")).path, parse(sh("~/")).path], [dir, path.join(dir, "sub dir"), dir], "~ is home there, and ~/… under it");
+  // A file's path lists its folder, and names the file.
+  const file = parse(sh(path.join(dir, "a b [1] {x}.txt")));
+  eq([file.path, file.file, file.entries.length], [dir, "a b [1] {x}.txt", got.entries.length], "a file's path: its folder, all of it, and the file's name");
+  eq([parse(sh("~/it's $HOME *.txt")).file, parse(sh("~/-dash")).path], ["it's $HOME *.txt", dir], "a file under ~, whatever its name");
+  eq(parse(sh(path.join(dir, "sub dir", ".."))).path, dir, "a way back up is the folder it leads to");
   let code = 0;
   try { sh(path.join(dir, "nope")); } catch (e) { code = e.status; }
   eq(code, 2, "a folder that isn't there ends the listing with 2");
+  code = 0;
+  try { sh("~/nope"); } catch (e) { code = e.status; }
+  eq(code, 2, "and so does one under ~");
+  code = 0;
+  try { sh(path.join(dir, "b9.txt", "x")); } catch (e) { code = e.status; }
+  eq(code, 2, "and a path that goes on past a file");
+  // A "\" is part of a name on a Unix machine: only a Windows sh parts folders by it.
+  writeFileSync(path.join(dir, "back\\slash"), "x");
+  const slash = parse(sh(path.join(dir, "back\\slash")));
+  eq([slash.path, slash.file], [dir, "back\\slash"], "a name with a \\ in it is a name");
+  // As on Windows, with an sh that can't print a folder with its drive: this sh has no
+  // `pwd -W`, so it ends with 3 and says why, in one line.
+  let out = "";
+  code = 0;
+  try { execFileSync("sh", readerArgs(dir), { env: { ...process.env, HOME: dir, OS: "Windows_NT" }, stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { code = e.status; out = e.stderr.toString(); }
+  eq([code, out], [3, "this sh does not write paths as Windows does, which scp needs\n"], "Windows, and an sh that can't write its paths with their drive: 3, and why");
+  // Herdr hands the script to a Windows sh in quotes, where Git's sh reads two backslashes in
+  // a row as one: the script has none, a path set in it included.
+  eq([/\\\\/.test(readerArgs("C:/Users/me/it's c[1] {x}")[1]), readerArgs("x").length], [false, 3], "the reader's script has no two backslashes in a row, and the path is in it");
   rmSync(dir, { recursive: true, force: true });
+}
+
+// What Git's sh on Windows printed for a folder (as LIST has it there, on a Windows 11
+// machine, names changed): the folder and home with their drive, and `ls -l` as Git's
+// own `ls` writes it.
+{
+  const out = "C:/work/kites\0C:/Users/me\0\0f\0a file.txt\0d\0sub dir\0\0total 1\n-rw-r--r-- 1 197610 197121 3 Nov 27 12:57 a file.txt\ndrwxr-xr-x 1 197610 197121 0 Nov 27 12:57 sub dir\n";
+  const got = parse(out);
+  eq([got.path, got.home, got.file, got.entries], ["C:/work/kites", "C:/Users/me", null, [{ name: "sub dir", dir: true, size: null }, { name: "a file.txt", dir: false, size: 3 }]], "a Windows folder, read: its path and home with their drive, and each file's size");
+  eq(parse(out.replace("C:/Users/me\0\0", "C:/Users/me\0a file.txt\0")).file, "a file.txt", "and a file's path there names the file");
+  // How the window writes a Windows path: with "/", which Windows takes as it takes "\".
+  eq([plain("C:\\Users\\me\\a b"), plain("c:\\x"), plain("C:"), plain("C:/x"), plain("/home/me/a\\b"), plain("~\\x"), plain("")], ["C:/Users/me/a b", "c:/x", "C:", "C:/x", "/home/me/a\\b", "~\\x", ""], "plain: a Windows path with /, any other path as it is");
+  eq([drive("C:/Users/me"), drive("c:\\x"), drive("C:"), drive("D:/"), drive("/home/me"), drive("C:x"), drive(""), drive("//box/share")], ["C:/", "C:/", "C:/", "D:/", null, null, null, null], "drive: the top of a Windows path's drive, or nothing");
+  eq([base("C:\\Users\\me\\a.txt"), base("C:/work/site/"), base("/home/me/a\\b"), base("/")], ["a.txt", "site", "a\\b", ""], "a name at the end of a path: a Windows one cut at either slash, any other at / only");
+  eq([join("C:/", "work"), join("C:/work", "site")], ["C:/work", "C:/work/site"], "a name under a Windows folder");
+}
+
+// The order of a listing is the order the comparison of two names gave before each name's
+// sort key was worked out once: the same names, sorted the old way, come out the same.
+{
+  const was = (a, b) => {
+    const x = a.toLowerCase().match(/\d+|\D+/g) ?? [], y = b.toLowerCase().match(/\d+|\D+/g) ?? [];
+    for (let i = 0; i < Math.min(x.length, y.length); i++) {
+      if (x[i] === y[i]) continue;
+      const both = /^\d/.test(x[i]) && /^\d/.test(y[i]);
+      return (both ? Number(x[i]) - Number(y[i]) : 0) || (x[i] < y[i] ? -1 : 1);
+    }
+    return x.length - y.length || (a < b ? -1 : a > b ? 1 : 0);
+  };
+  const stems = ["b10", "b9", "B9", "b09", "b010", "a", "A", "a1", "a01", "a1b", "a 1", "a-1", "_a", ".a", ".A", ".b2", "Ölfass", "olive", "été", "z", "Z",
+    "x" + "9".repeat(400), "x" + "9".repeat(401), "1e3", "1.5", "007", "7", "README", "readme", "ReadMe.md", "-dash", "~tilde", "日本", "🎉", ""];
+  const all = [];
+  stems.forEach((a, i) => stems.forEach((b, k) => { if ((i * 7 + k) % 3 === 0) all.push(a + b); }));
+  const names = [...new Set(all)].filter(Boolean);
+  const out = `/d\0/h\0\0${names.map((n, i) => `${i % 4 ? "f" : "d"}\0${n}\0`).join("")}\0`;
+  const dot = (e) => e.name.startsWith(".");
+  const want = names.map((name, i) => ({ name, dir: !(i % 4) })).sort((a, b) => Number(b.dir) - Number(a.dir) || Number(dot(a)) - Number(dot(b)) || was(a.name, b.name)).map((e) => e.name);
+  eq(parse(out).entries.map((e) => e.name), want, `${names.length} names in the order the old comparison gave`);
 }
 
 // The scp a job becomes.
@@ -94,6 +187,21 @@ const rows = (root, i) => under(byId(root, `list${i}`)).filter((id) => id.starts
   eq(refuses({ from: null, paths: ["/x"], to: "charlie", dir: "/y" }), "charlie is not reached over ssh, so scp can't get there", "a machine reached by a command");
   eq(refuses({ from: "zulu", paths: ["/x"], to: null, dir: "/y" }), "zulu is not reached over ssh, so scp can't get there", "a machine hc doesn't know");
   eq([0, 999, 1000, 1536, 18734, 148229120, 2473901162].map(bytes), ["0B", "999B", "1.0K", "1.5K", "18K", "141M", "2.3G"], "sizes");
+  // A Windows end: its paths with their drive, which Windows' scp takes as its own and an
+  // scp elsewhere as the folder on that machine.
+  eq(scpArgs({ from: null, paths: ["C:/Users/me/a b.txt", "C:/Users/me/sub dir"], to: "alpha", dir: "/home/me/in" }, fleet),
+    [...head, "--", "C:/Users/me/a b.txt", "C:/Users/me/sub dir", "alpha:/home/me/in/"], "from a Windows computer: its paths with their drive, as they are");
+  eq(scpArgs({ from: "alpha", paths: ["/home/me/x [1].txt"], to: null, dir: "C:/Users/me/in" }, fleet),
+    [...head, "--", "alpha:/home/me/x \\[1\\].txt", "C:/Users/me/in/"], "to a Windows computer");
+  const cp = scpArgs({ from: null, paths: ["C:/Users/me/a b.txt", "C:/Users/me/sub dir", "C:/Users/me/it's c[1] {x}.txt"], to: null, dir: "C:/work" }, fleet);
+  eq(cp.slice(0, 2), ["sh", "-c"], "between two folders of a Windows computer: its sh's cp, not scp, which hands that copy to cmd without quotes");
+  eq([cp.length, /\\\\/.test(cp[2])], [3, false], "with the paths in the script, where Git's sh takes nothing as a pattern, and no two backslashes in a row");
+  eq(execFileSync("sh", ["-c", cp[2].replace(/^cp -R --/, "printf '[%s]'")]).toString(), "[C:/Users/me/a b.txt][C:/Users/me/sub dir][C:/Users/me/it's c[1] {x}.txt][C:/work/]", "sh reads each path whole, a ' in a name too");
+  eq(scpArgs({ from: null, paths: ["/Users/me/a b.txt"], to: null, dir: "/tmp" }, fleet), [...head, "--", "/Users/me/a b.txt", "/tmp/"], "between two folders of a Mac: scp, as before");
+  const win = [...fleet, { name: "india", target: "india", via: false }];
+  eq(scpArgs({ from: null, paths: ["/Users/me/a b.txt"], to: "india", dir: "C:/Users/me/in" }, win), [...head, "--", "/Users/me/a b.txt", "india:C:/Users/me/in/"], "to a Windows machine reached from here: its folder with its drive");
+  eq(scpArgs({ from: "india", paths: ["C:/Users/me/a [1] b.txt"], to: null, dir: "/tmp" }, win), [...head, "--", "india:C:/Users/me/a \\[1\\] b.txt", "/tmp/"], "from one: its pattern letters escaped, as any source on another machine");
+  eq(scpArgs({ from: "india", paths: ["C:/Users/me/x"], to: "alpha", dir: "/home/me" }, win).slice(-2), ["india:C:/Users/me/x", "alpha:/home/me/"], "from one to another machine, through here");
 }
 
 // The window. It opens with the left side where you are and the right where it was left.
@@ -177,8 +285,10 @@ root = w.render();
 eq([[...w.sides[0].picked], icons(byId(root, "send"))], [["import.py", "fixtures"], ["arrow-right"]], "picked on the left: the arrow points right");
 eq([tipOf(root, "send"), planned()], [null, [2, "alpha", "/home/me/acme-shop-backend", 0]], "two items would go to the other side, and the arrow needs no words for it");
 {
-  const first = byId(root, "list1").children.slice(0, 2).map((c) => c.__node);
-  eq(first.map((n) => [text(n), icons(n)[0], Boolean(n.props.border_dashed), n.id]), [["import.py", "file", true, null], ["fixtures", "folder", true, null]], "dashed rows on the other side show what would land");
+  const list = byId(root, "list1");
+  eq([rows(root, 1), list.children.filter((c) => c?.__node?.props.border_dashed).length, list.props.border_color[0]],
+    [["build", "config", "logs", "src", "Makefile", "README.md", "suppliers.csv", "trace-retry.log"], 0, "#cba6f799"],
+    "the other side shows its own rows and no dashed ones for what would land, with the accent border of the side that would take them");
 }
 tap(root, "e1-Makefile");
 root = w.render();
@@ -229,6 +339,48 @@ root = w.render();
 click(root, "send");
 await settled();
 eq([byId(root, "send").props.tooltip[0], asked("run").length, Boolean(byId(root, "send").props.cursor_pointer)], ["Both sides show the same folder", 0, false], "the same folder on both sides copies nothing");
+// On one machine a folder can't go into itself, nor into a folder inside it.
+tap(w.render(), "e0-src");
+press(w.render(), "e0-src", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-src", { x: 240, y: 101 });
+glide(w.render(), "e1-src", { x: 600, y: 120 });
+root = w.render();
+eq([Boolean(byId(root, "e1-src").props.border_color), byId(root, "list1").props.bg[0] === byId(root, "list0").props.bg[0]], [false, true], "a folder carried over its own row on the other side, which shows the same folder: nothing is lit");
+ASKS.length = 0;
+lift(root, "e1-src");
+await settled();
+eq([asked("run").length, reads().length], [0, 0], "and let go there, nothing is read or copied");
+tap(w.render(), "e0-import.py");
+press(w.render(), "e0-import.py", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-import.py", { x: 240, y: 101 });
+glide(w.render(), "e1-src", { x: 600, y: 120 });
+root = w.render();
+eq([byId(root, "e1-src").props.border_color?.[0], byId(root, "list1").props.bg[0] === byId(root, "list0").props.bg[0]], ["#cba6f7", true], "a file carried over a folder's row of the same folder: that row is lit, not the list");
+ASKS.length = 0;
+lift(root, "e1-src");
+await settled();
+eq(asked("run").map((a) => a.slice(a.lastIndexOf("--") + 1)), [[`${API}/import.py`, `${API}/src/`]], "and let go there, it goes into that folder");
+click(w.render(), "in1-fixtures");
+await settled();
+tap(w.render(), "e0-fixtures");
+root = w.render();
+ASKS.length = 0;
+click(root, "send");
+await settled();
+eq([tipOf(root, "send"), asked("run").length, Boolean(byId(root, "send").props.cursor_pointer), byId(root, "list1").props.border_color[0]], ["A folder can't be copied into itself", 0, false, "#313244"],
+  "the other side inside the picked folder: the arrow says why it can't copy, and the other side is not lit");
+press(w.render(), "e0-fixtures", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-fixtures", { x: 240, y: 101 });
+glide(w.render(), "side1", { x: 600, y: 120 });
+root = w.render();
+lift(root, "side1");
+await settled();
+eq([byId(root, "list1").props.bg[0] === byId(root, "list0").props.bg[0], asked("run").length], [true, 0], "carried there, it is not lit either, and nothing is copied");
+tap(w.render(), "e0-src");
+eq([tipOf(w.render(), "send"), w.plan().ready], [null, true], "another folder can go there");
+click(w.render(), "p1-sp2");
+await settled();
+tap(w.render(), "e1-import.py");
 // A copy that can't start says so.
 click(w.render(), "m0-charlie");
 await settled();
@@ -251,6 +403,90 @@ ASKS.length = 0;
 byId(w.render(), "side0").handlers.on_drop({ paths: ["/Users/me/Desktop/new.txt", "/Users/me/elsewhere/README.md"] }, cx);
 await settled();
 eq([asked("run").length, said()], [0, [["warning", "README.md is already there"]]], "a drop on a name that is there copies nothing and says so");
+// Dropped on a folder's row, they go into that folder, which is read first. The row takes
+// the drop, so its side does not hear it.
+CALLS.length = 0; ASKS.length = 0;
+byId(w.render(), "e0-src").handlers.on_drop({ paths: ["/Users/me/Desktop/shot 1.png", "/Users/me/Desktop/notes"] }, cx);
+await settled();
+eq([reads().map((a) => [a[3].on, a[2][3]]), asked("run").map((a) => a.slice(a.lastIndexOf("--") + 1)), said()], [[["alpha", `${SHOP}/src`]], [["/Users/me/Desktop/shot 1.png", "/Users/me/Desktop/notes", `alpha:${SHOP}/src/`]], []],
+  "a drop on a folder's row: that folder is read, and what was dropped goes into it");
+ok(!byId(w.render(), "e0-Makefile").handlers.on_drop, "a file's row takes no drop: its side does");
+CALLS.length = 0; ASKS.length = 0;
+byId(w.render(), "e0-src").handlers.on_drop({ paths: ["/Users/me/Desktop/new.txt", "/Users/me/elsewhere/main.c"] }, cx);
+await settled();
+eq([asked("run").length, said(), CALLS.find((c) => c[0] === "notify")[1].body], [0, [["warning", "main.c is already in src"]], "Nothing was copied. Open the folder and use the arrow to replace it."],
+  "a name that is already in that folder: nothing is copied, and a notice says so, and how to replace it");
+CALLS.length = 0; ASKS.length = 0;
+byId(w.render(), "e0-logs").handlers.on_drop({ paths: ["/Users/me/Desktop/new.txt"] }, cx);
+await settled();
+eq([asked("run").length, said(), CALLS.find((c) => c[0] === "notify")[1].body], [0, [["warning", "logs can't be read"]], `${SHOP}/logs: No such file or directory. Nothing was copied.`],
+  "a folder that can't be read: nothing is copied, and the notice says why");
+// A folder of this computer dropped into itself, or into a folder inside it, goes nowhere.
+CALLS.length = 0; ASKS.length = 0;
+byId(w.render(), "side1").handlers.on_drop({ paths: ["/Users/me/code/inventory-and-order-reports/", "/Users/me/Desktop/new.txt"] }, cx);
+await settled();
+eq([at()[1], asked("run").length, reads().length, said()], [[null, API], 0, 0, [["warning", "inventory-and-order-reports can't be copied into itself"]]], "a folder of this computer dropped on a folder inside it: nothing is copied");
+
+// Files dragged in from outside the app: moves with the left button down that no press in
+// Herdr's window began. The folder's row, or the list, they would land in is lit.
+const lit = (root, id) => byId(root, id).props.border_color?.[0] === "#cba6f7";
+const filled = (root, i) => byId(root, `list${i}`).props.border_color[0] === "#cba6f7ff";
+release(w.render(), []);
+glide(w.render(), "e0-src", { x: 200, y: 150 });
+root = w.render();
+eq([Boolean(w.outside), lit(root, "e0-src"), filled(root, 0), byId(root, "e0-src").props.bg[0] === byId(root, "list0").props.bg[0]], [true, true, false, false], "dragged in over a folder's row: that row is lit, and filled");
+glide(w.render(), "e0-Makefile", { x: 200, y: 230 });
+root = w.render();
+eq([lit(root, "e0-src"), filled(root, 0), filled(root, 1)], [false, true, false], "over a file's row: the side's list is filled, since they would land in its folder");
+glide(w.render(), "e1-import.py", { x: 600, y: 60 });
+eq([filled(w.render(), 0), filled(w.render(), 1)], [false, true], "and either side takes them");
+step(w.render(), { x: 1400, y: 900 });
+eq([filled(w.render(), 0), filled(w.render(), 1)], [false, false], "beside the transfer window, nothing is lit");
+glide(w.render(), "e0-src", { x: 200, y: 150 });
+release(w.render(), ["e0-src", "list0", "side0", "transfer"]);
+CALLS.length = 0; ASKS.length = 0;
+byId(w.render(), "e0-src").handlers.on_drop({ paths: ["/Users/me/Desktop/new.txt"] }, cx);
+await settled();
+eq([w.outside, lit(w.render(), "e0-src"), asked("run").map((a) => a.slice(a.lastIndexOf("--") + 1))], [0, false, [["/Users/me/Desktop/new.txt", `alpha:${SHOP}/src/`]]], "dropped: the light goes, and the file goes into that folder");
+glide(w.render(), "e0-src", { x: 200, y: 150 });
+eq([glide(w.render(), "e0-src", { x: 201, y: 150 }, null), lit(w.render(), "e0-src"), w.outside], [true, false, 0], "a move without the button: no drag any more");
+glide(w.render(), "e0-src", { x: 200, y: 150 });
+timers.splice(0).forEach((fn) => fn(cx));
+eq([lit(w.render(), "e0-src"), timers.length], [true, 1], "heard a moment ago: still lit, and looked at again later");
+w.outside -= 2000;
+timers.splice(0).forEach((fn) => fn(cx));
+eq([lit(w.render(), "e0-src"), w.outside, timers.length], [false, 0, 0], "nothing heard of it for a while (a drag that left the window says nothing): the light goes");
+// How long the light waits depends on the system: Linux tells of such a drag only when the
+// pointer moves, so one held still over a row is heard of no more.
+for (const [system, wait] of [["macos", 1500], ["windows", 1500], ["linux", 5000]]) {
+  globalThis.__platform = system;
+  waits.length = 0;
+  glide(w.render(), "e0-src", { x: 200, y: 150 });
+  w.outside -= 2000;
+  timers.splice(0).forEach((fn) => fn(cx));
+  const still = lit(w.render(), "e0-src");
+  if (w.outside) w.outside -= 4000;
+  timers.splice(0).forEach((fn) => fn(cx));
+  eq([waits[0], still, lit(w.render(), "e0-src"), timers.length], [wait, wait > 2000, false, 0], `on ${system}, the light lasts ${wait} ms with nothing heard: ${wait > 2000 ? "still lit after 2 s" : "gone after 2 s"}, gone after 6 s`);
+  glide(w.render(), "e0-src", { x: 200, y: 150 });
+  glide(w.render(), "e0-src", { x: 201, y: 150 }, null);
+  eq([lit(w.render(), "e0-src"), w.outside], [false, 0], `on ${system}, a move without the button still ends it at once`);
+  timers.splice(0).forEach((fn) => fn(cx));
+}
+delete globalThis.__platform;
+// A move with the button down that a press in Herdr's window began is no drag from outside.
+const pressed = [
+  ["the window moved by a spot that is no control", () => byId(w.render(), "transfer").handlers["on_mouse_down:left"]({ button: "left", click_count: 1, position: { x: 400, y: 20 }, modifiers: {} }, cx)],
+  ["a press elsewhere in Herdr's window", () => byId(w.render(), "transfer").handlers.on_mouse_down_out({ button: "left", click_count: 1, position: { x: 1400, y: 900 }, modifiers: {} }, cx)],
+  ["a press on a machine's chip", () => byId(w.render(), "m0-local").handlers["on_mouse_down:left"]({}, cx)],
+  ["a press on a place's tile", () => byId(w.render(), "p0-root").handlers["on_mouse_down:left"]({}, cx)],
+];
+for (const [what, down] of pressed) {
+  down();
+  glide(w.render(), "e0-src", { x: 210, y: 150 });
+  eq([lit(w.render(), "e0-src"), w.outside], [false, 0], `${what}, then the pointer over a folder's row with the button down: nothing is lit`);
+  release(w.render(), []);
+}
 
 // Copies under way and one that failed, in the head.
 SHARED["glyph.copies"] = [
@@ -284,6 +520,50 @@ ASKS.length = 0;
 w.tick(cx);
 await settled();
 eq(reads().length, 0, "and not again until something changes");
+// The refresh button, left of the ×: both sides read again now, in place. It turns until both
+// have answered, and what is picked or found stays where its rows still are.
+{
+  const turning = (root) => Boolean(byId(root, "transfer-refresh").children[0].__node.props.spin);
+  root = w.render();
+  const head = under(byId(root, "transfer").children[0].__node);
+  eq([tipOf(root, "transfer-refresh"), head.indexOf("transfer-refresh") === head.indexOf("transfer-close") - 1, icons(byId(root, "transfer-refresh"))], ["Read both sides again", true, ["refresh"]], "the refresh button: its words, left of the ×");
+  eq(turning(root), false, "at rest it does not turn");
+  w.seek(1, "imp", cx);
+  ASKS.length = 0; stopped = 0;
+  byId(root, "transfer-refresh").handlers["on_mouse_down:left"]({ click_count: 1, modifiers: {}, position: { x: 800, y: 20 } }, cx);
+  click(root, "transfer-refresh");
+  eq([stopped, turning(w.render())], [1, true], "a press on it is its own, and it turns while the sides are read");
+  await settled();
+  root = w.render();
+  eq([reads().map((a) => [a[3].on ?? null, a[2][3]]), [...w.sides[0].picked], w.sides[1].find, rows(root, 1), turning(root)], [[["alpha", SHOP], [null, API]], ["Makefile"], "imp", ["import.py"], false],
+    "both sides read again: what is picked and what is found stay, and it stops turning");
+  // A side that can't be read when it is read again by hand says why.
+  globalThis.__nosh = "alpha";
+  click(w.render(), "transfer-refresh");
+  await settled();
+  root = w.render();
+  eq([rows(root, 0), text(byId(root, "list0")), w.sides[0].error], [[], "Folders are read with sh, which alpha lacks", "Folders are read with sh, which alpha lacks"], "read again by hand and not readable: the side says why");
+  delete globalThis.__nosh;
+  // F5 does the same, while the window or one of its fields has the keyboard.
+  ASKS.length = 0;
+  byId(w.render(), "transfer").handlers.on_key_down({ key: "f5", keystroke: "f5", modifiers: {} }, cx);
+  await settled();
+  eq([reads().length, rows(w.render(), 0).includes("Makefile")], [2, true], "F5 reads both sides again, and the side is back");
+  ASKS.length = 0;
+  byId(w.render(), "transfer").handlers.on_key_down({ key: "f5", keystroke: "cmd-f5", modifiers: { platform: true } }, cx);
+  await settled();
+  eq(reads().length, 0, "with Cmd held F5 is Herdr's");
+  byId(w.render(), "transfer").handlers.on_key_down({ key: "f5", keystroke: "alt-f5", modifiers: { alt: true } }, cx);
+  await settled();
+  eq(reads().length, 2, "with Alt held it is still F5: so it came from xdotool on Linux");
+  w.look(1, cx);
+  ASKS.length = 0;
+  byId(w.render(), "transfer").handlers.on_key_down({ key: "f5", keystroke: "f5", modifiers: {} }, cx);
+  await settled();
+  eq([w.keyboard?.kind, reads().length], ["find", 2], "and from a field that has the keyboard, which keeps it");
+  w.clear(1, cx, true);
+  w.seek(1, "", cx);
+}
 CALLS.length = 0;
 click(w.render(), "transfer-close");
 eq(CALLS, [["closeOverlay", "ov7"]], "the x closes the window");
@@ -341,7 +621,7 @@ lift(w.render(), "side0");
 eq([picked(), w.sides[0].anchor], [[], null], "a press on the empty part lets go of what is picked");
 
 // A sweep: hold a row and move down or up the list.
-eq(glide(w.render(), "e0-.venv", { x: 100, y: 130 }), false, "the pointer over the rows with nothing held picks nothing");
+eq(glide(w.render(), "e0-.venv", { x: 100, y: 130 }, null), false, "the pointer over the rows with no button held picks nothing");
 press(w.render(), "e0-tests", 1, {}, { x: 100, y: 100 });
 eq([glide(w.render(), "e0-tests", { x: 101, y: 103 }), w.hold.kind], [false, null], "a held row that barely moved is still a click");
 glide(w.render(), "e0-.venv", { x: 102, y: 130 });
@@ -350,21 +630,39 @@ eq([picked(), w.hold.kind], [["tests", ".venv", "import.py", "README.md"], "swee
 eq(glide(w.render(), "e0-README.md", { x: 110, y: 195 }), false, "moving within a row draws nothing again");
 glide(w.render(), "e0-src", { x: 104, y: 70 });
 eq(picked(), ["src", "tests"], "back up past the held row: the rows on its other side");
-glide(w.render(), "e1-build", { x: 600, y: 70 });
-glide(w.render(), "side1", { x: 600, y: 70 });
-glide(w.render(), "transfer", { x: 600, y: 70 });
+glide(w.render(), "transfer", { x: 440, y: 70 });
 ASKS.length = 0;
-root = w.render();
-eq([Boolean(byId(root, "carried")), byId(root, "list1").props.bg[0] === byId(root, "list0").props.bg[0]], [false, true], "over the other side a sweep is still a sweep: nothing is carried");
-lift(root, "side1");
+lift(w.render(), "transfer");
+timers.splice(0).forEach((fn) => fn(cx));
 await settled();
-eq([picked(), asked("run").length, w.hold], [["src", "tests"], 0, null], "let go there, it copies nothing");
+eq([w.hold, picked(), asked("run").length], [null, ["src", "tests"], 0], "let go between the sides, a sweep is still a sweep: it copies nothing, and the rows stay picked");
 tap(w.render(), "e0-.env", SHIFT);
 eq(picked(), ["tests", ".venv", "import.py", "README.md", "stock-2026-11.parquet", "suppliers.csv", ".env"], "a Shift-click after a sweep counts from the row the sweep began on");
 press(w.render(), "blank0", 1, {}, { x: 100, y: 400 });
 glide(w.render(), "e0-suppliers.csv", { x: 100, y: 300 });
 lift(w.render(), "side0");
 eq(picked(), ["suppliers.csv", ".env"], "held on the empty part and moved up: the rows from the last one");
+press(w.render(), "blank0", 1, {}, { x: 100, y: 400 });
+glide(w.render(), "e0-.env", { x: 100, y: 330 });
+glide(w.render(), "side1", { x: 600, y: 300 });
+eq([w.hold.kind, picked(), Boolean(byId(w.render(), "carried"))], ["sweep", [".env"], false], "a sweep from the empty part stays a sweep over the other side: nothing is carried");
+ASKS.length = 0;
+lift(w.render(), "side1");
+await settled();
+eq([asked("run").length, picked()], [0, [".env"]], "and let go there, it copies nothing");
+// A sweep that began on a row and reaches the other side carries that row, alone.
+press(w.render(), "e0-tests", 1, {}, { x: 100, y: 100 });
+glide(w.render(), "e0-.venv", { x: 102, y: 130 });
+glide(w.render(), "e0-import.py", { x: 103, y: 160 });
+eq([w.hold.kind, picked()], ["sweep", ["tests", ".venv", "import.py"]], "a row held and moved down the list sweeps");
+glide(w.render(), "e1-Makefile", { x: 600, y: 240 });
+root = w.render();
+eq([w.hold.kind, picked(), text(byId(root, "carried")), icons(byId(root, "carried")), byId(root, "list1").props.border_color[0]], ["carry", ["tests"], "tests", ["folder"], "#cba6f7ff"],
+  "over the other side, however it set out: the row it began on is carried alone, the swept ones are let go, and the other list lights up");
+ASKS.length = 0;
+lift(w.render(), "e1-Makefile");
+await settled();
+eq(asked("run").map((a) => a.slice(a.lastIndexOf("--") + 1)), [[`${API}/tests`, `alpha:${SHOP}/`]], "let go on a file's row there: into that side's folder");
 
 // A carry: hold a picked row, move, and let go over the other side.
 tap(w.render(), "e0-import.py");
@@ -374,32 +672,51 @@ press(w.render(), "e0-fixtures", 1, {}, { x: 200, y: 100 });
 eq(picked(), ["fixtures", "tests", "import.py"], "a press on a picked row leaves the others picked");
 glide(w.render(), "e0-tests", { x: 201, y: 112 });
 root = w.render();
-eq([w.hold.kind, picked(), byId(root, "e0-tests").props.opacity?.[0], byId(root, "e0-src").props.opacity, Boolean(byId(root, "carried"))], ["carry", ["fixtures", "tests", "import.py"], 0.5, undefined, false],
+eq([w.hold.kind, picked(), byId(root, "e0-tests").props.opacity?.[0], byId(root, "e0-src").props.opacity], ["carry", ["fixtures", "tests", "import.py"], 0.5, undefined],
   "moved, whichever way: the picked rows are carried, faint in their place, and no other row is picked");
 glide(root, "transfer", { x: 300, y: 140 });
 root = w.render();
 eq([text(byId(root, "carried")), icons(byId(root, "carried")), byId(root, "carried").props.left[0], byId(root, "carried").props.top[0]], ["import.py +2", ["file"], 312, 154], "what is carried is drawn by the pointer: the first name and how many more");
 eq(glide(root, "transfer", { x: 301, y: 140 }), false, "a pointer that barely moved draws nothing again");
+step(root, { x: 1400, y: 900 });
+root = w.render();
+eq([w.hold?.kind, byId(root, "carried").props.left[0]], ["carry", 1412], "out over the rest of Herdr, with the button held, it is still carried: every move in Herdr's window is heard");
 glide(root, "side1", { x: 600, y: 200 });
 root = w.render();
-eq([w.hold.over, byId(root, "list1").props.bg[0] === byId(root, "list0").props.bg[0], byId(root, "list1").props.border_color[0]], [1, false, "#cba6f7ff"], "over the other side: its list lights up");
-byId(root, "side1").handlers.on_hover(false, cx);
+eq([w.under.side, byId(root, "list1").props.bg[0] === byId(root, "list0").props.bg[0], byId(root, "list1").props.border_color[0]], [1, false, "#cba6f7ff"], "back over the other side: its list lights up");
+glide(root, "transfer", { x: 440, y: 200 });
 root = w.render();
-eq([w.hold.over, byId(root, "list1").props.bg[0] === byId(root, "list0").props.bg[0]], [null, true], "and no longer once the pointer has left it");
+eq([w.under.side, byId(root, "list1").props.bg[0] === byId(root, "list0").props.bg[0]], [null, true], "and no longer once the pointer has left it");
+{
+  // Whether the window's listener hears a move before the elements under the pointer or
+  // after them, the pointer is found over the same thing.
+  const seen = [];
+  for (const late of [false, true]) {
+    glide(w.render(), "transfer", { x: 440, y: 230 + late }, "left", late);
+    glide(w.render(), "e1-src", { x: 600, y: 240 + late }, "left", late);
+    seen.push(w.aim());
+    glide(w.render(), "side1", { x: 600, y: 500 + late }, "left", late);
+    seen.push(w.aim());
+    glide(w.render(), "transfer", { x: 440, y: 500 + late }, "left", late);
+    seen.push(w.aim());
+  }
+  eq(seen, [{ side: 1, into: "src" }, { side: 1, into: null }, null, { side: 1, into: "src" }, { side: 1, into: null }, null], "the window's listener first or last: the same row, side, or nothing under the pointer");
+}
 glide(root, "side1", { x: 600, y: 200 });
 ASKS.length = 0; CALLS.length = 0;
 lift(w.render(), "side1");
-lift(w.render(), "transfer");
 await settled();
 eq(asked("run").map((a) => a.slice(a.lastIndexOf("--") + 1)), [[`${API}/import.py`, `${API}/fixtures`, `${API}/tests`, `alpha:${SHOP}/`]], "let go there: one copy starts, as from the arrow");
+timers.splice(0).forEach((fn) => fn(cx));
 eq([picked(), w.hold, Boolean(byId(w.render(), "carried"))], [[], null, false], "and nothing is held or picked any more");
-// A name that is already there: the carry is the first press.
+// A name that is already there: the carry is the first press. The window's listener hears
+// the release last here: the same.
 tap(w.render(), "e0-README.md");
 press(w.render(), "e0-README.md", 1, {}, { x: 200, y: 100 });
 glide(w.render(), "e0-README.md", { x: 240, y: 101 });
 glide(w.render(), "side1", { x: 600, y: 200 });
 ASKS.length = 0; timers.length = 0;
-lift(w.render(), "side1");
+lift(w.render(), "side1", true);
 await settled();
 root = w.render();
 eq([asked("run").length, byId(root, "send").props.tooltip[0], picked()], [0, "Again to replace 1 item", ["README.md"]], "carried onto a name that is there: nothing is copied, and the arrow turns red");
@@ -419,33 +736,103 @@ eq([asked("run").length, picked(), w.hold], [0, ["import.py"], null], "let go ov
 press(w.render(), "e0-import.py", 1, {}, { x: 200, y: 100 });
 glide(w.render(), "e0-import.py", { x: 260, y: 100 });
 glide(w.render(), "side1", { x: 600, y: 100 });
-byId(w.render(), "side1").handlers.on_hover(false, cx);
+glide(w.render(), "transfer", { x: 440, y: 100 });
 lift(w.render(), "transfer");
 await settled();
 eq([asked("run").length, picked(), w.hold], [0, ["import.py"], null], "let go between the sides: the same");
-// A hold whose release is never heard.
+// The button coming up over the rest of Herdr: only the window's listener hears it.
 press(w.render(), "e0-import.py", 1, {}, { x: 200, y: 100 });
 glide(w.render(), "e0-import.py", { x: 260, y: 100 });
-timers.length = 0;
-byId(w.render(), "transfer").handlers.on_hover(false, cx);
-byId(w.render(), "transfer").handlers.on_hover(true, cx);
-timers.splice(0).forEach((fn) => fn(cx));
-ok(w.hold?.kind === "carry", "the pointer out of the window and back in a moment: still held");
-byId(w.render(), "transfer").handlers.on_hover(false, cx);
-timers.splice(0).forEach((fn) => fn(cx));
-eq(w.hold, null, "out for longer: the hold is over");
-glide(w.render(), "e0-src", { x: 100, y: 60 });
 glide(w.render(), "side1", { x: 600, y: 100 });
-lift(w.render(), "side1");
+step(w.render(), { x: 1400, y: 900 });
+timers.length = 0;
+release(w.render(), []);
+eq([w.hold?.kind, timers.length], ["carry", 1], "the hold waits for the window's own elements to hear the release too");
+timers.splice(0).forEach((fn) => fn(cx));
 await settled();
-eq([picked(), asked("run").length], [["import.py"], 0], "and the pointer back in the window picks and copies nothing");
+eq([w.hold, asked("run").length, Boolean(byId(w.render(), "carried"))], [null, 0, false], "none of them did: the hold is over, and nothing is copied");
+// A release Herdr's window never hears: the button came up outside it.
+press(w.render(), "e0-import.py", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-import.py", { x: 260, y: 100 });
+glide(w.render(), "side1", { x: 600, y: 100 });
+eq([glide(w.render(), "side1", { x: 600, y: 110 }, null), w.hold, byId(w.render(), "list1").props.bg[0] === byId(w.render(), "list0").props.bg[0]], [true, null, true],
+  "the next move says no button is down: the hold is over, and the other side is no longer lit");
+lift(w.render(), "side1");
+glide(w.render(), "e0-src", { x: 100, y: 60 }, null);
+await settled();
+eq([picked(), asked("run").length], [["import.py"], 0], "and a release after it, or the pointer back over the rows, picks and copies nothing");
 press(w.render(), "e0-import.py", 1, {}, { x: 200, y: 100 });
 glide(w.render(), "e0-import.py", { x: 260, y: 100 });
 byId(w.render(), "m0-echo").handlers["on_mouse_down:left"]({}, cx);
 eq(w.hold, null, "a press on a control ends a hold");
-press(w.render(), "e0-tests", 1, {}, { x: 100, y: 100 });
-w.hold.at -= 16000;
-eq([glide(w.render(), "e0-README.md", { x: 100, y: 190 }), w.hold, picked()], [true, null, ["tests"]], "a hold nothing was heard of for a while is over too");
+release(w.render(), []);
+// Let go on a folder's row on the other side: into that folder. The folder is read first,
+// and a name already in it, or a folder that can't be read, copies nothing.
+press(w.render(), "e0-import.py", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-import.py", { x: 260, y: 100 });
+glide(w.render(), "e1-src", { x: 600, y: 150 });
+root = w.render();
+eq([byId(root, "e1-src").props.border_color?.[0], icons(byId(root, "e1-src"))[0], byId(root, "list1").props.bg[0] === byId(root, "list0").props.bg[0], byId(root, "list1").props.border_color[0]],
+  ["#cba6f7", "folder", true, "#cba6f799"], "over a folder's row: that row is outlined in the accent, and the list is not filled");
+ok(byId(root, "e1-src").props.bg[0] !== byId(root, "e0-import.py").props.bg[0] && !byId(root, "e1-src").props.border_dashed, "and it is lit otherwise than a picked row, or one that would be replaced");
+glide(w.render(), "e1-Makefile", { x: 600, y: 230 });
+root = w.render();
+eq([Boolean(byId(root, "e1-src").props.border_color), byId(root, "list1").props.border_color[0]], [false, "#cba6f7ff"], "over a file's row: the list is filled, for the side's folder");
+glide(w.render(), "e1-src", { x: 600, y: 150 });
+ASKS.length = 0; CALLS.length = 0;
+lift(w.render(), "e1-src");
+await settled();
+eq(reads().map((a) => [a[3].on, a[2][3]]), [["alpha", `${SHOP}/src`]], "let go there: that folder is read first");
+eq([asked("run").map((a) => a.slice(a.lastIndexOf("--") + 1)), said(), picked()], [[[`${API}/import.py`, `alpha:${SHOP}/src/`]], [], []], "nothing of that name in it: the copy starts, into it");
+tap(w.render(), "e0-README.md");
+also(w.render(), "e0-suppliers.csv");
+press(w.render(), "e0-README.md", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-README.md", { x: 240, y: 101 });
+glide(w.render(), "e1-build", { x: 600, y: 60 });
+eq([lit(w.render(), "e1-build"), Boolean(byId(w.render(), "e1-README.md").props.border_dashed)], [true, false],
+  "a folder that holds a name that is carried is lit too, since what is in it is not known yet, and the rows of the side's own folder are no longer outlined as replaced");
+glide(w.render(), "e1-Makefile", { x: 600, y: 230 });
+eq(Boolean(byId(w.render(), "e1-README.md").props.border_dashed), true, "over a file's row they are again");
+glide(w.render(), "e1-build", { x: 600, y: 60 });
+ASKS.length = 0; CALLS.length = 0; timers.length = 0;
+lift(w.render(), "e1-build");
+await settled();
+eq([asked("run").length, said(), picked(), tipOf(w.render(), "send")], [0, [["warning", "README.md is already in build"]], ["README.md", "suppliers.csv"], null],
+  "a name that is already in that folder: nothing is copied, a notice says so, the rows stay picked, and the arrow is not armed");
+press(w.render(), "e0-README.md", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-README.md", { x: 240, y: 101 });
+glide(w.render(), "e1-config", { x: 600, y: 90 });
+ASKS.length = 0; CALLS.length = 0;
+lift(w.render(), "e1-config");
+await settled();
+eq([asked("run").length, said(), CALLS.find((c) => c[0] === "notify")[1].body], [0, [["warning", "config can't be read"]], `${SHOP}/config: No such file or directory. Nothing was copied.`],
+  "a folder that can't be read: nothing is copied, and the notice says why");
+press(w.render(), "e0-README.md", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-README.md", { x: 240, y: 101 });
+glide(w.render(), "e0-fixtures", { x: 230, y: 40 });
+root = w.render();
+ASKS.length = 0;
+eq([lit(root, "e0-fixtures"), filled(root, 0)], [false, false], "carried rows are never let go on a folder of their own side: nothing there is lit");
+lift(root, "e0-fixtures");
+await settled();
+eq([asked("run").length, reads().length, picked()], [0, 0, ["README.md", "suppliers.csv"]], "and let go there, nothing is read or copied");
+// While that folder is read, the window may move on: then nothing is copied.
+press(w.render(), "e0-README.md", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-README.md", { x: 240, y: 101 });
+glide(w.render(), "e1-src", { x: 600, y: 150 });
+ASKS.length = 0;
+lift(w.render(), "e1-src");
+tap(w.render(), "e0-import.py");
+await settled();
+eq([reads().length, asked("run").length, picked()], [1, 0, ["import.py"]], "other rows picked meanwhile: nothing is copied");
+press(w.render(), "e0-import.py", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-import.py", { x: 240, y: 101 });
+glide(w.render(), "e1-src", { x: 600, y: 150 });
+ASKS.length = 0;
+lift(w.render(), "e1-src");
+click(w.render(), "c1-0");
+await settled();
+eq([asked("run").length, at()[1], picked()], [0, ["alpha", "/home/me"], ["import.py"]], "the other side gone to another folder meanwhile: the same");
 // Both sides on one folder: carried rows have nowhere to go.
 click(w.render(), "m1-local");
 await settled();
@@ -460,6 +847,432 @@ ASKS.length = 0;
 lift(root, "side1");
 await settled();
 eq([byId(root, "list1").props.bg[0] === byId(root, "list0").props.bg[0], asked("run").length], [true, 0], "the same folder on both sides: the other list does not light up, and nothing is copied");
+
+// The path box, the find box, and the keys of the window itself.
+// A key as Herdr hands it to the window: after the field that holds the keyboard, if one
+// does, has let it through. `char`: what the key types.
+const key = (name, char, mods = {}) => byId(w.render(), "transfer").handlers.on_key_down({ key: name, keystroke: name, key_char: char, modifiers: mods }, cx);
+const closes = () => CALLS.filter((c) => c[0] === "closeOverlay").length;
+// The text field inside an element, as the state it holds, or null.
+const fieldOf = (root, id) => { let f = null; walk({ __node: byId(root, id) }, (n) => { if (n.kind === "Input") f = n.arg; }); return f; };
+// A row's name as it is drawn: its runs, and whether each is in the accent.
+const lettersOf = (root, id) => byId(root, id).children[1].__node.children.map((c) => [c.__node.children[0], c.__node.props.text_color?.[0] === "#cba6f7"]);
+const outline = (root, id) => byId(root, id).props.border_color?.[0] ?? null;
+const ways = (root, i) => under(byId(root, `path${i}`)).filter((id) => id.startsWith(`c${i}-`));
+// A fresh window: this computer's project on the left, alpha's on the right.
+SHARED["glyph.side"] = { on: "alpha", path: SHOP };
+delete SHARED["glyph.copies"];
+w = new Transfer(cx);
+await settled();
+timers.splice(0).forEach((fn) => fn(cx));
+{
+  const [L, R] = w.sides;
+  // The path box at rest, and clicked beside the way down.
+  root = w.render();
+  eq([ways(root, 1), tipOf(root, "type1"), fieldOf(root, "path1")], [["c1-0", "c1-1"], "Type a path", null], "at rest the box shows the way down, and beside it a part that takes a path");
+  click(root, "type1");
+  root = w.render();
+  eq([R.editing, fieldOf(root, "path1") === R.address, R.address.value(), R.address.selected_range(), R.address.has(), w.keyboard, outline(root, "path1")],
+    [true, true, SHOP, { start: 0, end: SHOP.length }, true, { kind: "path", side: 1 }, "#cba6f7"],
+    "clicked: a field holding the folder's whole path as alpha writes it, not as ~, all of it picked, with the keyboard");
+  eq(ways(root, 1), [], "the field takes the way down's place");
+  // Enter: the path is read first, then gone to.
+  ASKS.length = 0;
+  R.address.type("/home/me", cx);
+  R.address.submit(cx);
+  eq([at()[1], R.editing], [["alpha", SHOP], true], "Enter: while the path is read, the side stays as it is");
+  await settled();
+  root = w.render();
+  eq([reads().map((a) => [a[3].on, a[2][3]]), at()[1], rows(root, 1), R.editing, w.handle.is_focused()],
+    [[["alpha", "/home/me"]], ["alpha", "/home/me"], ["acme-shop-backend", "acme.cpp", "data", "core.dump"], false, true],
+    "read, once: the side is there, the way down is back, and the window has the keyboard again");
+  eq(SHARED["glyph.side"], { on: "alpha", path: "/home/me" }, "where the right side is, is kept");
+  // What can be typed: what is asked of alpha's sh, and the folder the side ends on.
+  const go = async (typed) => {
+    click(w.render(), "type1");
+    R.address.type(typed, cx);
+    ASKS.length = 0;
+    R.address.submit(cx);
+    await settled();
+    return [reads().map((a) => a[2][3]), at()[1][1]];
+  };
+  eq(await go("~/acme-shop-backend/src"), [["~/acme-shop-backend/src"], `${SHOP}/src`], "~/… is asked as it is, for that machine to find its own home");
+  eq(await go("~"), [["~"], "/home/me"], "~ alone is home");
+  eq(await go("acme-shop-backend/build"), [["/home/me/acme-shop-backend/build"], `${SHOP}/build`], "anything else is taken from the folder on show");
+  eq(await go(".."), [[`${SHOP}/build/..`], SHOP], ".. too: the side ends on the folder that machine's cd lands in");
+  eq(await go(`  "src"  `), [[`${SHOP}/src`], `${SHOP}/src`], "spaces around it go, and then one pair of quotes around it");
+  eq(await go(` '${SHOP}' `), [[SHOP], SHOP], "single quotes too");
+  eq(await go("   "), [[], SHOP], "nothing typed: nothing is read");
+  key("escape");
+  // A file's path: its folder, with that file picked alone and in sight.
+  tap(w.render(), "e0-import.py");
+  let scrolled = R.scroll.asked.length;
+  eq(await go(`${SHOP}/Makefile`), [[`${SHOP}/Makefile`], SHOP], "a file's path: the side shows its folder");
+  eq([[...R.picked], R.anchor, [...L.picked], R.scroll.asked.slice(scrolled)], [["Makefile"], "Makefile", [], [4]], "with the file picked alone, the other side let go, and the file's row scrolled into sight");
+  scrolled = R.scroll.asked.length;
+  eq(await go("build/app.bin"), [[`${SHOP}/build/app.bin`], `${SHOP}/build`], "a file in another folder");
+  eq([[...R.picked], R.scroll.asked.slice(scrolled)], [["app.bin"], [0]], "picked there, and in sight");
+  // A path that can't be read: nothing moves, and a notice says why, once a try.
+  click(w.render(), "type1");
+  R.address.type("nope", cx);
+  CALLS.length = 0;
+  R.address.submit(cx);
+  R.address.submit(cx);
+  await settled();
+  root = w.render();
+  eq([at()[1], rows(root, 1), R.editing, R.address.value(), outline(root, "path1"), w.keyboard],
+    [["alpha", `${SHOP}/build`], ["app.bin", "README.md"], true, "nope", "#fab387", { kind: "path", side: 1 }],
+    "a path that can't be read: the side stays on its folder, and the field stays open with what was typed, in peach");
+  eq([said(), CALLS.find((c) => c[0] === "notify")[1].body], [[["warning", "nope can't be read"]], `${SHOP}/build/nope: No such file or directory.`], "a notice says why: once, for the last of two tries in a row");
+  CALLS.length = 0;
+  R.address.submit(cx);
+  await settled();
+  eq(said(), [["warning", "nope can't be read"]], "a try after it is said again");
+  R.address.type("nop", cx);
+  eq(outline(w.render(), "path1"), "#cba6f7", "typed over: the field is no longer peach");
+  // Esc in the field.
+  CALLS.length = 0;
+  key("escape");
+  root = w.render();
+  eq([R.editing, fieldOf(root, "path1"), ways(root, 1).length > 0, at()[1], w.handle.is_focused(), closes()], [false, null, true, ["alpha", `${SHOP}/build`], true, 0],
+    "Esc in the field: the way down is back, the side stays, and the window keeps the keyboard and stays open");
+  click(w.render(), "type1");
+  R.address.type("/home/me", cx);
+  R.address.submit(cx);
+  key("escape");
+  await settled();
+  eq([at()[1], R.editing], [["alpha", `${SHOP}/build`], false], "Esc while the path is read: it goes nowhere");
+  // The field losing the keyboard.
+  click(w.render(), "type1");
+  R.address.type("/home/me", cx);
+  tap(w.render(), "e1-app.bin");
+  eq([R.editing, w.keyboard, w.handle.is_focused(), at()[1]], [false, null, true, ["alpha", `${SHOP}/build`]], "a press on a row takes the keyboard from the field: the way down is back, and nothing is gone to");
+  click(w.render(), "type1");
+  R.address.type("/home/me", cx);
+  R.address.submit(cx);
+  press(w.render(), "blank1");
+  lift(w.render(), "side1");
+  await settled();
+  eq([at()[1], R.editing, w.handle.is_focused()], [["alpha", `${SHOP}/build`], false, true], "the field losing the keyboard while the path is read: it goes nowhere");
+  // Another machine for the side: the field closes, and what was typed is never tried there.
+  click(w.render(), "type1");
+  R.address.type("/home/me/acme-shop-backend", cx);
+  ASKS.length = 0;
+  click(w.render(), "m1-bravo");
+  await settled();
+  eq([R.editing, at()[1], reads().map((a) => [a[3].on, a[2][3]]), w.handle.is_focused()], [false, ["bravo", "/home/me"], [["bravo", ""]], true],
+    "another machine: the field closes, and what was typed for alpha is not tried on bravo");
+  click(w.render(), "m1-alpha");
+  await settled();
+  // `/` and `~` typed with the window's own keyboard start a path on the side under the pointer.
+  glide(w.render(), "side1", { x: 600, y: 300 }, null);
+  key("/", "/");
+  eq([R.editing, R.address.value(), R.address.selected_range(), w.keyboard], [true, "/", { start: 1, end: 1 }, { kind: "path", side: 1 }], "/ typed over a side: its path field opens holding it, the caret after it");
+  R.address.type(SHOP, cx);
+  R.address.submit(cx);
+  await settled();
+  eq(at()[1], ["alpha", SHOP], "and goes where it says");
+  key("~", "~");
+  eq([R.editing, R.address.value(), R.address.selected_range()], [true, "~", { start: 1, end: 1 }], "~ too");
+  key("escape");
+
+  // The find box, on the left.
+  root = w.render();
+  eq([icons(byId(root, "find0")), tipOf(root, "find0"), fieldOf(root, "find0")], [["search"], "Find by name", null], "at rest the find box is a magnifier");
+  click(root, "find0");
+  root = w.render();
+  eq([L.finding, fieldOf(root, "find0") === L.finder, L.finder.has(), byId(root, "find0").props.w[0], outline(root, "find0"), byId(root, "unfind0")], [true, true, true, 150, "#cba6f7", null],
+    "clicked: a field 150px wide, with the keyboard, and no × while it is empty");
+  const before = w.view(0);
+  L.finder.type("re", cx);
+  root = w.render();
+  eq(rows(root, 0), ["README.md", "fixtures", "stock-2026-11.parquet"], "typed: only the names with those letters, in that order, best first");
+  eq([lettersOf(root, "e0-README.md"), lettersOf(root, "e0-stock-2026-11.parquet")], [[["RE", true], ["ADME.md", false]], [["stock-2026-11.pa", false], ["r", true], ["qu", false], ["e", true], ["t", false]]],
+    "the letters found are drawn in the accent");
+  eq([outline(root, "e0-README.md"), byId(root, "e0-README.md").props.bg, outline(root, "e0-fixtures")], ["#45475a", undefined, null], "the first row found, the one Enter takes, has a quiet outline, and none of a picked row's fill");
+  ok(Boolean(byId(root, "unfind0")), "with something typed, the field ends in an ×");
+  {
+    const ranked = w.view(0);
+    glide(w.render(), "e0-fixtures", { x: 100, y: 130 }, null);
+    w.render();
+    ok(ranked !== before && w.view(0) === ranked, "the rows are ranked again when the words change, not at a draw or a move");
+  }
+  L.finder.submit(cx);
+  eq([picked(), L.find, L.finder.has()], [["README.md"], "re", true], "Enter on a file: it is picked alone, and what was typed stays");
+  click(w.render(), "unfind0");
+  root = w.render();
+  eq([L.find, L.finder.value(), rows(root, 0).length, L.finder.has(), Boolean(fieldOf(root, "find0")), byId(root, "unfind0")], ["", "", 9, true, true, null],
+    "the × empties it and every row is back; the field keeps the keyboard, so it stays open");
+  tap(w.render(), "e0-import.py");
+  root = w.render();
+  eq([L.finding, fieldOf(root, "find0"), icons(byId(root, "find0"))], [false, null, ["search"]], "empty and without the keyboard, it is the magnifier again");
+  // Rows the find hides.
+  also(w.render(), "e0-suppliers.csv");
+  click(w.render(), "find0");
+  L.finder.type("read", cx);
+  root = w.render();
+  eq([rows(root, 0), [...L.picked], text(byId(root, "send-count")), planned()?.[0]], [["README.md"], ["import.py", "suppliers.csv"], "2", 2], "rows the find hides stay picked, and the arrow still counts them");
+  L.finder.type("s", cx);
+  eq(rows(w.render(), 0), ["src", "suppliers.csv", "stock-2026-11.parquet", "tests", "fixtures"], "one letter: the names it starts, shortest first, then those that have it inside");
+  tap(w.render(), "e0-src");
+  eq([L.find, Boolean(fieldOf(w.render(), "find0")), w.handle.is_focused()], ["s", true, true], "a press on a row takes the keyboard; the field, holding something, stays");
+  tap(w.render(), "e0-stock-2026-11.parquet", SHIFT);
+  eq(picked(), ["src", "suppliers.csv", "stock-2026-11.parquet"], "a ⇧-click range goes by the rows on show, in the order on show");
+  ok(!["tests", ".venv", "import.py", "README.md"].some((n) => L.picked.has(n)), "and takes in none of the rows between them in the list's own order");
+  press(w.render(), "blank0");
+  lift(w.render(), "side0");
+  press(w.render(), "e0-src", 1, {}, { x: 100, y: 100 });
+  glide(w.render(), "e0-suppliers.csv", { x: 101, y: 130 });
+  glide(w.render(), "e0-stock-2026-11.parquet", { x: 102, y: 160 });
+  eq([picked(), w.hold.kind], [["src", "suppliers.csv", "stock-2026-11.parquet"], "sweep"], "so does a sweep");
+  lift(w.render(), "e0-stock-2026-11.parquet");
+  press(w.render(), "blank0", 1, {}, { x: 100, y: 400 });
+  glide(w.render(), "e0-tests", { x: 100, y: 200 });
+  eq(picked(), ["tests", "fixtures"], "a sweep from the empty part counts from the last row on show");
+  lift(w.render(), "side0");
+  eq([w.folder(0, "src"), w.folder(0, ".venv")], ["src", null], "a folder's row the find hides is no place to land: only the rows on show are");
+  L.finder.type("zzz", cx);
+  root = w.render();
+  eq([rows(root, 0), text(byId(root, "list0"))], [[], "Nothing by that name"], "nothing matches: the list says so, in one line");
+  // Enter on a folder: it opens, and what was found goes with the folder.
+  byId(w.render(), "find0").handlers["on_mouse_down:left"]({}, cx);
+  L.finder.type("fix", cx);
+  L.finder.submit(cx);
+  await settled();
+  root = w.render();
+  eq([at()[0], L.find, L.finder.value(), L.finder.has(), Boolean(fieldOf(root, "find0")), rows(root, 0)], [[null, `${API}/fixtures`], "", "", true, true, ["contoso.xlsx", "northwind.xlsx"]],
+    "Enter on a folder opens it, and what was found goes; the field keeps the keyboard for the next find");
+  // Read again, it keeps what is found.
+  L.finder.type("north", cx);
+  click(w.render(), ways(w.render(), 0).pop());
+  await settled();
+  eq([L.find, rows(w.render(), 0)], ["north", ["northwind.xlsx"]], "the folder read again keeps what is found");
+  SHARED["glyph.copies"] = [{ id: "t96", from: null, to: null, dir: API, name: "x", n: 1, one: true, at: Date.now() }];
+  w.seen = "";
+  ASKS.length = 0;
+  w.tick(cx);
+  await settled();
+  eq([reads().length, L.find], [2, "north"], "and so does a folder read again after a copy");
+  delete SHARED["glyph.copies"];
+  tap(w.render(), "e0-northwind.xlsx");
+  click(w.render(), "type0");
+  L.address.type(`${API}/fixtures`, cx);
+  L.address.submit(cx);
+  await settled();
+  eq([at()[0], L.find, [...L.picked]], [[null, `${API}/fixtures`], "north", ["northwind.xlsx"]], "the folder on show typed as a path is read again: what is picked and found there stays");
+  click(w.render(), "type0");
+  L.address.type(`${API}/fixtures/contoso.xlsx`, cx);
+  L.address.submit(cx);
+  await settled();
+  eq([L.find, [...L.picked], rows(w.render(), 0)], ["", ["contoso.xlsx"], ["contoso.xlsx", "northwind.xlsx"]], "a file there that the find hides: the find goes, so that the file is in sight");
+  // Going elsewhere empties it.
+  L.finder.type("north", cx);
+  click(w.render(), ways(w.render(), 0).slice(-2)[0]);
+  await settled();
+  eq([at()[0], L.find, L.finder.value()], [[null, API], "", ""], "another folder: what was found goes");
+  L.finder.type("imp", cx);
+  click(w.render(), "m0-bravo");
+  await settled();
+  eq([at()[0][0], L.find], ["bravo", ""], "another machine: the same");
+  click(w.render(), "m0-local");
+  await settled();
+  click(w.render(), "p0-sp2");
+  await settled();
+}
+
+// Big folders. A side draws at most 150 rows, and its list's foot says how many of how many.
+// The fake fleet's `scans` has 420 entries, and its `archive` 1200, of which 1000 are read.
+{
+  const left = SHARED["glyph.side"];
+  w = new Transfer(cx);
+  await settled();
+  timers.splice(0).forEach((fn) => fn(cx));
+  const [L, R] = w.sides;
+  // The one-line notes at a list's foot.
+  const notes = (root, i) => byId(root, `list${i}`).children.map((c) => c.__node).filter((n) => !n.id && n.children.some((x) => typeof x === "string")).map((n) => n.children.join(""));
+  // The count at the end of a side's way down, and its hover words, or null.
+  const cutOf = (root, i) => { const n = byId(root, `cut${i}`); return n ? [n.children.join(""), n.props.tooltip?.[0] ?? null] : null; };
+  // How often a side's rows were worked out: sift() is where the matcher runs.
+  let sifts = 0;
+  w.sift = (...a) => { sifts += 1; return Transfer.prototype.sift.apply(w, a); };
+  const typed = async (i, path) => {
+    click(w.render(), `type${i}`);
+    w.sides[i].address.type(path, cx);
+    w.sides[i].address.submit(cx);
+    await settled();
+  };
+  await typed(1, "/home/me/scans");
+  root = w.render();
+  const names = R.entries.map((e) => e.name);
+  eq([R.entries.length, R.more, rows(root, 1), notes(root, 1)], [420, false, names.slice(0, 150), ["150 of 420 shown"]],
+    "a folder of 420 entries: the first 150 are drawn, and the foot says 150 of 420");
+  eq(cutOf(root, 1), ["150 / 420", "Find by name for the rest"], "and so does the end of the way down, where it is seen at once, with words for the rest");
+  {
+    const row = byId(root, "path1");
+    const parent = (() => { let found = null; walk(root, (n) => { if (n.children.some((c) => c?.__node === row)) found = n; }); return found; })();
+    const order = parent.children.map((c) => c.__node.id);
+    const last = ways(root, 1).at(-1);
+    eq([order, byId(root, "cut1").props.flex_none?.length, byId(root, last).props.min_w?.[0] > 0], [["path1", "cut1", "find1"], 0, true], "between the way down and the find box, as wide as it needs, and the folder's own name keeps its width");
+    eq(cutOf(root, 0), null, "a side that draws every row has none");
+  }
+  // With a word: the rows found, the first 150 of them drawn.
+  const withE = R.entries.filter((e) => e.name.includes("e")).length;
+  click(w.render(), "find1");
+  sifts = 0;
+  R.finder.type("e", cx);
+  root = w.render();
+  eq([withE > 150, rows(root, 1).length, notes(root, 1), sifts], [true, 150, [`150 of ${withE} shown`], 1], "with a word that many names have: 150 of those found, worked out once, as the word changed");
+  eq([cutOf(root, 1)?.[0], ways(root, 1).length > 0], [`150 / ${withE}`, true], "on top too, beside the open find box, with the way down still there");
+  // A draw, a move of the pointer and a held row only read what was worked out.
+  sifts = 0;
+  w.render();
+  glide(w.render(), "e1-set-01", { x: 600, y: 200 }, null);
+  press(w.render(), "e1-set-01", 1, {}, { x: 600, y: 200 });
+  glide(w.render(), "e1-set-02", { x: 601, y: 230 });
+  w.render();
+  lift(w.render(), "e1-set-02");
+  w.render();
+  eq(sifts, 0, "a draw never ranks: the rows are worked out where the words or the entries change");
+  R.finder.type("note-04", cx);
+  root = w.render();
+  ok(rows(root, 1).length > 0 && rows(root, 1).length < 150 && !notes(root, 1).length, "found fewer than 150: every one is drawn, and the foot says nothing");
+  eq(cutOf(root, 1), null, "nor does the top");
+  // A row picked while the find showed it stays picked once it is past the 150 again.
+  const late = names[400];
+  R.finder.type(late, cx);
+  tap(w.render(), `e1-${late}`);
+  click(w.render(), "unfind1");
+  root = w.render();
+  eq([rows(root, 1).includes(late), [...R.picked], planned()?.[0]], [false, [late], late],
+    "a row past the 150 stays picked, and the arrow takes it, as a row the find hides");
+  // A ⇧ range, a sweep and Enter go by the rows drawn.
+  tap(w.render(), `e1-${names[0]}`);
+  tap(w.render(), `e1-${names[149]}`, SHIFT);
+  eq([R.picked.size, R.picked.has(names[150])], [150, false], "a ⇧ range ends at the last row drawn");
+  press(w.render(), "blank1", 1, {}, { x: 600, y: 500 });
+  glide(w.render(), `e1-${names[140]}`, { x: 600, y: 300 });
+  lift(w.render(), "side1");
+  eq([...R.picked], names.slice(140, 150), "a sweep from the empty part counts from the last row drawn");
+  w.seek(1, "fra", cx);
+  key("enter");
+  eq([...R.picked], [w.view(1).rows[0].name], "Enter takes the first row found and drawn");
+  // A typed path to a file past the 150: its name goes in the find box, so that it is drawn.
+  w.seek(1, "", cx);
+  const far = names[300];
+  await typed(1, `/home/me/scans/${far}`);
+  root = w.render();
+  eq([[...R.picked], R.find, rows(root, 1).includes(far), Boolean(fieldOf(root, "find1")), R.scroll.asked.at(-1)], [[far], far, true, true, rows(root, 1).indexOf(far)],
+    "a file's path past the 150: picked alone, found by its name, drawn and scrolled to");
+  await typed(1, `/home/me/scans/${names[10]}`);
+  eq([[...R.picked], R.find], [[names[10]], ""], "one among the 150 needs no find: the find goes, as for a file the find hides");
+  // More entries than are read: a + on the total, with a word too, and when all found are drawn.
+  await typed(0, "/Users/me/archive");
+  root = w.render();
+  eq([L.entries.length, L.more, rows(root, 0).length, notes(root, 0)], [1000, true, 150, ["150 of 1000+ shown"]], "a folder of more than 1000: 150 of the 1000+");
+  eq(cutOf(root, 0), ["150 / 1000+", "Find by name or type a path for the rest"], "on top: with the +, and a path typed for the entries that were not read");
+  w.seek(0, "set-1", cx);
+  root = w.render();
+  const few = rows(root, 0).length;
+  eq([few > 0 && few < 150, notes(root, 0)], [true, [`${few} of ${few}+ shown`]], "found fewer than 150 there: all of them, and the + says the folder has more than was searched");
+  eq(cutOf(root, 0), null, "on top nothing: every row found is drawn, and the foot is in sight");
+  w.seek(0, "zzz", cx);
+  eq(notes(w.render(), 0), ["Nothing by that name"], "nothing found: only that");
+  w.seek(0, "", cx);
+  // The next window opens where the right side was before.
+  SHARED["glyph.side"] = left;
+}
+
+// The window's own keys. A fresh window, where typing goes to the left side until a press says otherwise.
+w = new Transfer(cx);
+await settled();
+key("/", "/");
+timers.splice(0).forEach((fn) => fn(cx));
+eq([w.sides[0].editing, w.keyboard], [true, { kind: "path", side: 0 }], "a path started as the window opens keeps the keyboard: the window's second hold on it a moment later leaves a field alone");
+key("escape");
+{
+  const [L, R] = w.sides;
+  step(w.render(), { x: 1400, y: 900 }, [], null);
+  key("i", "i");
+  eq([L.find, R.find, L.finding, w.keyboard, L.finder.has()], ["i", "", true, { kind: "find", side: 0 }, true], "a letter typed over neither side, before any press: the left side finds it, and its field takes the keyboard");
+  key("m", "m");
+  eq(L.find, "i", "the rest is typed in that field: the window adds nothing then");
+  L.finder.type("im", cx);
+  eq(rows(w.render(), 0), ["import.py"], "and the field narrows the rows");
+  tap(w.render(), "e1-Makefile");
+  eq([w.handle.is_focused(), w.keyboard, L.find, Boolean(fieldOf(w.render(), "find0"))], [true, null, "im", true], "a press on a row gives the window the keyboard back; the left side keeps its find");
+  step(w.render(), { x: 1400, y: 900 }, [], null);
+  key("m", "m");
+  eq([R.find, L.find, w.keyboard], ["m", "im", { kind: "find", side: 1 }], "over neither side: the side last pressed on");
+  press(w.render(), "blank1");
+  lift(w.render(), "side1");
+  eq(w.handle.is_focused(), true, "a press on the empty part of a list gives the keyboard back too");
+  glide(w.render(), "e0-import.py", { x: 200, y: 200 }, null);
+  key("p", "p");
+  eq([L.find, R.find, rows(w.render(), 0)], ["imp", "m", ["import.py"]], "over a side: that side, whichever was last pressed on");
+  // Spaces, and keys that are not the window's.
+  tap(w.render(), "e0-import.py");
+  key("space", " ");
+  eq(L.find, "imp ", "a space parts words once there is one");
+  const stillL = L.find;
+  w.seek(1, "", cx);
+  glide(w.render(), "side1", { x: 600, y: 300 }, null);
+  tap(w.render(), "e1-Makefile");
+  const stops = stopped;
+  key("space", " ");
+  key("v", "v", { platform: true });
+  key("v", "v", { control: true });
+  key("e", "é", { alt: true });
+  key("tab", "\t");
+  eq([R.find, L.find, R.editing, stopped - stops], ["", stillL, false, 0], "a space alone starts nothing, nor do keys with Cmd, Ctrl or Alt, or a tab: they are left alone");
+  // Backspace: a character off what is found, then up a folder.
+  w.seek(1, "m🎉", cx);
+  key("backspace");
+  eq(R.find, "m", "Backspace takes the last character off what the side finds, a whole one");
+  key("backspace");
+  eq([R.find, R.finding, Boolean(fieldOf(w.render(), "find1"))], ["", false, false], "the last one: the box is the magnifier again");
+  key("backspace");
+  await settled();
+  eq(at()[1], ["alpha", "/home/me"], "with nothing found, Backspace goes up a folder");
+  click(w.render(), "p1-root");
+  await settled();
+  ASKS.length = 0;
+  key("backspace");
+  await settled();
+  eq([at()[1], reads().length], [["alpha", "/"], 0], "and at the top folder, nowhere");
+  click(w.render(), "p1-alpha/sp4");
+  await settled();
+  // Enter: the first row found.
+  w.seek(1, "sup", cx);
+  key("enter");
+  eq([[...R.picked], R.find], [["suppliers.csv"], "sup"], "Enter with something found: as Enter in its field, the first row");
+  w.seek(1, "", cx);
+  const enters = stopped;
+  key("enter");
+  eq([[...R.picked], stopped - enters], [["suppliers.csv"], 0], "with nothing found it does nothing, and is left alone");
+  // Esc, one thing at a time.
+  w.seek(1, "ma", cx);
+  w.seek(0, "imp", cx);
+  CALLS.length = 0;
+  key("escape");
+  eq([R.find, L.find, closes()], ["", "imp", 0], "Esc: what the side under the pointer finds goes first");
+  key("escape");
+  eq([L.find, closes()], ["", 0], "then what the other side finds");
+  key("escape");
+  eq(closes(), 1, "then, with nothing left to undo, the window closes");
+  CALLS.length = 0;
+  click(w.render(), "find0");
+  L.finder.type("sup", cx);
+  key("escape");
+  eq([L.find, w.keyboard, w.handle.is_focused(), Boolean(fieldOf(w.render(), "find0")), closes()], ["", null, true, false, 0], "Esc in a find field that holds something: it is emptied, the window takes the keyboard back, and stays open");
+  click(w.render(), "find0");
+  key("escape");
+  eq([L.finding, w.handle.is_focused(), closes()], [false, true, 0], "Esc in an empty find field: the keyboard goes back to the window");
+  click(w.render(), "type0");
+  key("escape");
+  eq([L.editing, closes()], [false, 0], "Esc in a path field closes only the field");
+  key("escape");
+  eq(closes(), 1, "and the next Esc, with nothing left, closes the window");
+}
 
 // Directly between two other machines. First what copy.js learns: how this computer's ssh
 // gets to a machine, and which of two machines gets to the other's password prompt.
@@ -527,10 +1340,11 @@ eq([icons(byId(root, "direct-way")), byId(root, "direct-way").props.tooltip[0], 
   timers.length = 0;
   CALLS.length = 0;
   const top = byId(w.render(), "transfer");
-  top.handlers.on_key_down({ key: "a" }, cx);
-  const quiet = CALLS.length;
+  top.handlers.on_key_down({ key: "a", key_char: "a", modifiers: { platform: true } }, cx);
+  top.handlers.on_key_down({ key: "a", key_char: "a", modifiers: { control: true } }, cx);
+  const quiet = CALLS.length + w.sides[0].find.length + w.sides[1].find.length;
   top.handlers.on_key_down({ key: "escape" }, cx);
-  eq([held - heldBefore, pending > 0, Boolean(top.props.track_focus), quiet, CALLS.filter((c) => c[0] === "closeOverlay").map((c) => c[1])], [2, true, true, 0, ["ov8"]], "the window takes the keyboard as it opens and a moment later; a letter does nothing, Esc closes it");
+  eq([held - heldBefore, pending > 0, Boolean(top.props.track_focus), quiet, CALLS.filter((c) => c[0] === "closeOverlay").map((c) => c[1])], [2, true, true, 0, ["ov8"]], "the window takes the keyboard as it opens and a moment later; a letter with Cmd or Ctrl does nothing, Esc with nothing to undo closes it");
   CALLS.length = 0;
 }
 await settled();
@@ -543,6 +1357,16 @@ eq(byId(root, "direct-way").props.tooltip[0], "alpha logs in to bravo. Enter me@
 stopped = 0;
 byId(root, "direct-key").handlers["on_mouse_down:left"]({}, cx);
 eq([w.secret.focused, stopped], [1, 1], "a press on the field's box gives it the keyboard, and does not move the window");
+key("x", "x");
+key("/", "/");
+key("backspace");
+key("enter");
+eq([w.sides.map((s) => [s.find, s.editing]), w.keyboard, at()], [[["", false], ["", false]], { kind: "secret", side: null }, [["alpha", SHOP], ["bravo", "/home/me"]]],
+  "typing in the password field is the field's: no find, no path, and Backspace there goes up no folder");
+CALLS.length = 0;
+key("escape");
+eq(closes(), 1, "Esc there closes the window, as it did");
+CALLS.length = 0;
 tap(root, "e0-Makefile");
 root = w.render();
 eq([text(byId(root, "direct-way")), Boolean(byId(root, "direct-key"))], ["me @ bravo", true], "with a row picked: the same user, machine and field");
@@ -640,6 +1464,33 @@ tap(w.render(), "e0-Makefile");
 click(w.render(), "send");
 await settled();
 eq([asked("run").map((a) => a.slice(0, 3)), w.secret.value(), w.keys.get("alpha/t10")?.secret], [[["run", "--on", "alpha"]], "", "for bravo"], "a password typed first, then a row picked: the copy goes directly with it");
+// Carried onto a folder's row with a password typed: the same direct copy, into that folder.
+delete SHARED["glyph.copies"]; sent.push(1);
+tap(w.render(), "e0-Makefile");
+w.secret.type("pw three", cx);
+press(w.render(), "e0-Makefile", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-Makefile", { x: 240, y: 101 });
+glide(w.render(), "e1-kettle", { x: 600, y: 90 });
+eq([lit(w.render(), "e1-kettle"), w.secret.value()], [true, "pw three"], "the folder's row is lit, and the field still holds the password");
+ASKS.length = 0; timers.length = 0; screenNow = "";
+lift(w.render(), "e1-kettle");
+await settled();
+eq(asked("run").map((a) => [a.slice(0, 3), a.slice(a.lastIndexOf("--") + 1)]), [[["run", "--on", "alpha"], [`${SHOP}/Makefile`, "me@10.0.0.6:/home/me/kettle/"]]],
+  "let go there: that folder is read, and scp on alpha copies directly into it");
+eq([w.secret.value(), w.keys.get("alpha/t11"), SHARED["glyph.copies"].map((c) => [c.dir, c.direct])], ["", { secret: "pw three", armed: true, left: 1 }, [["/home/me/kettle", "bravo"]]],
+  "the field is emptied, and the password is held by the window alone, for that copy");
+tap(w.render(), "e0-Makefile");
+w.secret.type("pw four", cx);
+press(w.render(), "e0-Makefile", 1, {}, { x: 200, y: 100 });
+glide(w.render(), "e0-Makefile", { x: 240, y: 101 });
+glide(w.render(), "e1-fieldnotes", { x: 600, y: 60 });
+ASKS.length = 0; CALLS.length = 0;
+lift(w.render(), "e1-fieldnotes");
+await settled();
+eq([asked("run").length, said(), w.secret.value(), [...w.sides[0].picked]], [0, [["warning", "fieldnotes can't be read"]], "pw four", ["Makefile"]],
+  "a folder that can't be read: nothing is copied, and the password and the row stay for another try");
+w.secret.set_value("");
+tap(w.render(), "e0-Makefile");
 w.keys.clear(); timers.length = 0;
 delete SHARED["glyph.copies"];
 // Two machines that can each log in to the other: the password is that of the machine the
@@ -690,8 +1541,16 @@ await settled();
 tap(w.render(), "e0-Makefile");
 w.secret.type("held", cx);
 w.keys.set("alpha/t99", { secret: "held", armed: true, left: 1 });
+const repeats = tasks.splice(0);
+{
+  const mine = new Transfer(cx), own = tasks.splice(0);
+  eq([own.map((t) => [t.ms, t.cancelled])], [[[20000, false], [1500, false]]], "a window has two timers that repeat: machines every 20 s, copies every 1.5 s");
+  mine.gone();
+  eq(own.map((t) => t.cancelled), [true, true], "both end when the window goes");
+  eq([repeats.includes(w.ticking), w.learning.cancelled, w.ticking.cancelled], [true, false, false], "and only its own: another window's go on");
+}
 w.gone();
-eq([w.secret.value(), w.keys.size], ["", 0], "closing the window lets go of every password");
+eq([w.secret.value(), w.keys.size, w.learning.cancelled, w.ticking.cancelled], ["", 0, true, true], "closing the window lets go of every password, and ends its timers");
 globalThis.__hc = null;
 spaces().forEach((s) => { s.active = s.id === "sp2"; });
 
@@ -839,6 +1698,139 @@ globalThis.__hc = null;
   const fine = await listing(null, "").then((r) => r.entries.length > 0, () => false);
   delete globalThis.__platform;
   ok(fine, "a Windows computer that has an sh is read like any other");
+  // Another machine without sh, a Windows one most likely: Herdr says only that a program
+  // was not found, and the side names what and where.
+  globalThis.__nosh = "alpha";
+  const mine = await said(null);
+  eq([await said("alpha"), /No such file/.test(mine)], ["Folders are read with sh, which alpha lacks", true], "another machine without sh: said by its name, and this computer is still read with its own");
+  delete globalThis.__nosh;
+}
+
+// A Windows computer with Git's sh. That sh writes its folders with their drive, as LIST
+// has it print them ("C:/work"), and Herdr writes its projects' folders with "\". The window
+// writes them all one way, with "/", and has the top of a drive where "/" would be.
+{
+  asWindows();
+  globalThis.__platform = "windows";
+  SHARED["glyph.side"] = { on: null, path: "C:/work/site" };
+  delete SHARED["glyph.copies"];
+  ASKS.length = 0;
+  w = new Transfer(cx);
+  await settled();
+  timers.splice(0).forEach((fn) => fn(cx));
+  const [L, R] = w.sides;
+  const WAPI = "C:/Users/me/code/inventory-and-order-reports/services/api";
+  const ink = (root, id) => byId(root, id).props.text_color?.[0];
+  root = w.render();
+  eq(reads().map((a) => a[2][3]), [WAPI, "C:/work/site"], "the left side asks for its project's folder, which Herdr wrote with \\, written with /");
+  eq([at(), L.home, R.home], [[[null, WAPI], [null, "C:/work/site"]], "C:/Users/me", "C:/Users/me"], "each side on its folder, and home, as that sh printed them");
+  eq([text(byId(root, "c0-0")), tipOf(root, "c0-0"), text(byId(root, "c0-3"))], ["…", "~/code", "api"], "the way down to a folder under home goes from home, its end on show");
+  eq([ways(root, 1).map((id) => text(byId(root, id))), tipOf(root, "c1-0"), tipOf(root, "c1-1")], [["C:", "work", "site"], "C:/", "C:/work"], "any other starts at its drive, C:, and each part is a folder with its drive");
+  eq([under(byId(root, "side0")).filter((i) => i.startsWith("p0-")), text(byId(root, "p0-root")), tipOf(root, "p0-root")], [["p0-home", "p0-root", "p0-sp1", "p0-sp2"], "C:", "The top of drive C:"],
+    "the tiles: home, the top of the drive in place of /, and this computer's projects");
+  eq([tipOf(root, "p0-sp2"), ink(root, "p0-sp2"), ink(root, "p0-sp1")], ["inventory-and-order-reports, ~/code/inventory-and-order-reports/services/api", "#11111b", "#f5c2e7"], "a project's tile says where it is, home as ~, and is filled while its folder is on show");
+  click(root, "p1-root");
+  await settled();
+  root = w.render();
+  eq([at()[1], rows(root, 1), ink(root, "p1-root"), ways(root, 1).map((id) => text(byId(root, id)))], [[null, "C:/"], ["Program Files", "Users", "Windows", "work", "pagefile.sys"], "#11111b", ["C:"]], "the top of the drive: its tile filled, and the way down only C:");
+  glide(w.render(), "side1", { x: 600, y: 300 }, null);
+  ASKS.length = 0;
+  key("backspace");
+  await settled();
+  eq([at()[1], reads().length], [[null, "C:/"], 0], "Backspace at the top of a drive goes nowhere");
+  click(w.render(), "in1-work");
+  await settled();
+  eq(at()[1], [null, "C:/work"], "a folder opens under it");
+  click(w.render(), "in1-site");
+  await settled();
+  key("backspace");
+  await settled();
+  key("backspace");
+  await settled();
+  eq(at()[1], [null, "C:/"], "Backspace goes up a folder, and then to the top of the drive");
+  // The path field holds the folder as the window writes it, and takes a path in any of the
+  // forms Windows, Git's sh and a person write.
+  click(w.render(), "type1");
+  eq([R.address.value(), R.address.selected_range()], ["C:/", { start: 0, end: 3 }], "the path field holds the folder with its drive and /, all of it picked");
+  key("escape");
+  const typed = async (text) => {
+    if (!R.editing) click(w.render(), "type1");
+    R.address.type(text, cx);
+    ASKS.length = 0;
+    CALLS.length = 0;
+    R.address.submit(cx);
+    await settled();
+    return [reads().map((a) => a[2][3])[0] ?? null, R.path, R.bad];
+  };
+  eq(await typed("C:\\Users\\me\\Documents"), ["C:/Users/me/Documents", "C:/Users/me/Documents", false], "C:\\… : asked with /");
+  eq(await typed("c:/work"), ["c:/work", "C:/work", false], "c:/… : as it is, and shown as that sh writes it");
+  eq(await typed("/c/Users/me"), ["/c/Users/me", "C:/Users/me", false], "/c/… : drive C, as Git's sh writes it");
+  eq(await typed("~\\Documents"), ["~/Documents", "C:/Users/me/Documents", false], "~\\… : under home");
+  eq(await typed("reports"), ["C:/Users/me/Documents/reports", "C:/Users/me/Documents/reports", false], "a name: from the folder on show");
+  eq(await typed("..\\.."), ["C:/Users/me/Documents/reports/../..", "C:/Users/me", false], "..\\.. : two folders up");
+  eq(await typed('"C:\\work\\site"'), ["C:/work/site", "C:/work/site", false], "in quotes, as Windows copies a path");
+  eq(await typed("/"), ["C:/", "C:/", false], "/ alone: the top of the drive on show, not Git's own folder");
+  eq(await typed("\\work"), ["C:/work", "C:/work", false], "\\… : from the top of the drive on show, as Windows has it");
+  eq(await typed("D:\\backups"), ["D:/backups", "D:/backups", false], "another drive, typed");
+  eq([text(byId(w.render(), "p1-root")), tipOf(w.render(), "p1-root")], ["D:", "The top of drive D:"], "and the top tile is that drive's");
+  eq(await typed("C:\\Users\\me\\my report final.txt"), ["C:/Users/me/my report final.txt", "C:/Users/me", false], "a file's path: its folder");
+  eq([...R.picked], ["my report final.txt"], "with that file picked alone");
+  eq(await typed("C:\\nowhere"), ["C:/nowhere", "C:/Users/me", true], "a path that is not there: the side stays, the field in peach");
+  eq(CALLS.filter((c) => c[0] === "notify").map((c) => [c[1].title, c[1].body]), [["nowhere can't be read", "C:/nowhere: No such file or directory."]], "and the notice says why");
+  eq(await typed("//box/share"), ["//box/share", "C:/Users/me", true], "a folder on no drive is left to the sh");
+  eq(CALLS.filter((c) => c[0] === "notify").map((c) => c[1].body), ["only folders on a drive can be read here."], "which says it can't be read");
+  key("escape");
+  // A folder can't go into itself, whatever the case its name is typed in.
+  await typed("C:/work/site");
+  w.go(0, null, "C:/work", cx);
+  await settled();
+  tap(w.render(), "e0-site");
+  eq([w.plan().inside, tipOf(w.render(), "send")], [true, "A folder can't be copied into itself"], "a folder into itself, on a Windows computer");
+  R.path = "c:/WORK/Site";
+  ok(w.plan().inside, "Windows takes a name in any case: the same folder");
+  R.path = "C:/work/site";
+  // A copy between two folders of a Windows computer is its sh's cp.
+  tap(w.render(), "e0-build.log");
+  CALLS.length = 0; ASKS.length = 0;
+  click(w.render(), "send");
+  await settled();
+  eq(asked("run").map((a) => a.slice(a.indexOf("--") + 1)), [["sh", "-c", "cp -R -- 'C:/work/build.log' 'C:/work/site/'"]], "the arrow between two folders of a Windows computer: cp, by its sh");
+  // Let go on a folder's row: into that folder, read first with its drive.
+  tap(w.render(), "e0-build.log");
+  ASKS.length = 0;
+  press(w.render(), "e0-build.log", 1, {}, { x: 200, y: 200 });
+  glide(w.render(), "e0-build.log", { x: 240, y: 202 });
+  glide(w.render(), "e1-assets", { x: 600, y: 200 });
+  lift(w.render(), "e1-assets");
+  await settled();
+  eq([reads().map((a) => a[2][3]), asked("run").map((a) => a.at(-1))], [["C:/work/site/assets"], ["cp -R -- 'C:/work/build.log' 'C:/work/site/assets/'"]], "a row let go on a folder's row: that folder read, then copied into");
+  // Files dropped from outside the app: Windows names them with "\".
+  ASKS.length = 0; CALLS.length = 0;
+  byId(w.render(), "side1").handlers.on_drop({ paths: ["C:\\Users\\me\\notes.txt"] }, cx);
+  await settled();
+  eq(asked("run").map((a) => a.at(-1)), ["cp -R -- 'C:/Users/me/notes.txt' 'C:/work/site/'"], "a file dropped from outside: its path with /");
+  ASKS.length = 0;
+  byId(w.render(), "side1").handlers.on_drop({ paths: ["C:\\work\\site\\"] }, cx);
+  await settled();
+  eq([asked("run").length, said()], [0, [["warning", "site can't be copied into itself"]]], "a folder dropped into itself, named with \\: refused");
+  ASKS.length = 0;
+  byId(w.render(), "side1").handlers.on_drop({ paths: ["C:\\Users\\me\\index.html"] }, cx);
+  await settled();
+  eq([asked("run").length, said().slice(-1)], [0, [["warning", "index.html is already there"]]], "a dropped name already there: told by its name, cut at \\");
+  // To another machine: scp, with this computer's paths with their drive.
+  click(w.render(), "m1-alpha");
+  await settled();
+  tap(w.render(), "e0-build.log");
+  ASKS.length = 0;
+  click(w.render(), "send");
+  await settled();
+  eq(asked("run").map((a) => a.slice(a.indexOf("--") + 1)), [["scp", "-3", "-r", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "--", "C:/work/build.log", "alpha:/home/me/"]], "to another machine: scp, given the file with its drive");
+  // Finding by name goes by names, as anywhere.
+  glide(w.render(), "side0", { x: 200, y: 300 }, null);
+  w.seek(0, "bld", cx);
+  key("enter");
+  eq([rows(w.render(), 0), [...L.picked]], [["build.log"], ["build.log"]], "the find box on a Windows side");
+  delete globalThis.__platform;
 }
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

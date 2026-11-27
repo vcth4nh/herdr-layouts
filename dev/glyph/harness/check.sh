@@ -1,12 +1,13 @@
 #!/bin/sh
 # check.sh ROLE [PANE] [WIDTH] [TAG] [ACTIVE]: copies the look's mod, swaps Herdr's live data
 # for the fixed sample, and runs `herdr-app check --print-spec` on that copy.
-# Output: .local/harness/out/TAG.txt. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants or history; for menu, PANE
+# Output: .local/harness/out/TAG.txt. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants, history or files; for menu, PANE
 # is the tab's id, and for wants the state listed (blocked or done). ACTIVE is the project on show (sp9: one showing its empty page; bravo/sp7:
 # one with a single tab, and the empty page that stands by behind it; golf/sp10: the home project of golf, a Windows
 # machine, which Herdr calls "dana" after its folder).
 # Env hooks pretend a state the check can't reach by itself: ROOM, DRAG, ARMED, FOLD, TUCK, PING, HOVER,
-# SURE, COPIES, LISTED, PICK, CARRY, FIND, DIRECT, PLATFORM, LIFT, PAST.
+# SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST,
+# and for the Files panel TOP, OPEN, SHOW and WIDE.
 export S=$(cd "$(dirname "$0")/.." && pwd)
 export L=$(cd "$S/../../glyph" && pwd)
 ROLE=$1; PANE=${2:-p3}; WIDTH=${3:-160}; TAG=${4:-$ROLE}; ACTIVE=${5:-sp2}
@@ -23,6 +24,13 @@ t = json.load(open(L + "/themes/glyph.json"))
 theme = {**t["colors"], "cursor": t["cursor"], **{f"ansi{i}": c for i, c in enumerate(t["ansi"])}}
 lay = json.load(open(L + "/layouts/glyph.json"))
 lay["children"][0]["size"]["px"] = int(width)
+# The Files panel is in the layout's panel, which the layout's file hides: shown, as the bar's
+# button shows it, so that the panel reads as it starts.
+def unhide(n):
+    if isinstance(n, dict):
+        if n.get("id") == "panel": n["hidden"] = False
+        for c in n.get("children", []): unhide(c)
+if role == "files": unhide(lay)
 fake = open(S + "/harness/herdr-fake.js").read().replace("__ROLE__", role).replace("__PANE__", pane).replace("__ACTIVE__", active)
 # COPIES=1: copies under way and one that failed, as the transfer window started them.
 # COPIES=direct: one that goes directly from alpha to bravo, and the window's right side on bravo.
@@ -82,29 +90,105 @@ for f in glob.glob(d + "/*.js"):
     # LISTED=1: the transfer window with its folders and the machines read (the check ends before
     # they answer). PICK=side:name,name: those rows picked. SURE=1: its arrow pressed once.
     # CARRY=x,y: the picked rows held and carried to that point of the window, over the other side.
+    # CARRY=x,y:name: over that folder's row there. OUTSIDE=side:name: files from outside the
+    # app dragged over that folder's row of that side (OUTSIDE=side: over the side's list).
     # With COPIES: how far the first copy is. DIRECT=1: it has learned that alpha can log in
     # to bravo (for ACTIVE alpha/sp4 with COPIES=direct); DIRECT=typed: and a password is typed (transfer.js).
-    if os.environ.get("LISTED") and f.endswith("/transfer.js"):
+    # FIND=side:word: that word typed in that side's find box (FIND=0:a|1:b: on both).
+    # ADDRESS=side: that side's path field open; ADDRESS=side:bad: after a path that could
+    # not be read. BIG=side (BIG=0,1: both): that side on a folder of 1200 entries, of which
+    # 1000 are read. TIMED=1: how long the window took to draw, as a line at its foot (for
+    # tools/speed.sh).
+    if os.environ.get("LISTED") and f.endswith("/transfer.js") and role == "transfer":
         head = "    this.load(0, cx);\n    this.load(1, cx);\n"
         names = 'import { copies, listing,'
         assert s.count(head) == 1 and s.count(names) == 1
-        seed = "    this.machines = globalThis.__fleet;\n    for (const s of this.sides) Object.assign(s, parse(globalThis.__list(s.on, s.path)), { lenient: false });\n"
+        seed = "    this.machines = globalThis.__fleet;\n"
+        for i in os.environ.get("BIG", "").split(",") if os.environ.get("BIG") else []:
+            seed += "    this.sides[%d].path = globalThis.__big(this.sides[%d].on);\n" % (int(i), int(i))
+        # The folders as the window shows one it has read, its rows worked out.
+        seed += "    this.sides.forEach((s, i) => { this.show(i, parse(globalThis.__list(s.on, s.path))); s.lenient = false; });\n"
         if os.environ.get("PICK"):
             i, picked = os.environ["PICK"].split(":", 1)
             seed += "    for (const n of %s) this.sides[%d].picked.add(n);\n" % (json.dumps(picked.split(",")), int(i))
             if os.environ.get("CARRY"):
-                x, y = os.environ["CARRY"].split(",")
-                seed += '    this.hold = { side: %d, name: %s, was: true, x: 0, y: 0, kind: "carry", to: null, over: %d, px: %d, py: %d, at: Date.now(), away: 0 };\n' % (int(i), json.dumps(picked.split(",")[0]), 1 - int(i), int(x), int(y))
+                spot, _, row = os.environ["CARRY"].partition(":")
+                x, y = spot.split(",")
+                seed += '    this.hold = { side: %d, name: %s, was: true, x: 0, y: 0, kind: "carry", to: null, px: %d, py: %d };\n' % (int(i), json.dumps(picked.split(",")[0]), int(x), int(y))
+                seed += '    this.under = { side: %d, name: %s, x: %d, y: %d };\n' % (1 - int(i), json.dumps(row or None), int(x), int(y))
+        if os.environ.get("OUTSIDE"):
+            side, _, row = os.environ["OUTSIDE"].partition(":")
+            seed += '    this.outside = Date.now();\n    this.under = { side: %d, name: %s, x: 0, y: 0 };\n' % (int(side), json.dumps(row or None))
         if os.environ.get("DIRECT"):
             seed += '    this.routes.set("alpha\\nbravo", { asking: false, at: Date.now(), hops: globalThis.__hops });\n'
             if os.environ["DIRECT"] == "typed": seed += '    this.secret.set_value("sample");\n'
+        # FIND=side:word: that word typed in that side's find box, which has the keyboard.
+        if os.environ.get("FIND"):
+            for one in os.environ["FIND"].split("|"):
+                side, _, word = one.partition(":")
+                seed += '    this.seek(%d, %s);\n    this.keyboard = { kind: "find", side: %d };\n    this.sides[%d].finding = true;\n' % (int(side), json.dumps(word), int(side), int(side))
+        # ADDRESS=side: that side's path field open, with the keyboard; ADDRESS=side:bad, after
+        # a path there that could not be read.
+        if os.environ.get("ADDRESS"):
+            side, _, how = os.environ["ADDRESS"].partition(":")
+            seed += '    Object.assign(this.sides[%d], { editing: true, bad: %s });\n    this.sides[%d].address.set_value(this.sides[%d].path);\n    this.keyboard = { kind: "path", side: %d };\n' % (int(side), "true" if how == "bad" else "false", int(side), int(side), int(side))
         s = s.replace(head, seed).replace(names, 'import { parse, copies, listing,')
+        if os.environ.get("TIMED"):
+            draw = "  render() {\n    const t = theme();\n"
+            assert s.count(draw) == 1
+            s = s.replace(draw, "  render() {\n    const at = Date.now(), el = this.drawn();\n    return el.child(div().child(`render ${Date.now() - at} ms`));\n  }\n\n  drawn() {\n    const t = theme();\n")
         if os.environ.get("SURE"):
             assert s.count("this.armed = 0;     //") == 1
             s = s.replace("this.armed = 0;     //", "this.armed = Date.now(); //")
         if os.environ.get("COPIES"):
             assert s.count("this.meters = {};   //") == 1
             s = s.replace("this.meters = {};   //", 'this.meters = { t90: { line: "stock-2026-11.parquet 42% 59MB 11.2MB/s 00:07 ETA", pct: 42, speed: "11.2MB/s", eta: "00:07" }, t91: { line: "trace-retry.log 17% 1MB 9.8MB/s 00:01 ETA", pct: 17, speed: "9.8MB/s", eta: "00:01" }, "alpha/t93": { line: "trace-retry.log 17% 1MB 9.8MB/s 00:01 ETA", pct: 17, speed: "9.8MB/s", eta: "00:01" } }; //')
+    # The Files panel (files.js). LISTED=1: its folder read, and git's state there. TOP=path:
+    # on that folder, gone to by hand (one that is not there: the folder can't be read).
+    # OPEN=a,b: those folders open, by their way down. FIND=word: that word in the find box,
+    # with git's list of files read. ADDRESS=1: the path field open; ADDRESS=bad: after a path
+    # that could not be read. SHOW=path: that file on show under the tree (by its way down);
+    # WIDE=1 with the whole panel. OUTSIDE=path: files from outside the app over that folder's
+    # row, OUTSIDE=. over the tree. TIMED=1: how long it took to draw, as a line at its foot.
+    if os.environ.get("LISTED") and f.endswith("/files.js") and role == "files":
+        head = "    this.ticking = cx.timer.every(1000, (cx) => this.tick(cx));\n    cx.spawn(async (cx) => this.follow(cx));\n"
+        assert s.count(head) == 1
+        top = os.environ.get("TOP")
+        seed = "    this.ticking = cx.timer.every(1000, (cx) => this.tick(cx));\n    {\n"
+        seed += "      const at = where(), top = %s ?? at.cwd, on = at.on;\n" % json.dumps(top)
+        seed += "      this.ctx = at;\n      this.top = { on, path: top, home: \"\" };\n      this.away = top !== at.cwd;\n"
+        seed += ("      const take = (path) => {\n"
+                 "        const out = globalThis.__list(on, path), k = this.spot(on, path);\n"
+                 "        if (out === null) { this.dirs.set(k, { entries: [], more: false, error: `can't cd to ${path}`, loading: false }); return null; }\n"
+                 "        const got = parse(out);\n"
+                 "        this.dirs.set(k, { entries: got.entries, more: got.more, error: null, loading: false });\n"
+                 "        return got;\n"
+                 "      };\n"
+                 "      const got = take(top);\n"
+                 "      if (got) this.top.home = got.home;\n")
+        for rel in [r for r in os.environ.get("OPEN", "").split(",") if r]:
+            seed += "      this.open.add(%s);\n      take(join(top, %s));\n" % (json.dumps(rel), json.dumps(rel))
+        seed += ("      const pre = globalThis.__fileGit([\"rev-parse\", \"--show-prefix\"], { cwd: top, on });\n"
+                 "      if (pre.code === 0) this.git = gitState(pre.stdout.trim(), globalThis.__fileGit([\"status\"], { cwd: top, on }).stdout);\n"
+                 "      this.sift();\n")
+        if os.environ.get("FIND"):
+            seed += ("      const ls = globalThis.__fileGit([\"ls-files\"], { cwd: top, on });\n"
+                     "      this.listed(ls.code === 0 ? ls.stdout.split(\"\\0\").filter(Boolean) : globalThis.__fileWalk(on, top), ls.code === 0 ? \"git\" : \"walk\");\n"
+                     "      this.seek(%s);\n      this.finding = true;\n      this.keyboard = \"find\";\n" % json.dumps(os.environ["FIND"]))
+        if os.environ.get("ADDRESS"):
+            seed += "      Object.assign(this, { editing: true, bad: %s, keyboard: \"path\" });\n      this.address.set_value(top);\n" % ("true" if os.environ["ADDRESS"] == "bad" else "false")
+        if os.environ.get("SHOW"):
+            seed += "      this.file = join(top, %s);\n      this.page = this.paper(this.file.split(\"/\").pop(), globalThis.__fileText(on, this.file));\n" % json.dumps(os.environ["SHOW"])
+            if os.environ.get("WIDE"): seed += "      this.wide = true;\n"
+        if os.environ.get("OUTSIDE"):
+            spot = os.environ["OUTSIDE"]
+            seed += "      this.outside = Date.now();\n      this.under = { at: %s, x: 0, y: 0 };\n" % ("top" if spot == "." else "join(top, %s)" % json.dumps(spot))
+        seed += "    }\n"
+        s = s.replace(head, seed)
+        if os.environ.get("TIMED"):
+            draw = "  render(cx) {\n    this.noticed(cx);\n"
+            assert s.count(draw) == 1
+            s = s.replace(draw, "  render(cx) {\n    const at = Date.now(), el = this.drawn(cx);\n    return el.child(div().child(`render ${Date.now() - at} ms`));\n  }\n\n  drawn(cx) {\n    this.noticed(cx);\n")
     # LIFT=kind:id:over: pretend a project (kind space, by id), a machine (kind machine, by
     # name, local for this computer) or a tab (kind tab, by id) is dragged in the rail, over
     # that project, machine or tab (rail.js).

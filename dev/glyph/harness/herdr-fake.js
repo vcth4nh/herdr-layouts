@@ -104,28 +104,202 @@ if (ACTIVE === "sp9") {
 }
 
 // What the transfer window lists: a few folders on a few machines. [name, size] is a file,
-// [name] a folder; a folder that is not here can't be read.
+// [name] a folder; a folder that is not here can't be read (config and logs on alpha).
 const HOMES = { "": "/Users/me", alpha: "/home/me", bravo: "/home/me", charlie: "/home/me", foxtrot: "/home/me" };
 const FILES = {
   ":/Users/me": [["Desktop"], ["Downloads"], ["code"], [".config"], ["notes.txt", 2210], [".zshrc", 1432]],
   ":/Users/me/code/inventory-and-order-reports/services/api": [["fixtures"], ["src"], ["tests"], [".venv"], ["README.md", 4312], ["import.py", 18734], ["stock-2026-11.parquet", 148229120], ["suppliers.csv", 912400], [".env", 211]],
   ":/Users/me/code/inventory-and-order-reports/services/api/fixtures": [["northwind.xlsx", 88120], ["contoso.xlsx", 20480]],
+  ":/Users/me/code/inventory-and-order-reports/services/api/src": [["importer.py", 5120]],
   ":/Users/me/Downloads": [["invoice-0412.pdf", 301992]],
   "alpha:/home/me": [["acme-shop-backend"], ["acme.cpp"], ["data"], ["core.dump", 2473901162]],
   "alpha:/home/me/acme-shop-backend": [["build"], ["config"], ["logs"], ["src"], ["Makefile", 3120], ["README.md", 2801], ["suppliers.csv", 90210], ["trace-retry.log", 5881023]],
+  "alpha:/home/me/acme-shop-backend/build": [["app.bin", 1048576], ["README.md", 1200]],
+  "alpha:/home/me/acme-shop-backend/src": [["main.c", 2210]],
+  // For the Files panel: the folders above the api folder, a folder with a folder in it, and a
+  // file git has lost (STATUS below).
+  ":/Users/me/code": [["inventory-and-order-reports"]],
+  ":/Users/me/code/inventory-and-order-reports": [["services"], [".git"], ["README.md", 1880]],
+  ":/Users/me/code/inventory-and-order-reports/services": [["api"]],
+  ":/Users/me/code/inventory-and-order-reports/services/api/tests": [["fixtures"], ["test_import.py", 4100]],
+  ":/Users/me/code/inventory-and-order-reports/services/api/tests/fixtures": [["sample.csv", 812]],
   "alpha:/": [["etc"], ["home"], ["tmp"], ["var"]],
   "bravo:/home/me": [["fieldnotes"], ["kettle"], ["notes.txt", 120]],
   "bravo:/home/me/kettle": [],
   "charlie:/home/me": [["scratch"]],
   "foxtrot:/home/me": [["lantern"]],
 };
-// A folder as that machine's sh would print it for copy.js (LIST there, read by parse), or null.
-const listed = (on, path) => {
-  const home = HOMES[on ?? ""], at = path || home, dir = FILES[`${on ?? ""}:${at}`];
-  if (!home || !dir) return null;
-  const long = dir.map(([name, size]) => (size === undefined ? `drwxr-xr-x  3 501  20  96 Nov 14 02:38 ${name}` : `-rw-r--r--  1 501  20  ${size} Nov 14 02:38 ${name}`));
-  return `${at}\0${home}\0${dir.map(([name, size]) => `${size === undefined ? "d" : "f"}\0${name}\0`).join("")}\0total 8\n${long.join("\n")}\n`;
+// Two big folders under every home, which no listing names: `scans`, with more entries than
+// a side of the transfer window draws, and `archive`, with more than a folder's listing
+// reads (MOST in copy.js). One entry in fifty is a folder.
+const many = (n) => Array.from({ length: n }, (_, i) => (i % 50 === 0 ? [`set-${String(i / 50 + 1).padStart(2, "0")}`] : [`${["scan", "frame", "note"][i % 3]}-${String(i).padStart(4, "0")}.${["tif", "png", "txt"][i % 3]}`, 1000 + i * 37]));
+for (const [on, home] of Object.entries(HOMES)) {
+  FILES[`${on}:${home}/scans`] = many(420);
+  FILES[`${on}:${home}/archive`] = many(1200);
+}
+// A path as that machine's sh takes it in LIST: "" and `~` are home, `~/…` is under it.
+const expand = (on, path) => {
+  const home = HOMES[on ?? ""] ?? "";
+  return !path || path === "~" ? home : path.startsWith("~/") ? home + path.slice(1) : path;
 };
+// The folder cd lands in, as $PWD has it: "." and ".." taken away.
+const tidy = (path) => {
+  const parts = [];
+  for (const seg of path.split("/")) {
+    if (seg === "..") parts.pop();
+    else if (seg && seg !== ".") parts.push(seg);
+  }
+  return "/" + parts.join("/");
+};
+// A folder as that machine's sh would print it for copy.js (LIST there, read by parse), or
+// null. A file's path lists its folder, with the file's name after home.
+const listed = (on, path) => {
+  const home = HOMES[on ?? ""];
+  if (!home) return null;
+  let at = tidy(expand(on, path)), file = "";
+  if (!FILES[`${on ?? ""}:${at}`]) {
+    const up = at.replace(/\/[^/]*$/, "") || "/", name = at.slice(at.lastIndexOf("/") + 1);
+    if (!(FILES[`${on ?? ""}:${up}`] ?? []).some((e) => e[0] === name && e[1] !== undefined)) return null;
+    at = up;
+    file = name;
+  }
+  const dir = FILES[`${on ?? ""}:${at}`];
+  return said(at, home, file, dir);
+};
+// What LIST prints: the folder, home and the file's name, the entries, and `ls -l`.
+const said = (at, home, file, dir) => {
+  const long = dir.map(([name, size]) => (size === undefined ? `drwxr-xr-x  3 501  20  96 Nov 14 02:38 ${name}` : `-rw-r--r--  1 501  20  ${size} Nov 14 02:38 ${name}`));
+  return `${at}\0${home}\0${file}\0${dir.map(([name, size]) => `${size === undefined ? "d" : "f"}\0${name}\0`).join("")}\0total 8\n${long.join("\n")}\n`;
+};
+// This computer as a Windows computer with Git's sh, once a test pretends Windows
+// (globalThis.__platform). That sh lists a folder as LIST has it: with its drive and "/"
+// ("C:/Users/me"), and takes a path with either slash, `/c/…` for drive C and `/` for Git's
+// own folder. A folder on no drive (`//box/share`) ends it with 3.
+const WIN_HOME = "C:/Users/me";
+const WIN_FILES = {
+  "C:/Users/me": [["Desktop"], ["Documents"], ["code"], [".gitconfig", 312], ["notes.txt", 2210], ["my report final.txt", 5120]],
+  "C:/Users/me/Documents": [["reports"], ["budget 2026.xlsx", 48211]],
+  "C:/Users/me/Documents/reports": [],
+  "C:/Users/me/code/inventory-and-order-reports/services/api": FILES[":/Users/me/code/inventory-and-order-reports/services/api"],
+  "C:/Users/me/code/inventory-and-order-reports/services/api/src": FILES[":/Users/me/code/inventory-and-order-reports/services/api/src"],
+  "C:/": [["Program Files"], ["Users"], ["Windows"], ["work"], ["pagefile.sys", 9663676416]],
+  "C:/work": [["site"], ["build.log", 8812]],
+  "C:/work/site": [["assets"], ["index.html", 1200]],
+  "C:/work/site/assets": [],
+  "C:/Program Files/Git": [["bin"], ["usr"], ["git-bash.exe", 138624]],
+  "D:/": [["backups"]],
+  "D:/backups": [["2026-11.zip", 5242880]],
+  "C:/Users/me/scans": many(420),
+  "C:/Users/me/archive": many(1200),
+};
+const winExpand = (path) => {
+  let p = String(path ?? "").replace(/\\/g, "/"), m;
+  if (!p || p === "~") return WIN_HOME;
+  if (p.startsWith("~/")) p = WIN_HOME + p.slice(1);
+  if ((m = /^\/([A-Za-z])(\/.*)?$/.exec(p))) p = `${m[1]}:${m[2] ?? "/"}`;
+  else if (p.startsWith("//")) return p;
+  else if (p.startsWith("/")) p = `C:/Program Files/Git${p}`;
+  return p;
+};
+const winTidy = (path) => {
+  const m = /^([A-Za-z]):(.*)$/.exec(path);
+  return m ? `${m[1].toUpperCase()}:${tidy(m[2])}` : path;
+};
+const winListed = (path) => {
+  const asked = winExpand(path);
+  if (asked.startsWith("//")) return { code: 3, stdout: "", stderr: "only folders on a drive can be read here\n" };
+  let at = winTidy(asked), file = "";
+  if (!WIN_FILES[at]) {
+    const up = at.replace(/\/[^/]*$/, "") || at, name = at.slice(at.lastIndexOf("/") + 1);
+    if (!(WIN_FILES[up.length < 3 ? up.slice(0, 2) + "/" : up] ?? []).some((e) => e[0] === name && e[1] !== undefined)) {
+      return { code: 2, stdout: "", stderr: `/usr/bin/bash: line 15: cd: ${asked}: No such file or directory\n` };
+    }
+    at = up.length < 3 ? up.slice(0, 2) + "/" : up;
+    file = name;
+  }
+  return { code: 0, stdout: said(at, WIN_HOME, file, WIN_FILES[at]), stderr: "" };
+};
+// Herdr reports this computer's folders as Windows writes them: for check.sh's
+// PLATFORM=windows, and for a test that pretends Windows, which calls this.
+const winPath = (p) => (p?.startsWith("/Users/me") ? `C:\\Users\\me${p.slice("/Users/me".length).replace(/\//g, "\\")}` : p);
+export function asWindows() {
+  for (const s of SPACES) if (s.machine === null) Object.assign(s, { cwd: winPath(s.cwd), folder: winPath(s.folder) });
+  for (const p of PANES) if (p.terminal && !p.terminal.includes("/")) p.cwd = winPath(p.cwd);
+}
+if (globalThis.__platform === "windows") asWindows();
+
+// The Files panel's sample repo: inventory-and-order-reports on this computer, whose api
+// folder is where sp2's tab is. What `git status --porcelain=v1 -z` prints there, from the
+// repo's top: a file changed, one in conflict, one new, one added and one deleted, a new
+// one two folders down, and a change outside the api folder.
+const REPO = "/Users/me/code/inventory-and-order-reports";
+export const STATUS = [" M services/api/import.py", "UU services/api/suppliers.csv", "?? services/api/fixtures/contoso.xlsx", "A  services/api/src/importer.py",
+  " D services/api/tests/test_legacy.py", "?? services/api/tests/fixtures/sample.csv", " M services/web/app.js"];
+// The files a walk finds under a folder of a machine, by their way down from it.
+const walked = (on, path) => {
+  const out = [];
+  const go = (at, rel) => {
+    for (const [name, size] of FILES[`${on ?? ""}:${at}`] ?? []) {
+      const r = rel ? `${rel}/${name}` : name;
+      if (size === undefined) go(`${at}/${name}`, r);
+      else out.push(r);
+    }
+  };
+  go(path, "");
+  return out;
+};
+// git, as the Files panel asks it: where a folder is in its repo, its state, and the files it
+// knows or would add (its deleted one too, which `--cached` lists). A test may answer for git
+// itself: globalThis.__git = (args, options) => a result, or nothing.
+export const git = (args, options = {}) => {
+  const own = globalThis.__git?.(args, options);
+  if (own) return own;
+  const cwd = options.cwd ?? "", on = options.on ?? null;
+  const inside = on === null && (cwd === REPO || cwd.startsWith(`${REPO}/`));
+  if (!inside) return { code: 128, stdout: "", stderr: "fatal: not a git repository (or any of the parent directories): .git\n" };
+  const prefix = cwd === REPO ? "" : `${cwd.slice(REPO.length + 1)}/`;
+  // The command after git's own options (`-c name=value` among them).
+  const sub = args.find((a, i) => !a.startsWith("-") && args[i - 1] !== "-c");
+  if (sub === "rev-parse") return { code: 0, stdout: `${prefix}\n`, stderr: "" };
+  if (sub === "status") return { code: 0, stdout: STATUS.filter((l) => l.slice(3).startsWith(prefix)).map((l) => `${l}\0`).join(""), stderr: "" };
+  if (sub === "ls-files") {
+    const gone = STATUS.filter((l) => l[1] === "D" && l.slice(3).startsWith(prefix)).map((l) => l.slice(3 + prefix.length));
+    return { code: 0, stdout: [...walked(null, cwd), ...gone].map((p) => `${p}\0`).join(""), stderr: "" };
+  }
+  return { code: 1, stdout: "", stderr: `git: '${sub}' is not a git command\n` };
+};
+// What Herdr's readTextFile gives for a file of this computer: its text, null for one that is
+// not there. A binary file has a NUL in it.
+const API = `${REPO}/services/api`;
+export const TEXTS = {
+  [`${API}/import.py`]: 'import csv\n\n# Reads a supplier\'s feed and the prices in it.\ndef read(path):\n    with open(path) as f:\n        return list(csv.DictReader(f))\n',
+  [`${API}/README.md`]: "# api\n\nThe importer for the supplier feeds.\n",
+  [`${API}/suppliers.csv`]: "name,feed\nnorthwind,nested\ncontoso,sheet\n",
+  [`${API}/tests/fixtures/sample.csv`]: "sku,price\nA-1,3.50\n",
+  [`${API}/stock-2026-11.parquet`]: "PAR1\0\0\u0015\u0004",
+  // A file of the big folder, for tools/speed.sh: the panel with a file on show.
+  "/Users/me/archive/note-0002.txt": Array.from({ length: 80 }, (_, i) => `line ${i + 1} of the notes`).join("\n"),
+};
+globalThis.__fileText = (on, path) => (on === null && path in TEXTS ? TEXTS[path] : null);
+export const readTextFile = async (path, options = {}) => {
+  ASKS.push(["readTextFile", path, options]);
+  if (globalThis.__unreadable?.(path)) throw new Error("`herdr.readTextFile`: stream did not contain valid UTF-8");
+  return globalThis.__fileText(options?.on ?? null, path);
+};
+// A watch on a folder: the folder and the call, which a test settles with the paths that
+// changed (`resolve`) and sees cancelled (`cancelled`).
+export const WATCHES = [];
+export const watchFolder = (path) => {
+  let resolve;
+  const p = new Promise((r) => { resolve = r; });
+  const w = { path, cancelled: false, resolve: (paths) => resolve(paths) };
+  p.cancel = () => { w.cancelled = true; resolve([]); };
+  WATCHES.push(w);
+  return p;
+};
+// For check.sh's Files hooks: git, what a walk finds and a file's text, without waiting.
+globalThis.__fileGit = git;
+globalThis.__fileWalk = walked;
 const MACHINES = [
   { name: "alpha", state: "connected", target: "alpha", via: false }, { name: "bravo", state: "connected", target: "bravo", via: false },
   { name: "charlie", state: "connected", target: "fly ssh console -a charlie -C", via: true }, { name: "delta-2", state: "needs_login", target: "delta-2", via: false },
@@ -168,7 +342,9 @@ const net = (command, args, on) => {
 };
 // For check.sh's LISTED hook: the transfer window as it is once its folders have been read,
 // and for its DIRECT hook, what it has learned of the way between alpha and bravo.
-globalThis.__list = listed;
+globalThis.__list = (on, path) => (on === null && globalThis.__platform === "windows" ? winListed(path).stdout : listed(on, path));
+// For its BIG hook: the big folder of a machine, with more entries than are read.
+globalThis.__big = (on) => (on === null && globalThis.__platform === "windows" ? WIN_HOME : HOMES[on ?? ""]) + "/archive";
 globalThis.__fleet = MACHINES.map((k) => ({ ...k, temporary: false }));
 globalThis.__hops = [
   { on: "alpha", far: "bravo", ok: true, user: "me", addr: "10.0.0.6", port: "22", pin: "ssh-ed25519 AAAAC3bravo" },
@@ -199,7 +375,9 @@ export const SHARED = {
   ] }),
   "glyph.blank": { sp9: { name: "garden-planner", folder: "/Users/me/code/garden-planner" } },
   // Where the transfer window's right side was left.
-  "glyph.side": COPYING === "direct" ? { on: "bravo", path: "/home/me" } : { on: "alpha", path: "/home/me/acme-shop-backend" },
+  // As on a Windows computer (check.sh's PLATFORM=windows): one of this computer's folders that
+  // is not under home.
+  "glyph.side": COPYING === "direct" ? { on: "bravo", path: "/home/me" } : globalThis.__platform === "windows" ? { on: null, path: "C:/work/site" } : { on: "alpha", path: "/home/me/acme-shop-backend" },
   ...(COPYING === "direct" ? { "glyph.copies": [
     { id: "alpha/t93", from: "alpha", to: "bravo", dir: "/home/me", name: "trace-retry.log", n: 1, one: true, at: now - 8000, direct: "bravo" },
   ] } : COPYING ? { "glyph.copies": [
@@ -247,9 +425,10 @@ export const keys = () => globalThis.__keys ?? KEYS;
 export const theme = () => THEME;
 export const layout = () => LAYOUT;
 // A test may pretend another system with globalThis.__platform ("linux", "windows"), a
-// window whose buttons the system does not draw with globalThis.__buttons, and a maximized
-// one with globalThis.__maximized.
-export const window = () => ({ platform: globalThis.__platform ?? "macos", titlebar: "none", buttons: Boolean(globalThis.__buttons), maximized: Boolean(globalThis.__maximized), fullscreen: true, active: true });
+// window whose buttons the system does not draw with globalThis.__buttons, a maximized
+// one with globalThis.__maximized, and a window that is not in front with
+// globalThis.__inactive.
+export const window = () => ({ platform: globalThis.__platform ?? "macos", titlebar: "none", buttons: Boolean(globalThis.__buttons), maximized: Boolean(globalThis.__maximized), fullscreen: true, active: !globalThis.__inactive, visible: true });
 // A test may pretend Herdr's zoom with globalThis.__zoom.
 export const settings = () => ({ zoom: globalThis.__zoom ?? 1 });
 export const updates = () => ({ app: { version: "0.1.15", ready: "0.1.16", updates: true } });
@@ -271,6 +450,11 @@ export const hc = async (args = []) => {
   if (args[0] !== "machine") return { code: 0, stdout: "{}", stderr: "" };
   return { code: 0, stdout: JSON.stringify({ machines: MACHINES }), stderr: "" };
 };
+// The path a folder is asked for at, which copy.js sets at the top of the script (readerArgs).
+export const pathOf = (script) => {
+  const m = /^set -- '((?:[^']|'"'"')*)'\n/.exec(script ?? "");
+  return m ? m[1].replace(/'"'"'/g, "'") : "";
+};
 // A machine's sh listing a folder, in the form copy.js asks for and reads (LIST, parse), or
 // what ssh has to say about getting from one machine to another (net above).
 // `whoami` is the rail asking a machine how quick it is to answer. It gets no answer, so a
@@ -284,11 +468,31 @@ export const exec = async (command, args = [], options = {}) => {
     if (!answer) throw new Error(`${options?.on} is unreachable`);
     return { code: 0, stdout: "", stderr: "" };
   }
+  if (command === "git") {
+    if (globalThis.__nogit) throw new Error("cannot run git: program not found");
+    return git(args, options);
+  }
+  // PowerShell, which reads a folder of a Windows computer without sh for the Files panel: as
+  // its script prints one, the path being the literal at its end. A test answers for it with
+  // globalThis.__powershell = (path) => a result.
+  if (command === "powershell") {
+    const path = /'((?:[^']|'')*)'$/.exec(args[args.length - 1] ?? "")?.[1].replace(/''/g, "'") ?? "";
+    return globalThis.__powershell?.(path) ?? { code: 1, stdout: "", stderr: "Get-Item : Cannot find path because it does not exist." };
+  }
   if (command !== "sh" || String(args[1]).includes("getent")) return net(command, args, options?.on ?? null);
-  // A test may take sh away from this computer: globalThis.__nosh.
-  if (globalThis.__nosh && !options?.on) throw new Error("could not start sh: program not found");
-  const out = listed(options?.on ?? null, args[3]);
-  return out === null ? { code: 2, stdout: "", stderr: `sh: line 0: cd: ${args[3]}: No such file or directory\n` } : { code: 0, stdout: out, stderr: "" };
+  // A test may take sh away from this computer (globalThis.__nosh = true) or from a machine
+  // (its name).
+  const on = options?.on ?? null;
+  if (globalThis.__nosh && on === (globalThis.__nosh === true ? null : globalThis.__nosh)) throw new Error("could not start sh: program not found");
+  const path = pathOf(args[1]);
+  // The Files panel's walk of a folder for its find: every file under it, one a line.
+  if (String(args[1]).includes("-prune")) {
+    const at = tidy(expand(on, path));
+    return FILES[`${on ?? ""}:${at}`] ? { code: 0, stdout: walked(on, at).map((p) => `./${p}\n`).join(""), stderr: "" } : { code: 2, stdout: "", stderr: "" };
+  }
+  if (on === null && globalThis.__platform === "windows") return winListed(path);
+  const out = listed(on, path);
+  return out === null ? { code: 2, stdout: "", stderr: `sh: line 0: cd: ${expand(on, path)}: No such file or directory\n` } : { code: 0, stdout: out, stderr: "" };
 };
 // What a machine can start. A test may answer for it: globalThis.__agents = (machine) => a list.
 export const knownAgents = async (o) => globalThis.__agents?.(o?.on ?? null) ?? [{ ...P.claude, run: ["claude"], installed: true }, { ...P.codex, run: ["codex", "--no-daemon"], installed: true }, { ...P.opencode, run: ["opencode"], installed: true }];

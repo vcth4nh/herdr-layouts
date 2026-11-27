@@ -2,9 +2,17 @@
 # preview-states.sh: like preview.sh, for the states a still fleet doesn't show: a folded
 # machine, folded projects, a project, a machine and a tab dragged in the rail, a machine that does not answer, a tab and a pane waiting for their second close press, the tab menu asking
 # again, a project's empty page, the list of closed projects, the lists the bell and the tick open, and the transfer window (read, with rows picked, its arrow
-# pressed once, picked rows carried over the other side, and between two other machines of
+# pressed once, picked rows carried over the other side and over a folder's row there, files
+# from outside the app dragged over a folder's row, with a word in a side's find box, with
+# a side's path field open and after a path there could not be read, with a side on a folder
+# of more entries than are read, with both sides cut short and a word in one find box, with
+# both sides on a Windows computer, and between two other machines of
 # which one can log in to the other: as it opens, with rows picked, and with a password
-# typed) with the bar while copies are under way. Pictures land in .local/preview/.
+# typed) with the bar while copies are under way, and the Files panel (beside the pane, and on
+# its own: a word found, a path that could not be read, a file on show under the tree, a
+# binary one, a file with the whole panel, a folder of more rows than are drawn, a folder that
+# can't be read, files from outside the app over a folder's row and over the tree, and as on
+# Windows). Pictures land in .local/preview/.
 S=$(cd "$(dirname "$0")/.." && pwd)
 # Playwright's headless Chromium: the last build in its cache, or the binary CHROME_HEADLESS_SHELL names.
 HS=${CHROME_HEADLESS_SHELL:-$(ls -d "$HOME"/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell 2>/dev/null | tail -1)}
@@ -30,7 +38,7 @@ python3 tools/spec2html.py $P/linux.html --rail $O/rail-linux.txt --bar $O/bar-l
 python3 tools/spec2html.py $P/page.html --rail $O/rail-blank.txt --bar $O/bar-blank.txt --pane $O/pane-blank.txt --body $O/blank.txt --rail-width 256
 python3 tools/spec2html.py $P/menu.html --only body --body $O/menu.txt --w 200 --h 116
 python3 tools/spec2html.py $P/menu-sure.html --only body --body $O/menu-sure.txt --w 200 --h 116
-for n in transfer transfer-picked transfer-sure transfer-carry transfer-direct-idle transfer-direct transfer-direct-typed; do python3 tools/spec2html.py $P/$n.html --only body --body $O/$n.txt --w 880 --h 560; done
+for n in transfer transfer-picked transfer-sure transfer-carry transfer-carry-into transfer-outside transfer-find transfer-address transfer-address-bad transfer-big transfer-cut transfer-windows transfer-direct-idle transfer-direct transfer-direct-typed; do python3 tools/spec2html.py $P/$n.html --only body --body $O/$n.txt --w 880 --h 560; done
 python3 tools/spec2html.py $P/copies.html --rail $O/rail.txt --bar $O/bar-copies.txt --pane $O/pane.txt --rail-width 256
 shot() {
   "$HS" --hide-scrollbars --force-device-scale-factor=2 --window-size=$2 --user-data-dir="${TMPDIR:-/tmp}/glyph-hs-prof" \
@@ -46,8 +54,14 @@ python3 tools/spec2html.py $P/history-empty.html --only body --body $O/history-e
 # The lists the bell and the tick in the bar open: the tabs that need you, and those that finished.
 python3 tools/spec2html.py $P/wants.html --only body --body $O/wants.txt --w 380 --h 56; shot wants 380,56
 python3 tools/spec2html.py $P/wants-done.html --only body --body $O/wants-done.txt --w 380 --h 86; shot wants-done 380,86
-for n in transfer transfer-picked transfer-sure transfer-carry transfer-direct-idle transfer-direct transfer-direct-typed; do shot $n 880,560; done
+for n in transfer transfer-picked transfer-sure transfer-carry transfer-carry-into transfer-outside transfer-find transfer-address transfer-address-bad transfer-big transfer-cut transfer-windows transfer-direct-idle transfer-direct transfer-direct-typed; do shot $n 880,560; done
 shot copies 1710,1073
+# The Files panel. A code view's text is not in the tree: the file on show is drawn from the
+# sample's text here.
+printf 'import csv\n\n# Reads a supplier'"'"'s feed and the prices in it.\ndef read(path):\n    with open(path) as f:\n        return list(csv.DictReader(f))\n' > $P/import.py
+python3 tools/spec2html.py $P/files-window.html --rail $O/rail.txt --bar $O/bar.txt --pane $O/pane.txt --panel $O/files-show.txt --code $P/import.py --rail-width 256
+shot files-window 1710,1073
+for n in files files-find files-address-bad files-show files-binary files-wide files-cut files-error files-outside files-outside-tree files-windows; do python3 tools/spec2html.py $P/$n.html --only panel --panel $O/$n.txt --code $P/import.py --w 368 --h 640; shot $n 368,640; done
 python3 ../../tools/crop.py $P/copies.png $P/copies-bar.png 2400 0 1020 100 1
 python3 ../../tools/crop.py $P/states.png $P/states-bar.png 512 0 1900 170 1
 python3 ../../tools/crop.py $P/fold.png $P/fold-rail.png 0 0 540 1100 2

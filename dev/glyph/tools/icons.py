@@ -42,6 +42,16 @@ ICONS = {
     # What was closed: a clock whose rim turns back.
     "history": stroke('<path d="M3.6 12a8.4 8.4 0 1 0 2.5-6L3.6 8.4"/><path d="M3.6 4v4.4H8"/><path d="M12 7.6V12l3.2 1.9"/>', 2),
     "more": stroke('<path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/>', 2.8),
+    # An open folder: its front leaf tipped forward.
+    "folder-open": stroke('<path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/>'),
+    # Read again: a rim that turns forward, the way the clock's turns back.
+    "refresh": stroke('<path d="M20.4 12a8.4 8.4 0 1 1-2.5-6l2.5 2.4"/><path d="M20.4 4v4.4H16"/>', 2),
+    # Every folder folded: two chevrons closing on a line.
+    "fold": stroke('<path d="M4.5 12h15"/><path d="m8 3.5 4 4 4-4M8 20.5l4-4 4 4"/>', 2),
+    # Back to where the pane is: a sight on its mark.
+    "locate": stroke('<circle cx="12" cy="12" r="6.6"/><circle cx="12" cy="12" r="1.8"/><path d="M12 2.6v2.8M12 18.6v2.8M2.6 12h2.8M18.6 12h2.8"/>', 1.9),
+    # A path copied: one sheet over another.
+    "copy": stroke('<rect x="8.5" y="8.5" width="12" height="12" rx="2.2"/><path d="M15.5 8.5V5.6a2.1 2.1 0 0 0-2.1-2.1H5.6a2.1 2.1 0 0 0-2.1 2.1v7.8a2.1 2.1 0 0 0 2.1 2.1h2.9"/>'),
     "chevron-down": stroke('<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>', 2.4),
     "chevron-right": stroke('<path d="m9.5 6.5 5.5 5.5-5.5 5.5"/>', 2.4),
     # The working ring: a faint track and a bright third of it, turned by .spin().
