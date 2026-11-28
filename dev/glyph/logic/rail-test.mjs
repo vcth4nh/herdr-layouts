@@ -986,7 +986,7 @@ const head = (pane) => {
     panes().push({ pane: `p-${id}`, terminal: `t-${id}`, tab: `tb-${id}`, title, cwd, branch: null, status: null, app: null, program: shellP, focused: false, zoomed: false });
     terminals().push({ address: `t-${id}`, state: "live", status: null, parent: null, program: shellP, report: { state: null, title } });
   };
-  add("git", "MINGW64:/c/ht/work/repo1", "C:\\ht\\work\\repo1");
+  add("git", "MINGW64:/c/work/repo1", "C:\\work\\repo1");
   add("msys", "MSYS:~", "C:\\Users\\me");
   add("ucrt", "UCRT64:/home/me/tools", "C:\\msys64\\home\\me\\tools");
   add("told", "Fix the login form", "C:\\ht\\work\\repo1");

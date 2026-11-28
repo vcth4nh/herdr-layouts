@@ -10,7 +10,7 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 
 **Shared pieces**
 
-- A project is a square tile with two letters ("notes-app" is NA, "kettle" is Ke). Each project gets one of six hues: `#94e2d5`, `#f9e2af`, `#b4befe`, `#cba6f7`, `#89dceb`, `#f5c2e7`. The tile is tinted at 15% with letters in the hue, and filled with `#11111b` letters when its project is on show. A project at its machine's home ("~"), on any system, shows a house and is written "Home". A project someone named keeps its name.
+- A project, which Herdr calls a space, is a square tile with two letters ("notes-app" is NA, "kettle" is Ke). Each project gets one of six hues: `#94e2d5`, `#f9e2af`, `#b4befe`, `#cba6f7`, `#89dceb`, `#f5c2e7`. The tile is tinted at 15% with letters in the hue, and filled with `#11111b` letters when its project is on show. A project at its machine's home ("~"), on any system, shows a house and is written "Home". A project someone named keeps its name.
 - A tab is a round orb with its program's logo at 60% of the orb.
 - A dashed outline in `#45475a` is an empty place to start something.
 - Red (`#f38ba8`) is something one more press will close.
@@ -25,7 +25,7 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - Under it, each project is a 36px tile beside its name at 13px. The shown project also has a 3px bar at the rail's edge.
 - A project with tabs has a 10px chevron in the margin left of its tile, under its machine's.
 - Each tab is a 28px row: a 20px orb and a label at 12.5px. The shown tab's row is raised (`#313244`).
-- Each sub-agent is a 24px row under its tab's: a hook in `#45475a` hanging from the logo of whatever started it, a 16px orb and a name at 12px. A sub-agent is a terminal that one of the tab's agents started with Herdr's `hc run`, a helper agent or a plain program, and that has no pane.
+- Each sub-agent is a 24px row under its tab's: a hook in `#45475a` hanging from the logo of whatever started it, a 16px orb and a name at 12px. A sub-agent is a terminal that one of the tab's agents started with Herdr's `hc run`, a helper agent or a plain program, and that has no pane. `hc` is the command line of herdr-core, the background program that runs Herdr's terminals and keeps them alive when the window closes.
 - Machines with nothing running share one row of dashed pills at the end. The pill of a machine other than this computer has the bars after its name.
 - A 42px foot has five icon buttons: settings, add a machine, new project, closed projects (a clock whose rim turns back), and one that switches the rail between 256px and 160px.
 - A project, a machine or a tab being dragged is drawn at 40% opacity in its place, a machine with its projects and a tab with its sub-agents. A 2px line in the accent says where it would land: across the rail for a project or a machine, across the tabs' rows for a tab, and upright beside a logo in the rail narrower than 200px.
@@ -491,6 +491,7 @@ Four more commands have no key:
 - Herdr closes a project with its last tab and shows another project. The empty page is a tab whose only pane is the mod, which is there before the last tab goes. The rail and bar must not count it as a tab.
 - With no terminal left, Herdr calls a project after the folder it was made in and starts new tabs there. The page's name and folder come from `glyph.blank`, which the bar keeps current while the project on show has one tab.
 - A mod is not told that a program is about to exit. So while the project on show has one tab, the bar keeps a page standing by behind it. The page is made with `focus: false`, which neither shows it nor takes the keyboard, and put away with `tab.settle`, so stepping through the tabs skips it. When the tab ends, the page is the tab Herdr has left to show, and the project stays.
+- A look is the bar reading from Herdr what is on show. One follows each draw of the bar, and with nothing drawn the bar still looks about once a second.
 - The bar asks for that page at the second look that finds the project on show, within a quarter of a second. A project Herdr shows only for a moment, after another one closed, gets none: the bar moves the window on from it.
 - The page that stands by is a tab like any other to Herdr, and the only hidden one there is: it goes when its project gets a second tab, and when another project is shown. Until then another layout, Herdr's own picker, and Herdr on another computer that shows the same machine list it as one more tab, whose pane is empty. A tab is put away on one screen only.
 - A bar closes every page it finds in a project it is not showing. So Herdr on another computer, with glyph on show there, closes the page that stands by here. When a page goes that this bar did not close, it waits a minute before it asks for another.
