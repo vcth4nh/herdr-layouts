@@ -16,8 +16,9 @@
 #   - for the Files panel (files.js): ranking 5000 names, as many as its find goes through;
 #     building 200 and 300 rows of the shape its tree draws, three levels down with a guide
 #     line for each; and its own render on a folder of 1200 entries, of which it draws 200,
-#     with a file on show under them, and with a find whose 150 rows have their letters marked
-#     (harness/check.sh files with LISTED=1 TOP=… SHOW=… or FIND=… TIMED=1).
+#     with a file on show under them, with a find whose 150 rows have their letters marked,
+#     and with all 1000 rows read picked and carried by one of them (harness/check.sh files
+#     with LISTED=1 TOP=… SHOW=…, FIND=… or PICK=* CARRY=…, and TIMED=1).
 # Each is a check of its own. Ranking and reading are timed while the mod's file loads,
 # which has 500 ms, the rows in the first render, which has 50 ms: a call that runs past
 # its time is cut off, and its line says "interrupted". Times are Date.now()'s, to the
@@ -158,7 +159,8 @@ export default class Speed extends View {
 }
 JS
 # Rows as the Files panel's tree draws them (row() in files.js), N of them three levels down,
-# each with a guide line for each level, one in nine a folder, one in five with git's letter.
+# each with a guide line for each level, one in nine a folder, one in five with git's letter,
+# one in four picked. At rest no row is a source of paths: only a row being carried is.
 tree() {
   stage "tree$1" <<JS
 import { View, div, svg } from "gpui-kit";
@@ -168,13 +170,14 @@ import { ICON, alpha, mix } from "./ui.js";
 $NAMES
 const N = $1;
 const rows = names(50).map((name, k) => ({ name, path: "/home/me/p/a/b/c/" + name, dir: k % 9 === 0, depth: 3, state: k % 5 ? null : "changed", dot: k % 9 === 0 && k % 2 ? "added" : null }));
+const picked = new Set(rows.filter((_, k) => k % 4 === 0).map((r) => r.path));
 export default class Speed extends View {
   render() {
     const t = theme(), at = Date.now();
     const guides = (depth) => Array.from({ length: depth }, (_, l) => div().absolute().top(0).bottom(0).left(8 + l * 14 + 5).w(1).bg(t.border));
     const row = (r) => h_flex().id(\`files-\${r.path}\`).relative().h(26).flex_none().pl(8 + r.depth * 14).pr(8).gap(5).items_center().rounded(7)
-      .when(false, (x) => x.bg(alpha(t.accent, "33")))
-      .cursor_pointer().hover((s) => s.bg(t.hover))
+      .when(picked.has(r.path), (x) => x.bg(alpha(t.accent, "33")))
+      .cursor_pointer().when(!picked.has(r.path), (x) => x.hover((s) => s.bg(t.hover)))
       .children(guides(r.depth))
       .child(r.dir ? svg(ICON("chevron-right")).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
       .child(svg(ICON(r.dir ? "folder" : "file")).size(14).flex_none().text_color(r.dir ? t.muted : t.dim))
@@ -182,7 +185,7 @@ export default class Speed extends View {
       .when(Boolean(r.dot), (x) => x.child(div().flex_none().size(6).mr(3).rounded_full().bg(t.ansi2)))
       .when(Boolean(r.state), (x) => x.child(div().flex_none().w(10).text_size(11).text_color(t.blocked).child("M")))
       .on_mouse_move(() => {}).on_drop(() => {})
-      .drag_paths([r.path], { on: null }).on_mouse_down("left", () => {}).on_click(() => {});
+      .on_mouse_down("left", () => {}).on_mouse_down("right", () => {}).on_click(() => {});
     const built = rows.concat(rows).slice(0, N).map(row);
     return v_flex().child(div().child(\`\${N} tree rows: \${Date.now() - at} ms\`)).children(built);
   }
@@ -229,3 +232,4 @@ panel() {
 }
 panel files SHOW=note-0002.txt ", 200 rows drawn and a file on show"
 panel files-found FIND=e ", \"e\" found, 150 rows drawn"
+panel files-carry "PICK=* CARRY=note-0002.txt" ", all 1000 rows picked and carried"

@@ -1,18 +1,37 @@
-// The Files panel's right-click menu, and what its rows do to a person's files. The panel
-// (files.js) opens it as a popup at the pointer, on a file's row, a folder's row, the tree's
-// empty part or the way down, or on a file found by name. It is drawn as a tab's menu is
-// (menu.js): an icon and a few words a row, up and down move, Enter runs, Esc and a click
-// beside it close. Opened with props { role: "filemenu", panel, menu }.
+// The right-click menu of the Files panel and of the transfer window, and what its rows do
+// to a person's files. Its host (files.js, transfer.js) opens it as a popup at the pointer:
+// on a row, on several picked rows, on the empty part of a list or tree, or on the way down.
+// It is drawn as a tab's menu is (menu.js): an icon and a few words a row, up and down move,
+// Enter runs, Esc and a click beside it close. Opened with props { role: "filemenu", panel,
+// menu }: the host's token and the number of the menu.
 //
-// The menu is another copy of the mod, in a popup. It talks to the panel that opened it, and
-// to no other: each panel enrols here under a token of its own, which the popup's props name,
-// with the number of the menu. The panel keeps what the menu is about (the row's path, its
-// folder on show, its machine), and the menu acts only through the panel's own record of that
-// one menu: it writes its choice there and closes. Once the popup has gone (its copy's
-// close()), the panel does the choice, from a timer of its own, so that what it starts is the
-// panel's and outlives the popup, and a name field takes the keyboard after Herdr gave it back
-// to the pane (files.js, menuAt()). The panel closes the menu when its folder changes, when it
-// goes out of sight and when it goes; a menu whose panel or record is gone closes itself.
+// The menu is another copy of the mod, in a popup. It talks to the host that opened it, and
+// to no other: each host enrols here under a token of its own, which the popup's props name.
+// A host is any object with a `token` and these three: menuOf(n), its record of menu n while
+// that menu is still about something it shows, else null; chose(n, choice); and menuGone(n),
+// called as the popup goes, however it went. The host keeps what the menu is about (its
+// machine, the folder on show, the thing or things by their way down from it), and the menu
+// acts only through that record: it writes its choice there and closes. Once the popup has
+// gone (its copy's close()), the host does the choice, from a timer of its own, so that what
+// it starts is the host's and outlives the popup, and a name field takes the keyboard after
+// Herdr gave it away as the popup went (files.js, menuAt()). The host closes the menu when what
+// it shows changes, and when it goes; a menu whose host or record is gone closes itself. A
+// press on the menu clears `pressed` on its record: a host marks the record as it hears a press
+// elsewhere, and then leaves the keyboard where that press put it, where it would otherwise
+// take it back once the popup has gone.
+//
+// A record is about one thing ({ kind: "file" | "dir", path, name, rel, what }), about the
+// folder on show itself ({ kind: "top", what: "d" }), or about several things of one machine
+// ({ kind: "many", items: [{ path, name, rel, dir, what }] }), with { n, on, top, home, rows,
+// copy } in each, and `flat` for a list of one folder's rows (the transfer window), `send` for
+// a copy to the transfer window's other side, `at` for the row right-clicked of several (the
+// Files panel's tree, where New file and New folder are made for that row). `what` is what a look found the thing to be
+// (lookMany()): "l" a link, "d" a folder, "f" anything else, "gone", or { why, label } when
+// it can't be changed from here; null until the host has looked. Several things are looked at,
+// and removed, by one script for many (shWhatMany, shRemoveMany, psWhatMany, psRemoveMany),
+// cut into runs that each fit in one command line (RUN_SH, RUN_PS), and each thing gets an
+// answer of its own: lookMany(), removeMany(). A copy under way is asked what it reads before
+// anything it uses is renamed or removed (using()).
 //
 // These rules hold for everything here that changes a file:
 //   - Nothing is ever replaced. A script checks that a name is free before it moves or makes
@@ -31,22 +50,32 @@
 //     Herdr on Windows reads an argument as a pattern, which a script never is.
 //   - Removing takes two choices, and the second does what the first said in words: to the
 //     system's trash on this computer where it has one that asks nobody anything (macOS's
-//     /usr/bin/trash, Linux's gio, Windows' Recycle Bin), and for good everywhere else.
+//     /usr/bin/trash, Linux's gio, Windows' Recycle Bin), and for good everywhere else. A
+//     script deletes for good only when it is told so ("gone"): told a way it does not know,
+//     or to remove a link (`unlink`) where there is something else, it removes nothing (3).
 //   - Nothing destructive comes from one key press, one click, a drag or a drop.
 //   - While a script runs, its row is busy and takes no second action.
+//   - What a copy under way reads from or writes into is neither renamed nor removed: the
+//     host asks using() first, and says why instead.
+//   - Several things removed at once: each one's kind is looked at as the menu opens, the red
+//     row's words hold for every one of them, each is removed as its kind says (a link as a
+//     link), one whose kind changed since is left as it is, and so is one inside a folder
+//     that is removed with it. Afterwards one notice says how many went and why the first
+//     that did not (removedNotice()).
 // A Unix machine runs the sh scripts (plain POSIX: dash, bash as sh, busybox). A Windows
 // computer or machine runs the PowerShell ones, whether it has Git's sh or not.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, props, closeOverlay, exec, checking, window as win } from "herdr";
-import { quote, drive } from "./copy.js";
+import { theme, props, closeOverlay, exec, hc, checking, window as win } from "herdr";
+import { quote, drive, plain, base, join, within, copies } from "./copy.js";
 import { ICON, danger, alpha } from "./ui.js";
 
 // px the menu is wide. A row that says what a deletion will do may take two lines.
 export const MENU_W = 260;
 
-// The panels, by the token each enrols with: a menu acts only through its own panel.
+// The hosts (a Files panel, a transfer window), by the token each enrols with: a menu acts
+// only through its own host.
 const PANELS = new Map();
 export const enrol = (panel) => PANELS.set(panel.token, panel);
 export const leave = (panel) => {
@@ -84,19 +113,26 @@ export function lookAround() {
   return LOCAL.known;
 }
 
-// The rows a menu has, by what it is about: { kind: "file" | "dir" | "top", on }. New things
-// first, then what is about the thing itself, then Delete, as Close is last in a tab's menu.
-// A row that can't be done there is left out: a file manager is this computer's only.
+// The rows a menu has, by what it is about: { kind: "file" | "dir" | "top" | "many", on }.
+// New things first, then what is about the thing itself, then Delete, as Close is last in a
+// tab's menu. A row that can't be done there is left out: a file manager is this computer's
+// only. Several things have their paths and Delete, which says how many. `flat`: the rows of
+// one folder (the transfer window), where a folder's row opens as its chevron does and a
+// relative path is only its name. `send`: { icon, label }, a copy to the transfer window's
+// other side, which comes first.
 export function rowsFor(s, local = LOCAL, system = win()?.platform) {
-  const rows = [
-    { verb: "file", icon: "file-plus", label: "New file" },
-    { verb: "folder", icon: "folder-plus", label: "New folder" },
-  ];
+  const rows = s.send ? [{ verb: "send", icon: s.send.icon, label: s.send.label }] : [];
+  rows.push({ verb: "file", icon: "file-plus", label: "New file", rule: rows.length > 0 }, { verb: "folder", icon: "folder-plus", label: "New folder" });
   const group = rows.length;
-  if (s.kind === "dir") rows.push({ verb: "into", icon: "folder-open", label: "Go into it" });
+  if (s.kind === "many") {
+    rows.push({ verb: "copy", icon: "copy", label: "Copy paths", rule: true });
+    rows.push({ verb: "delete", icon: "trash", label: `Delete ${s.items.length} items`, rule: true, twice: true });
+    return rows;
+  }
+  if (s.kind === "dir") rows.push({ verb: "into", icon: "folder-open", label: s.flat ? "Open" : "Go into it" });
   if (s.kind !== "top") rows.push({ verb: "rename", icon: "pen", label: "Rename" });
   rows.push({ verb: "copy", icon: "copy", label: "Copy path" });
-  if (s.kind === "file") rows.push({ verb: "relative", icon: "copy", label: "Copy relative path" });
+  if (s.kind === "file" && !s.flat) rows.push({ verb: "relative", icon: "copy", label: "Copy relative path" });
   if (s.on === null && local.show) rows.push({ verb: "show", icon: "reveal", label: system === "macos" ? "Show in Finder" : system === "windows" ? "Show in Explorer" : "Show in file manager" });
   rows[group] = { ...rows[group], rule: true };
   if (s.kind !== "top") rows.push({ verb: "delete", icon: "trash", label: "Delete", rule: true, twice: true });
@@ -108,15 +144,37 @@ export function rowsFor(s, local = LOCAL, system = win()?.platform) {
 // "gone" for good, "none" for something that can't be removed. `ready` is false until the
 // panel has looked at what the row is: nothing is done that was not said.
 export function deleteWords(rec, local = LOCAL) {
+  if (rec?.kind === "many") return manyWords(rec, local);
   const w = rec?.what;
   if (w == null || (rec.on === null && !local.done)) return { ready: false, how: null, label: "Delete" };
   if (w === "gone") return { ready: true, how: "none", label: "It is not there any more" };
-  if (typeof w === "object") return { ready: true, how: "none", label: w.why };
+  if (typeof w === "object") return { ready: true, how: "none", label: w.label ?? w.why };
   if (w === "l") return { ready: true, how: "unlink", label: "Again to remove the link" };
   const trash = rec.on === null ? local.trash : null;
   if (trash === "recycle") return { ready: true, how: trash, label: "Again to move it to the Recycle Bin" };
   if (trash) return { ready: true, how: trash, label: "Again to move it to the Trash" };
   return { ready: true, how: "gone", label: w === "d" ? "Again to delete it for good, and all that is in it" : "Again to delete it for good" };
+}
+
+// The same for several things, in words that hold for every one of them: how many links are
+// removed as links, how many go to the trash or for good, and which stay as they are and why
+// (one gone already, or { why }). `how` is what the things that are not links get; "unlink"
+// when all are links, "none" when none can go. Not ready until each has been looked at.
+function manyWords(rec, local) {
+  const items = rec.items ?? [], n = items.length;
+  if (!n || items.some((x) => x.what == null) || (rec.on === null && !local.done)) return { ready: false, how: null, label: `Delete ${n} items` };
+  const go = items.filter((x) => x.what === "f" || x.what === "d"), links = items.filter((x) => x.what === "l");
+  const stay = items.filter((x) => !["f", "d", "l"].includes(x.what));
+  const all = (k) => (k < n ? String(k) : n === 2 ? "both" : `all ${n}`);
+  const trash = rec.on === null ? local.trash : null;
+  const parts = [];
+  if (links.length) parts.push(links.length === n ? `remove ${all(n)} links` : `remove ${links.length === 1 ? "1 link" : `${links.length} links`}`);
+  if (go.length && trash) parts.push(`move ${all(go.length)} to the ${trash === "recycle" ? "Recycle Bin" : "Trash"}`);
+  else if (go.length) parts.push(`delete ${all(go.length)} for good${go.some((x) => x.what === "d") ? `, and all that is in ${go.length === 1 ? "it" : "them"}` : ""}`);
+  const first = stay[0];
+  const left = !first ? "" : `${first.name} ${first.what === "gone" ? "is not there any more" : `stays: ${first.what.why}`}${stay.length > 1 ? `, and ${stay.length - 1} more ${stay.length === 2 ? "stays as it is" : "stay as they are"}` : ""}`;
+  if (!parts.length) return { ready: true, how: "none", label: stay.every((x) => x.what === "gone") ? (n === 2 ? "Neither is there any more" : "None of them is there any more") : left };
+  return { ready: true, how: go.length ? trash ?? "gone" : "unlink", label: `Again to ${parts.join(" and ")}${left ? `. ${left}` : ""}` };
 }
 
 // How many bytes a name takes in UTF-8, which a disk counts up to 255 of. (Herdr's engine
@@ -256,7 +314,10 @@ const RENAME = [
 // Removes the thing at $2, which must still be what the menu said ($3: "l" a link, "d" a
 // folder, "f" anything else), the way the red row said ($4). A link is removed as a link.
 // macOS's trash takes no "--": it would look for a file of that name. The path starts with "/".
+// Only "gone" deletes for good: a way it does not know removes nothing (3), and neither does
+// "unlink" for what is not a link.
 const REMOVE = [
+  'case $4 in trash|gio|gone|unlink) ;; *) echo "it was not said how to delete it, so nothing was deleted" >&2; exit 3 ;; esac',
   ...WAY,
   GONE,
   'if [ -L "$p" ]; then k=l; elif [ -d "$p" ]; then k=d; else k=f; fi',
@@ -265,6 +326,7 @@ const REMOVE = [
   'if [ "$k" = l ]; then rm -- "$p"',
   'elif [ "$4" = trash ]; then /usr/bin/trash -s "$p"',
   'elif [ "$4" = gio ]; then gio trash -- "$p"',
+  'elif [ "$4" != gone ]; then echo "$r is not a link, so nothing was deleted" >&2; exit 3',
   'elif [ "$k" = d ]; then rm -r -- "$p"',
   'else rm -- "$p"',
   "fi",
@@ -294,6 +356,72 @@ export const shWhat = (top, rel) => sh([top, rel], WHAT);
 export const shShow = (uri, folder, one) => sh([uri, folder, one ? "1" : "0"], SHOW);
 // A path as a file: URI, every letter that is not plain written as %XX ("'" too).
 export const fileUri = (path) => `file://${String(path).split("/").map((p) => encodeURIComponent(p).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join("/")}`;
+
+// The sh scripts for several things at once, given after the folder on show. Each thing gets
+// an answer of its own, in the order given, as fields that each end in a NUL, which no name
+// holds. The way down of each is checked as WAY checks it, by a function that says why (6)
+// where WAY ends the script: `p` is then the thing's path and `n` its name.
+const WAY_EACH = [
+  "way() {",
+  "  x=$1",
+  '  case /$x/ in */../*|*/./*|*//*) w="that leads out of the folder on show"; return 6 ;; esac',
+  "  d=${t%/}",
+  "  while :; do",
+  "    case $x in */*) ;; *) break ;; esac",
+  "    d=$d/${x%%/*} x=${x#*/}",
+  '    if [ -L "$d" ]; then w="${d##*/} is a link: go into it to change what is in it"; return 6; fi',
+  "  done",
+  "  p=$d/$x n=$x",
+  "}",
+];
+// What each thing is: "l", "d", "f" or "gone" as WHAT has it, or "!" and why it can't be looked at.
+const WHAT_MANY = [
+  "t=$1",
+  "shift",
+  'cd "$t" 2>/dev/null || { echo "the folder on show is not there any more" >&2; exit 4; }',
+  ...WAY_EACH,
+  'for r in "$@"; do',
+  '  if way "$r"; then',
+  '    if [ -L "$p" ]; then k=l; elif [ -d "$p" ]; then k=d; elif [ -e "$p" ]; then k=f; else k=gone; fi',
+  '  else k="!$w"; fi',
+  '  printf "%s\\0" "$k"',
+  "done",
+];
+// Removes each thing, given as its way down and the kind the menu said it is, as REMOVE
+// removes one, $2 being how the red row said. For each, its code and the system's words: 0 it
+// went, 4 it is not there, 6 it is not inside the folder on show or is the home folder, 7 its
+// kind changed, 3 it is not a link and the red row said "unlink", 1 the system refused (the
+// words are then its own). A way it does not know ends the run with 3, nothing removed.
+const REMOVE_MANY = [
+  "t=$1 m=$2",
+  "shift 2",
+  'case $m in trash|gio|gone|unlink) ;; *) echo "it was not said how to delete them, so nothing was deleted" >&2; exit 3 ;; esac',
+  'cd "$t" 2>/dev/null || { echo "the folder on show is not there any more" >&2; exit 4; }',
+  ...WAY_EACH,
+  'h=$(cd "$HOME" 2>/dev/null && pwd -P)',
+  'while [ "$#" -gt 1 ]; do',
+  "  w=",
+  '  way "$1"; e=$?',
+  '  if [ "$e" != 0 ]; then :',
+  '  elif [ ! -e "$p" ] && [ ! -L "$p" ]; then e=4 w="$n is not there any more"',
+  "  else",
+  '    if [ -L "$p" ]; then k=l; elif [ -d "$p" ]; then k=d; else k=f; fi',
+  '    if [ "$k" != "$2" ]; then e=7 w="$n changed since the menu opened"',
+  '    elif [ "$k" = d ] && [ -n "$h" ] && [ "$(cd "$p" 2>/dev/null && pwd -P)" = "$h" ]; then e=6 w="that is the home folder"',
+  '    elif [ "$k" = l ]; then w=$(rm -- "$p" 2>&1) || e=1',
+  '    elif [ "$m" = trash ]; then w=$(/usr/bin/trash -s "$p" 2>&1) || e=1',
+  '    elif [ "$m" = gio ]; then w=$(gio trash -- "$p" 2>&1) || e=1',
+  '    elif [ "$m" != gone ]; then e=3 w="$n is not a link, so nothing was deleted"',
+  '    elif [ "$k" = d ]; then w=$(rm -r -- "$p" 2>&1) || e=1',
+  '    else w=$(rm -- "$p" 2>&1) || e=1',
+  "    fi",
+  "  fi",
+  '  printf "%s\\0%s\\0" "$e" "$w"',
+  "  shift 2",
+  "done",
+];
+export const shWhatMany = (top, rels) => sh([top, ...rels], WHAT_MANY);
+export const shRemoveMany = (top, how, items) => sh([top, how, ...items.flatMap((x) => [x.rel, x.what])], REMOVE_MANY);
 
 // The PowerShell scripts, for Windows. What each is given is a literal of PowerShell's own
 // at its end, in which a quote is written twice, curly ones too. Neither "\" nor a double
@@ -357,6 +485,7 @@ export const psRename = (top, rel, name, same) => ps(["$t", "$r", "$q", "$c"], [
   "} catch { no 1 $_.Exception.Message }",
 ]);
 export const psRemove = (top, rel, kind, how) => ps(["$t", "$r", "$k", "$h"], [top, rel, kind, how], [
+  "if ($h -notin 'recycle', 'gone', 'unlink') { no 3 'it was not said how to delete it, so nothing was deleted' }",
   ...PS_WAY,
   PS_GONE,
   "if ($z -ne $k) { no 7 ($n + ' changed since the menu opened') }",
@@ -386,6 +515,7 @@ export const psRemove = (top, rel, kind, how) => ps(["$t", "$r", "$k", "$h"], [t
   "    } }",
   "    if (-not $kept) { no 9 'the Recycle Bin did not take it, so it was deleted for good' }",
   "  }",
+  "  elseif ($h -ne 'gone') { no 3 ($n + ' is not a link, so nothing was deleted') }",
   "  elseif ($z -eq 'd') { [IO.Directory]::Delete($w, $true) }",
   "  else { [IO.File]::Delete($w) }",
   "} catch { no 1 $_.Exception.Message }",
@@ -411,6 +541,85 @@ export const psShow = (path, one) => [
   `} ${lit(path)} ${lit(one ? "1" : "0")}`,
 ].join("\n");
 
+// The PowerShell scripts for several things, as the sh ones answer: the things are an array
+// literal at the end, `@('a', 'b')`, and the folder on show is checked once. For each thing
+// $r, PS_EACH finds `$why` it can't be changed from here, else its path $p, its name $m, the
+// item $x and its kind $z, as PS_WAY does.
+const PS_EACH = [
+  "  $s = $r.Split('/'); $why = ''; $z = ''",
+  "  if ($s -contains '' -or $s -contains '.' -or $s -contains '..') { $why = 'that leads out of the folder on show' }",
+  "  else {",
+  "    $d = $t.TrimEnd('/')",
+  "    for ($j = 0; $j -lt $s.Length - 1; $j++) {",
+  "      $d = $d + '/' + $s[$j]",
+  "      $x = Get-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue",
+  "      if ($x -and $x.LinkType) { $why = $s[$j] + ' is a link: go into it to change what is in it'; break }",
+  "    }",
+  "  }",
+  "  if (-not $why) {",
+  "    $m = $s[-1]; $p = $d + '/' + $m",
+  "    $x = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue",
+  "    $z = if (-not $x) { 'gone' } elseif ($x.LinkType -in 'SymbolicLink', 'Junction') { 'l' } elseif ($x.PSIsContainer) { 'd' } else { 'f' }",
+  "  }",
+];
+const psMany = (params, head, list, body) => [`& { param(${params.join(", ")})`, ...PS_HEAD.slice(0, 4), "$a = @($a)", ...body, `} ${head.map(lit).join(" ")} @(${list.map(lit).join(", ")})`].join("\n");
+export const psWhatMany = (top, rels) => psMany(["$t", "$a"], [top], rels, [
+  "$o = [Text.StringBuilder]::new()",
+  "foreach ($r in $a) {",
+  ...PS_EACH,
+  "  if ($why) { $z = '!' + $why }",
+  "  [void]$o.Append($z + [char]0)",
+  "}",
+  "[Console]::Out.Write($o.ToString())",
+]);
+// As REMOVE_MANY, and as psRemove for one: 9 when Windows deleted for good what the Recycle
+// Bin was asked to take, which only the bin's own records tell. Away from the desktop's
+// session nothing is deleted (8, for the whole run).
+export const psRemoveMany = (top, how, items) => psMany(["$t", "$h", "$a"], [top, how], items.flatMap((x) => [x.rel, x.what]), [
+  "if ($h -notin 'recycle', 'gone', 'unlink') { no 3 'it was not said how to delete them, so nothing was deleted' }",
+  "$n = [int]($a.Length / 2); $c = [int[]]::new($n); $y = [string[]]::new($n); $q = [string[]]::new($n); $any = $false",
+  "if ($h -eq 'recycle') {",
+  "  if (-not [Environment]::UserInteractive) { no 8 'the Recycle Bin can''t be reached from here, so nothing was deleted' }",
+  "  Add-Type -AssemblyName Microsoft.VisualBasic",
+  "}",
+  "$at = [DateTime]::UtcNow.AddSeconds(-2)",
+  "for ($i = 0; $i -lt $n; $i++) {",
+  "  $r = $a[2 * $i]; $k = $a[2 * $i + 1]; $c[$i] = 0; $y[$i] = ''",
+  ...PS_EACH,
+  "  if ($why) { $c[$i] = 6; $y[$i] = $why; continue }",
+  "  if ($z -eq 'gone') { $c[$i] = 4; $y[$i] = $m + ' is not there any more'; continue }",
+  "  if ($z -ne $k) { $c[$i] = 7; $y[$i] = $m + ' changed since the menu opened'; continue }",
+  "  if ($z -eq 'd' -and $x.FullName.TrimEnd([char]92) -eq ([string]$HOME).TrimEnd([char]92)) { $c[$i] = 6; $y[$i] = 'that is the home folder'; continue }",
+  "  $w = $p.Replace('/', [string][char]92)",
+  "  try {",
+  "    if ($z -eq 'l' -and $x.PSIsContainer) { [IO.Directory]::Delete($w) }",
+  "    elseif ($z -eq 'l') { [IO.File]::Delete($w) }",
+  "    elseif ($h -eq 'recycle') {",
+  "      if ($z -eq 'd') { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($w, 'OnlyErrorDialogs', 'SendToRecycleBin') }",
+  "      else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($w, 'OnlyErrorDialogs', 'SendToRecycleBin') }",
+  "      $q[$i] = $w; $any = $true",
+  "    }",
+  "    elseif ($h -ne 'gone') { $c[$i] = 3; $y[$i] = $m + ' is not a link, so nothing was deleted' }",
+  "    elseif ($z -eq 'd') { [IO.Directory]::Delete($w, $true) }",
+  "    else { [IO.File]::Delete($w) }",
+  "  } catch { $c[$i] = 1; $y[$i] = $_.Exception.Message }",
+  "}",
+  "if ($any) {",
+  "  $u = ([Security.Principal.WindowsIdentity]::GetCurrent()).User.Value",
+  "  $bin = [IO.Path]::GetPathRoot($t.Replace('/', [string][char]92)) + '$Recycle.Bin' + [char]92 + $u",
+  "  $kept = @{}",
+  "  if ([IO.Directory]::Exists($bin)) { foreach ($f in [IO.Directory]::GetFiles($bin, '$I*')) {",
+  "    $b = [IO.File]::ReadAllBytes($f); if ($b.Length -lt 28 -or [DateTime]::FromFileTimeUtc([BitConverter]::ToInt64($b, 16)) -lt $at) { continue }",
+  "    $o = if ([BitConverter]::ToInt64($b, 0) -eq 1) { [Text.Encoding]::Unicode.GetString($b, 24, [Math]::Min(520, $b.Length - 24)).Split([char]0)[0] } else { [Text.Encoding]::Unicode.GetString($b, 28, [Math]::Max(0, [BitConverter]::ToInt32($b, 24) - 1) * 2) }",
+  "    $kept[$o] = 1",
+  "  } }",
+  "  for ($i = 0; $i -lt $n; $i++) { if ($q[$i] -and -not $kept.ContainsKey($q[$i])) { $c[$i] = 9; $y[$i] = 'the Recycle Bin did not take it, so it was deleted for good' } }",
+  "}",
+  "$o = [Text.StringBuilder]::new()",
+  "for ($i = 0; $i -lt $n; $i++) { [void]$o.Append([string]$c[$i] + [char]0 + [string]$y[$i] + [char]0) }",
+  "[Console]::Out.Write($o.ToString())",
+]);
+
 // The system's own reason in what a script printed on its way out: the last line, without
 // sh's name for the script, gio's for the file or PowerShell's for the call, or the words
 // macOS's trash quotes in its long line.
@@ -422,6 +631,196 @@ export function reason(stderr) {
   return last.replace(/^glyph: (?:line )?\d+: /, "").replace(/^gio: \S+: /, "").replace(/^Exception calling "[^"]+" with "\d+" argument\(s\): "(.*)"$/, "$1");
 }
 
+// A path as its own system writes it, for the clipboard: a Windows one with "\".
+export const native = (path) => (drive(path) ? path.replace(/\//g, "\\") : path);
+const why = (e) => String(e?.message ?? e).split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
+
+// Runs a script that looks at or changes something on machine `on`: `sh`, or `ps` on a Windows
+// disk (`top` has a drive). { code, out, said }: its exit code (-1 when it could not run), what
+// it printed, and the system's own reason (reason()).
+export async function runChange(on, top, sh, ps, timeout = 60000) {
+  try {
+    const r = drive(top)
+      ? await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { on, timeout })
+      : await exec("sh", ["-c", sh, "glyph"], { on, timeout });
+    return { code: r.code, out: String(r.stdout ?? ""), said: reason(r.stderr) };
+  } catch (e) {
+    return { code: -1, out: "", said: why(e) };
+  }
+}
+
+// The most a script for several things may hold. A Unix machine takes an argument of up to
+// 128 KiB (Linux's MAX_ARG_STRLEN), counted in UTF-8 bytes; Windows a whole command line of
+// 32767 UTF-16 units, which also holds `powershell -NoProfile -NonInteractive -Command`. A
+// longer list is cut into runs, done one after another.
+export const RUN_SH = 60000, RUN_PS = 24000;
+const sizeOf = (windows, s) => (windows ? s.length : bytes(s));
+// Cuts `list` into runs whose scripts fit: `build(part)` is the script for a part of it, and
+// `cost(x)` what one thing adds to that. A thing too long for any run gets one of its own.
+export function inRuns(list, build, cost, windows) {
+  const room = (windows ? RUN_PS : RUN_SH) - sizeOf(windows, build([]));
+  const out = [];
+  let run = [], used = 0;
+  for (const x of list) {
+    const c = cost(x);
+    if (run.length && used + c > room) {
+      out.push(run);
+      run = [];
+      used = 0;
+    }
+    run.push(x);
+    used += c;
+  }
+  if (run.length) out.push(run);
+  return out;
+}
+// What one thing adds to a script for several: its words in the list at the script's top (sh)
+// or end (PowerShell).
+const costOf = (windows, words) => (windows ? words.reduce((n, w) => n + lit(w).length + 2, 0) : words.reduce((n, w) => n + bytes(quote(w)) + 1, 0));
+// The runs lookMany() and removeMany() cut their lists into, and the script of a run.
+const whatScript = (top, part) => (drive(top) ? psWhatMany(top, part) : shWhatMany(top, part));
+const removeScript = (top, how, part) => (drive(top) ? psRemoveMany(top, how, part) : shRemoveMany(top, how, part));
+export const whatRuns = (top, rels) => inRuns(rels, (part) => whatScript(top, part), (r) => costOf(Boolean(drive(top)), [r]), Boolean(drive(top)));
+export const removeRuns = (top, how, items) => inRuns(items, (part) => removeScript(top, how, part), (x) => costOf(Boolean(drive(top)), [x.rel, x.what]), Boolean(drive(top)));
+
+// What each of several things of `top` is now, by their ways down (`rels`), on machine `on`:
+// an answer for each, in their order, as the menu keeps it in `what`: "l", "d", "f", "gone",
+// or { why } when it can't be looked at from here, or its run failed.
+export async function lookMany(on, top, rels, timeout = 15000) {
+  const out = [];
+  for (const run of whatRuns(top, rels)) {
+    const script = whatScript(top, run);
+    const r = await runChange(on, top, script, script, timeout);
+    const f = r.code === 0 ? r.out.split("\0") : [];
+    run.forEach((_, k) => {
+      const w = f[k];
+      out.push(["l", "d", "f", "gone"].includes(w) ? w : w?.startsWith("!") ? { why: w.slice(1) } : { why: r.said || "It can't be looked at" });
+    });
+  }
+  return out;
+}
+
+// Removes several things of `top` on machine `on`, each as its kind says. `items` are { rel,
+// what }: the way down and the kind the menu found and said ("l", "d", "f"). `how` is what
+// the red row said the others get ("trash", "gio", "recycle" or "gone"): a link is always
+// removed as a link. One whose kind changed since is left as it is. One the menu did not find
+// to be l, d or f is not asked for (4: gone, 2: it can't be, with why), nor is one inside a
+// folder that goes with it, which gets that folder's answer. Runs one run after another,
+// each for as long as Herdr lets a program run.
+// An answer for each, in their order: { code, said }. 0 it went as said; 9 it went, but for
+// good, as the Recycle Bin did not take it; 4 it is not there; 6 it is not inside the folder
+// on show, or is a home; 7 its kind changed since; 1 the system refused, `said` being its own
+// words; 8 for a whole run that could not reach the Recycle Bin, which deleted nothing; -1 its
+// run could not start, or ended without saying.
+export async function removeMany(on, top, how, items, timeout = 600000) {
+  const windows = Boolean(drive(top));
+  const out = items.map(() => null);
+  const ask = [];
+  items.forEach((x, k) => {
+    if (["l", "d", "f"].includes(x.what) && how !== "none") ask.push(k);
+    else out[k] = x.what === "gone" ? { code: 4, said: `${base(x.rel)} is not there any more` } : { code: 2, said: x.what?.why ?? "it can't be deleted from here" };
+  });
+  // Inside a folder that is removed too: that folder's answer.
+  const key = (r) => (windows ? r.toLowerCase() : r);
+  const folders = new Map(ask.filter((k) => items[k].what === "d").map((k) => [key(items[k].rel), k]));
+  const under = new Map();
+  for (const k of ask) {
+    const parts = key(items[k].rel).split("/");
+    for (let d = 1; d < parts.length; d++) {
+      const j = folders.get(parts.slice(0, d).join("/"));
+      if (j !== undefined) {
+        under.set(k, j);
+        break;
+      }
+    }
+  }
+  const own = ask.filter((k) => !under.has(k)).map((k) => ({ k, rel: items[k].rel, what: items[k].what }));
+  for (const run of removeRuns(top, how, own)) {
+    const script = removeScript(top, how, run);
+    const r = await runChange(on, top, script, script, timeout);
+    const f = r.code === 0 ? r.out.split("\0") : null;
+    run.forEach((x, i) => {
+      const code = f && f[2 * i] ? Number(f[2 * i]) : NaN;
+      out[x.k] = Number.isInteger(code) ? { code, said: code === 0 ? "" : reason(f[2 * i + 1]) }
+        : { code: r.code === 0 ? -1 : r.code, said: r.code === 0 ? "it ended without saying whether it went" : r.said };
+    });
+  }
+  for (const [k, j] of under) out[k] = out[j];
+  return out;
+}
+
+// What one notice says once one or several things were removed (`items`, with their names,
+// and removeMany()'s answers), or null when each went as the red row said: how many went, and
+// the first that did not, with why.
+export function removedNotice(items, results) {
+  const n = items.length, went = (r) => r?.code === 0 || r?.code === 9;
+  const good = results.filter((r) => r?.code === 9).length;
+  const bad = results.findIndex((r) => !went(r));
+  if (n === 1) {
+    const r = results[0], name = items[0].name;
+    if (r?.code === 0) return null;
+    if (r?.code === 9) return { title: `${name} was deleted for good`, body: "The Recycle Bin did not take it.", level: "warning" };
+    return { title: r?.code === 4 ? `${name} is not there any more` : `${name} could not be deleted`, body: r?.code === 4 ? "Nothing was deleted." : r?.said ?? "", level: "warning" };
+  }
+  if (bad < 0) return good ? { title: good === n ? `All ${n} were deleted for good` : `${good} of ${n} were deleted for good`, body: "The Recycle Bin did not take them.", level: "warning" } : null;
+  const k = results.filter(went).length, name = items[bad].name, said = (results[bad]?.said || "it did not say why").replace(/[.\s]+$/, "");
+  return {
+    title: k ? `${k} of ${n} were deleted` : n === 2 ? "Neither was deleted" : `None of the ${n} was deleted`,
+    body: `${said.startsWith(name) ? said : `${name}: ${said}`}.${good ? ` ${good} went for good: the Recycle Bin did not take ${good === 1 ? "it" : "them"}.` : ""}`,
+    level: "warning",
+  };
+}
+
+// What copies under way read: their sources, from the arguments hc started them with (hc get),
+// kept by id, as those never change. Null when hc could not say.
+const SOURCES = new Map();
+// The sources in a copy's arguments, as copy.js writes them (scpArgs, directArgs): after "--",
+// all but the last. One of another machine is `[user@]host:path`, its pattern letters escaped;
+// one of this machine starts with "/" or a drive. A Windows computer's own cp has them in its
+// script, each in sh's quotes.
+export function sourcesIn(argv) {
+  if (!Array.isArray(argv)) return null;
+  if (argv[0] === "sh" && argv[1] === "-c" && /^cp -R -- /.test(argv[2] ?? "")) {
+    const words = [...String(argv[2]).matchAll(/'((?:[^']|'"'"')*)'/g)].map((m) => m[1].replace(/'"'"'/g, "'"));
+    return words.slice(0, -1).map(plain);
+  }
+  const at = argv.indexOf("--");
+  if (at < 0) return null;
+  return argv.slice(at + 1, -1).map((a) => {
+    if (a.startsWith("/") || /^[A-Za-z]:[\\/]/.test(a)) return plain(a);
+    const m = /^(?:[^@/]*@)?(?:\[[^\]]*\]|[^:/[]+):([\s\S]*)$/.exec(a);
+    return m ? plain(m[1].replace(/\\([\s\S])/g, "$1")) : a;
+  });
+}
+async function sourcesOf(c) {
+  if (SOURCES.has(c.id)) return SOURCES.get(c.id);
+  let got = null;
+  try {
+    got = sourcesIn(JSON.parse((await hc(["get", c.id, "--json"])).stdout).argv);
+  } catch {}
+  if (got) SOURCES.set(c.id, got);
+  return got;
+}
+// Whether a copy under way uses each of `paths` of machine `on` (null: this computer): why
+// not to rename or remove it, or null. A copy writes into its folder and the names it brings,
+// and reads its sources and what is in them. A copy whose sources hc could not say is taken to
+// read anything of its machine named as its first source is.
+export async function using(on, paths, list = copies()) {
+  const live = list.filter((c) => !c.failed && (c.from === on || c.to === on));
+  const ends = await Promise.all(live.map(async (c) => ({ c, from: await sourcesOf(c) })));
+  return paths.map((p) => {
+    for (const { c, from } of ends) {
+      if (c.to === on && within(c.dir, p)) return "a copy under way writes into it";
+      const names = from ? from.map(base) : [c.name];
+      if (c.to === on && names.some((x) => within(p, join(c.dir, x)))) return "a copy under way writes it";
+      if (c.from === on && (from ? from.some((x) => within(x, p) || within(p, x)) : base(p) === c.name)) return "a copy under way reads from it";
+    }
+    return null;
+  });
+}
+// A thing's `what` when a copy under way uses it: the red row says so, in its own words.
+export const inUse = (said) => ({ why: said, label: said[0].toUpperCase() + said.slice(1) });
+
 export class FileMenu {
   constructor(cx) {
     this.at = 0;
@@ -429,7 +828,7 @@ export class FileMenu {
     this.closing = false;
     this.handle = cx.focus_handle();
     this.handle.focus();
-    // The panel looks at what the row is once the menu is open: drawn again when it knows.
+    // The host looks at what the row is once the menu is open: drawn again when it knows.
     const p = props() ?? {};
     const rec = panelOf(p.panel)?.menuOf(p.menu);
     if (rec?.known) cx.spawn(async (cx) => {
@@ -438,7 +837,7 @@ export class FileMenu {
     });
   }
 
-  // The popup goes, however it was closed: the panel's record of it goes too.
+  // The popup goes, however it was closed: the host's record of it goes too.
   gone() {
     const p = props() ?? {};
     panelOf(p.panel)?.menuGone(p.menu);
@@ -451,7 +850,7 @@ export class FileMenu {
     const rec = panel?.menuOf(p.menu) ?? null;
     const close = () => closeOverlay(p.overlay);
     if (!rec) {
-      // Its panel went, or went elsewhere: the menu goes too, after this draw.
+      // Its host went, or went elsewhere: the menu goes too, after this draw.
       if (!this.closing && !checking()) {
         this.closing = true;
         cx.spawn(async () => close());
@@ -474,9 +873,15 @@ export class FileMenu {
         return true;
       }
       if (it.verb === "copy" || it.verb === "relative") cx.write_to_clipboard(it.verb === "copy" ? rec.copy : rec.relative);
-      panel.chose(rec.n, it.twice ? { verb: it.verb, how: words.how, what: rec.what } : { verb: it.verb });
+      // What was said: the kind found of the thing, or of each of several, in their order.
+      panel.chose(rec.n, it.twice ? { verb: it.verb, how: words.how, what: rec.kind === "many" ? rec.items.map((x) => x.what) : rec.what } : { verb: it.verb });
       close();
       return false;
+    };
+    // A press on the menu is the menu's: a host that heard it as a press beside itself
+    // (on_mouse_down_out) does not take it for one elsewhere.
+    const mine = () => {
+      rec.pressed = false;
     };
     const row = (it, i) => {
       const hot = Boolean(it.twice) && this.sure;
@@ -490,6 +895,8 @@ export class FileMenu {
         .child(div().flex_1().min_w(0).line_height("18px").child(hot ? words.label : it.label));
     };
     return v_flex().id("filemenu").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
+      .on_mouse_down("left", mine)
+      .on_mouse_down("right", mine)
       .on_key_down((e, cx) => {
         if (e.key === "down") this.at = (this.at + 1) % rows.length;
         else if (e.key === "up") this.at = (this.at + rows.length - 1) % rows.length;

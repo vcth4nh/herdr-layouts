@@ -160,6 +160,7 @@ const SCRIPTS = {
   ],
   remove: [
     "set -- '/Users/me/it'\"'\"'s here' 'dir' 'd' 'gone'",
+    "case $4 in trash|gio|gone|unlink) ;; *) echo \"it was not said how to delete it, so nothing was deleted\" >&2; exit 3 ;; esac",
     "t=$1 r=$2",
     "cd \"$t\" 2>/dev/null || { echo \"the folder on show is not there any more\" >&2; exit 4; }",
     "case /$r/ in */../*|*/./*|*//*) echo \"that leads out of the folder on show\" >&2; exit 6 ;; esac",
@@ -178,6 +179,7 @@ const SCRIPTS = {
     "if [ \"$k\" = l ]; then rm -- \"$p\"",
     "elif [ \"$4\" = trash ]; then /usr/bin/trash -s \"$p\"",
     "elif [ \"$4\" = gio ]; then gio trash -- \"$p\"",
+    "elif [ \"$4\" != gone ]; then echo \"$r is not a link, so nothing was deleted\" >&2; exit 3",
     "elif [ \"$k\" = d ]; then rm -r -- \"$p\"",
     "else rm -- \"$p\"",
     "fi",
@@ -270,6 +272,7 @@ const SCRIPTS = {
     "$s = $r.Split('/')",
     "if ($s -contains '' -or $s -contains '.' -or $s -contains '..') { no 6 'that leads out of the folder on show' }",
     "$d = $t.TrimEnd('/')",
+    "if ($h -notin 'recycle', 'gone', 'unlink') { no 3 'it was not said how to delete it, so nothing was deleted' }",
     "for ($i = 0; $i -lt $s.Length - 1; $i++) {",
     "  $d = $d + '/' + $s[$i]",
     "  $x = Get-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue",
@@ -301,6 +304,7 @@ const SCRIPTS = {
     "    } }",
     "    if (-not $kept) { no 9 'the Recycle Bin did not take it, so it was deleted for good' }",
     "  }",
+    "  elseif ($h -ne 'gone') { no 3 ($n + ' is not a link, so nothing was deleted') }",
     "  elseif ($z -eq 'd') { [IO.Directory]::Delete($w, $true) }",
     "  else { [IO.File]::Delete($w) }",
     "} catch { no 1 $_.Exception.Message }",
@@ -470,6 +474,21 @@ for (const [name, shell] of SHELLS) {
   eq([r.code, there(at("-y 'q' \"z\".txt"))], [0, false], `${name}: a name that begins with - and holds quotes and a space`);
   r = run(shRemove(top, "a b/it's \"q\".txt", "f", "gone"));
   eq([r.code, there(at("a b/it's \"q\".txt"))], [0, false], `${name}: in a folder with a space`);
+  // Deleting for good only when told so: any other way removes nothing.
+  put("sure/x.txt", "x");
+  put("plain.txt", "plain");
+  symlinkSync("plain.txt", at("plain-link"));
+  for (const how of ["", "none", "recycle", "Gone", "gone ", "bogus"]) {
+    r = run(shRemove(top, "plain.txt", "f", how));
+    const d = run(shRemove(top, "sure", "d", how)), l = run(shRemove(top, "plain-link", "l", how));
+    eq([r.code, r.err, d.code, l.code, existsSync(at("plain.txt")), existsSync(at("sure/x.txt")), there(at("plain-link"))], [3, "it was not said how to delete it, so nothing was deleted", 3, 3, true, true, true],
+      `${name}: told ${JSON.stringify(how)}, a way it does not know: nothing removed, a link neither`);
+  }
+  r = run(shRemove(top, "plain.txt", "f", "unlink"));
+  const d = run(shRemove(top, "sure", "d", "unlink"));
+  eq([r.code, r.err, d.code, existsSync(at("plain.txt")), existsSync(at("sure/x.txt"))], [3, "plain.txt is not a link, so nothing was deleted", 3, true, true], `${name}: told to remove a link where there is a file or a folder: nothing removed`);
+  r = run(shRemove(top, "plain-link", "l", "unlink"));
+  eq([r.code, there(at("plain-link")), readFileSync(at("plain.txt"), "utf8")], [0, false, "plain"], `${name}: and a link, told so, is removed as a link`);
 }
 
 // ---- The panel and its menu, against the fake fleet ----------------------------------------
@@ -969,6 +988,56 @@ eq([said(), ASKS.some((a) => a[1] === "sh" && /^set -- '/.test(a[2][1]) && a[2][
 fake.remove = { code: 0 };
 fake.what = "f\n";
 
+// The keyboard after a menu: Herdr gives it to the pane as a popup goes, and the panel takes it
+// back where it was as the menu opened, unless a press elsewhere closed the menu.
+{
+  const pane = focusHandle();
+  const goes = async (how) => { how(); pane.focus(); await calm(); };
+  f.handle.focus();
+  right(f.render(cx), id("README.md"));
+  openMenu();
+  await goes(() => menuKey("escape"));
+  eq(KEYBOARD.owner === f.handle, true, "the panel had it: Esc, and it is the panel's again once the popup went");
+  closeMenu();
+  f.handle.focus();
+  right(f.render(cx), id("README.md"));
+  openMenu();
+  await goes(() => pick(3));
+  eq([clipboard.at(-1), KEYBOARD.owner === f.handle], [`${API}/README.md`, true], "and after a choice");
+  closeMenu();
+  f.handle.focus();
+  right(f.render(cx), id("README.md"));
+  openMenu();
+  byId(f.render(cx), "files").handlers.on_mouse_down_out({ button: "left", position: { x: 300, y: 300 }, modifiers: {} }, cx);
+  await goes(() => closeMenu());
+  eq(KEYBOARD.owner === pane, true, "closed by a press beside it: the keyboard stays where that press put it");
+  f.handle.focus();
+  right(f.render(cx), id("README.md"));
+  openMenu();
+  byId(f.render(cx), "files").handlers.on_mouse_down_out({ button: "left", position: { x: 300, y: 300 }, modifiers: {} }, cx);
+  menuRoot();
+  byId(menuRoot(), "filemenu").handlers["on_mouse_down:left"]({}, cx);
+  await goes(() => pick(3));
+  eq(KEYBOARD.owner === f.handle, true, "a press on the menu itself is no press beside it");
+  closeMenu();
+  pane.focus();
+  right(f.render(cx), id("README.md"));
+  openMenu();
+  await goes(() => menuKey("escape"));
+  eq(KEYBOARD.owner === pane, true, "the pane had it as the menu opened: it stays the pane's");
+  closeMenu();
+  f.seek("imp", cx);
+  f.look(cx);
+  await calm();
+  right(f.render(cx), "files-g-src/importer.py");
+  openMenu();
+  await goes(() => menuKey("escape"));
+  eq([KEYBOARD.owner === f.finder, f.find], [true, "imp"], "the find field had it: it is the field's again");
+  closeMenu();
+  f.clear(cx, true);
+  await calm();
+}
+
 // Nothing destructive from a single key, a click, a drag or a drop.
 ASKS.length = 0;
 byId(f.render(cx), id("fixtures")).handlers.on_drop({ paths: ["/Users/me/Desktop/x.txt"] }, cx);
@@ -1002,7 +1071,7 @@ await calm();
 CALLS.length = 0;
 await f.remove({ ...f.menu, top: API, on: null, rel: "", path: API, name: "api", kind: "top" }, { verb: "delete", how: "gone", what: "d" }, cx);
 await f.remove({ top: "/Users", on: null, rel: "me", path: "/Users/me", name: "me", kind: "dir" }, { verb: "delete", how: "gone", what: "d" }, cx);
-eq(said().map((s) => s[1]), ["api is not deleted from here", "me is not deleted from here"], "never the folder on show, nor a home");
+eq(said().map((s) => [s[1], s[2]]), [["api could not be deleted", "it is the folder on show, a home or the top of a disk"], ["me could not be deleted", "it is the folder on show, a home or the top of a disk"]], "never the folder on show, nor a home: nothing run, and the notice says why, in the transfer window's words");
 f.gone();
 eq(panelOf(f.token), null, "a panel that goes leaves the menus' list");
 
@@ -1106,6 +1175,221 @@ eq(panelOf(f.token), null, "a panel that goes leaves the menus' list");
   eq([there(path.join(top, "renamed notes.txt")), there(path.join(top, "a-first.txt"))], [false, true], "the row the menu opened on goes, though another row now stands where it stood");
   g.gone();
   rmSync(ROOT, { recursive: true, force: true });
+}
+
+// ---- Several things at once, and a menu's other host (the transfer window) ------------------
+{
+  const M = await import("./filemenu.mjs");
+  // Rows: several things, the rows of one folder (flat), and a copy to the other side first.
+  const verbs = (s, l = { show: "open" }) => M.rowsFor(s, l, "macos").map((r) => r.verb + (r.rule ? "|" : ""));
+  const many = (whats, on = null) => ({ kind: "many", on, items: whats.map((w, k) => ({ name: `n${k}`, rel: `n${k}`, path: `/t/n${k}`, dir: w === "d", what: w })) });
+  eq(verbs(many(["f", "f"])), ["file", "folder", "copy|", "delete|"], "several things: new things, their paths, then Delete");
+  eq(M.rowsFor(many(["f", "f", "d"]), { show: "open" }, "macos").map((r) => r.label), ["New file", "New folder", "Copy paths", "Delete 3 items"], "in words: Copy paths, and Delete that says how many");
+  eq([verbs({ kind: "file", on: null, flat: true }), verbs({ kind: "dir", on: null, flat: true })], [["file", "folder", "rename|", "copy", "show", "delete|"], ["file", "folder", "into|", "rename", "copy", "show", "delete|"]], "one folder's rows: no relative path, which is the name");
+  eq(M.rowsFor({ kind: "dir", on: null, flat: true }, { show: "open" }, "macos").find((r) => r.verb === "into").label, "Open", "a folder's row there opens, as its chevron says");
+  eq(verbs({ kind: "file", on: null, flat: true, send: { icon: "arrow-right", label: "Copy to x on alpha" } }), ["send", "file|", "folder", "rename|", "copy", "show", "delete|"], "a copy to the other side comes first, under it a rule");
+  eq(verbs({ kind: "top", on: null, flat: true }), ["file", "folder", "copy|", "show"], "the folder on show there: as in the panel");
+
+  // What Delete says for several, true for each of them.
+  const words = (whats, trash = null, on = null, done = true) => M.deleteWords(many(whats, on), { trash, done }).label;
+  const how = (whats, trash = null) => M.deleteWords(many(whats), { trash, done: true }).how;
+  eq([words([null, "f"]), M.deleteWords(many(["f", null]), { trash: null, done: true }).ready, words(["f", "f"], "trash", null, false)], ["Delete 2 items", false, "Delete 2 items"], "until each has been looked at, and this computer's trash is known: nothing said, nothing done");
+  eq([words(["f", "f"], "trash"), words(["f", "f", "d"], "trash"), words(["f", "d"], "recycle"), how(["f", "d"], "gio")], ["Again to move both to the Trash", "Again to move all 3 to the Trash", "Again to move both to the Recycle Bin", "gio"], "a trash: both, or all of them, to it");
+  eq([words(["f", "f"]), words(["f", "d", "f"]), words(["d"].concat(["f"]), null, "alpha"), how(["f", "f"])], ["Again to delete both for good", "Again to delete all 3 for good, and all that is in them", "Again to delete both for good, and all that is in them", "gone"], "for good, with what is in the folders, and on another machine");
+  eq([words(["l", "l"]), words(["l", "l", "l"]), how(["l", "l"], "trash"), words(["l", "f", "f"], "trash"), words(["l", "l", "d"])], ["Again to remove both links", "Again to remove all 3 links", "unlink", "Again to remove 1 link and move 2 to the Trash", "Again to remove 2 links and delete 1 for good, and all that is in it"], "links are removed as links, and said apart");
+  const stay = (whats, trash) => M.deleteWords({ kind: "many", on: null, items: whats.map((w, k) => ({ name: `n${k}.txt`, what: w })) }, { trash, done: true });
+  eq([stay(["f", "gone"], "trash").label, stay(["f", { why: "a copy under way reads from it" }, "gone"]).label], ["Again to move 1 to the Trash. n1.txt is not there any more", "Again to delete 1 for good. n1.txt stays: a copy under way reads from it, and 1 more stays as it is"], "what stays as it is is named, with why");
+  eq([stay(["gone", "gone"]).label, stay(["gone", "gone", "gone"]).label, stay(["gone", { why: "x is a link: go into it to change what is in it" }]).label, stay(["gone", "gone"]).how], ["Neither is there any more", "None of them is there any more", "n0.txt is not there any more, and 1 more stays as it is", "none"], "none of them can go: said, and nothing is done");
+  eq(M.deleteWords({ kind: "file", on: null, what: M.inUse("a copy under way writes into it") }, { trash: "trash", done: true }), { ready: true, how: "none", label: "A copy under way writes into it" }, "one thing a copy uses: the red row says so, and does nothing");
+
+  // Every script for several, word for word, sh and PowerShell.
+  const WAY_EACH = ["way() {", "  x=$1", "  case /$x/ in */../*|*/./*|*//*) w=\"that leads out of the folder on show\"; return 6 ;; esac", "  d=${t%/}", "  while :; do", "    case $x in */*) ;; *) break ;; esac", "    d=$d/${x%%/*} x=${x#*/}", "    if [ -L \"$d\" ]; then w=\"${d##*/} is a link: go into it to change what is in it\"; return 6; fi", "  done", "  p=$d/$x n=$x", "}"];
+  const PS_HEAD4 = ["[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)", "$ErrorActionPreference = 'Stop'", "function no($c, $w) { [Console]::Error.WriteLine($w); exit $c }", "if (-not [IO.Directory]::Exists($t)) { no 4 'the folder on show is not there any more' }", "$a = @($a)"];
+  const PS_EACH = ["  $s = $r.Split('/'); $why = ''; $z = ''", "  if ($s -contains '' -or $s -contains '.' -or $s -contains '..') { $why = 'that leads out of the folder on show' }", "  else {", "    $d = $t.TrimEnd('/')", "    for ($j = 0; $j -lt $s.Length - 1; $j++) {", "      $d = $d + '/' + $s[$j]", "      $x = Get-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue", "      if ($x -and $x.LinkType) { $why = $s[$j] + ' is a link: go into it to change what is in it'; break }", "    }", "  }", "  if (-not $why) {", "    $m = $s[-1]; $p = $d + '/' + $m", "    $x = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue", "    $z = if (-not $x) { 'gone' } elseif ($x.LinkType -in 'SymbolicLink', 'Junction') { 'l' } elseif ($x.PSIsContainer) { 'd' } else { 'f' }", "  }"];
+  const MANY = {
+    whatMany: ["set -- '/Users/me/it'\"'\"'s here' 'a b' '-x' 'q'\"'\"'s/r'", "t=$1", "shift", "cd \"$t\" 2>/dev/null || { echo \"the folder on show is not there any more\" >&2; exit 4; }", ...WAY_EACH,
+      "for r in \"$@\"; do", "  if way \"$r\"; then", "    if [ -L \"$p\" ]; then k=l; elif [ -d \"$p\" ]; then k=d; elif [ -e \"$p\" ]; then k=f; else k=gone; fi", "  else k=\"!$w\"; fi", "  printf \"%s\\0\" \"$k\"", "done"],
+    removeMany: ["set -- '/t' 'gio' 'a b' 'f' 'dir' 'd' 'lnk' 'l'", "t=$1 m=$2", "shift 2", "case $m in trash|gio|gone|unlink) ;; *) echo \"it was not said how to delete them, so nothing was deleted\" >&2; exit 3 ;; esac", "cd \"$t\" 2>/dev/null || { echo \"the folder on show is not there any more\" >&2; exit 4; }", ...WAY_EACH,
+      "h=$(cd \"$HOME\" 2>/dev/null && pwd -P)", "while [ \"$#\" -gt 1 ]; do", "  w=", "  way \"$1\"; e=$?", "  if [ \"$e\" != 0 ]; then :", "  elif [ ! -e \"$p\" ] && [ ! -L \"$p\" ]; then e=4 w=\"$n is not there any more\"", "  else",
+      "    if [ -L \"$p\" ]; then k=l; elif [ -d \"$p\" ]; then k=d; else k=f; fi", "    if [ \"$k\" != \"$2\" ]; then e=7 w=\"$n changed since the menu opened\"",
+      "    elif [ \"$k\" = d ] && [ -n \"$h\" ] && [ \"$(cd \"$p\" 2>/dev/null && pwd -P)\" = \"$h\" ]; then e=6 w=\"that is the home folder\"",
+      "    elif [ \"$k\" = l ]; then w=$(rm -- \"$p\" 2>&1) || e=1", "    elif [ \"$m\" = trash ]; then w=$(/usr/bin/trash -s \"$p\" 2>&1) || e=1", "    elif [ \"$m\" = gio ]; then w=$(gio trash -- \"$p\" 2>&1) || e=1",
+      "    elif [ \"$m\" != gone ]; then e=3 w=\"$n is not a link, so nothing was deleted\"", "    elif [ \"$k\" = d ]; then w=$(rm -r -- \"$p\" 2>&1) || e=1", "    else w=$(rm -- \"$p\" 2>&1) || e=1", "    fi", "  fi", "  printf \"%s\\0%s\\0\" \"$e\" \"$w\"", "  shift 2", "done"],
+    psWhatMany: ["& { param($t, $a)", ...PS_HEAD4, "$o = [Text.StringBuilder]::new()", "foreach ($r in $a) {", ...PS_EACH, "  if ($why) { $z = '!' + $why }", "  [void]$o.Append($z + [char]0)", "}", "[Console]::Out.Write($o.ToString())", "} 'C:/Users/me/it''s' @('a b', 'c’’s/d', '-x')"],
+    psRemoveMany: ["& { param($t, $h, $a)", ...PS_HEAD4,
+      "if ($h -notin 'recycle', 'gone', 'unlink') { no 3 'it was not said how to delete them, so nothing was deleted' }", "$n = [int]($a.Length / 2); $c = [int[]]::new($n); $y = [string[]]::new($n); $q = [string[]]::new($n); $any = $false", "if ($h -eq 'recycle') {", "  if (-not [Environment]::UserInteractive) { no 8 'the Recycle Bin can''t be reached from here, so nothing was deleted' }", "  Add-Type -AssemblyName Microsoft.VisualBasic", "}",
+      "$at = [DateTime]::UtcNow.AddSeconds(-2)", "for ($i = 0; $i -lt $n; $i++) {", "  $r = $a[2 * $i]; $k = $a[2 * $i + 1]; $c[$i] = 0; $y[$i] = ''", ...PS_EACH,
+      "  if ($why) { $c[$i] = 6; $y[$i] = $why; continue }", "  if ($z -eq 'gone') { $c[$i] = 4; $y[$i] = $m + ' is not there any more'; continue }", "  if ($z -ne $k) { $c[$i] = 7; $y[$i] = $m + ' changed since the menu opened'; continue }",
+      "  if ($z -eq 'd' -and $x.FullName.TrimEnd([char]92) -eq ([string]$HOME).TrimEnd([char]92)) { $c[$i] = 6; $y[$i] = 'that is the home folder'; continue }", "  $w = $p.Replace('/', [string][char]92)", "  try {",
+      "    if ($z -eq 'l' -and $x.PSIsContainer) { [IO.Directory]::Delete($w) }", "    elseif ($z -eq 'l') { [IO.File]::Delete($w) }", "    elseif ($h -eq 'recycle') {",
+      "      if ($z -eq 'd') { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($w, 'OnlyErrorDialogs', 'SendToRecycleBin') }", "      else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($w, 'OnlyErrorDialogs', 'SendToRecycleBin') }", "      $q[$i] = $w; $any = $true", "    }",
+      "    elseif ($h -ne 'gone') { $c[$i] = 3; $y[$i] = $m + ' is not a link, so nothing was deleted' }", "    elseif ($z -eq 'd') { [IO.Directory]::Delete($w, $true) }", "    else { [IO.File]::Delete($w) }", "  } catch { $c[$i] = 1; $y[$i] = $_.Exception.Message }", "}",
+      "if ($any) {", "  $u = ([Security.Principal.WindowsIdentity]::GetCurrent()).User.Value", "  $bin = [IO.Path]::GetPathRoot($t.Replace('/', [string][char]92)) + '$Recycle.Bin' + [char]92 + $u", "  $kept = @{}",
+      "  if ([IO.Directory]::Exists($bin)) { foreach ($f in [IO.Directory]::GetFiles($bin, '$I*')) {", "    $b = [IO.File]::ReadAllBytes($f); if ($b.Length -lt 28 -or [DateTime]::FromFileTimeUtc([BitConverter]::ToInt64($b, 16)) -lt $at) { continue }",
+      "    $o = if ([BitConverter]::ToInt64($b, 0) -eq 1) { [Text.Encoding]::Unicode.GetString($b, 24, [Math]::Min(520, $b.Length - 24)).Split([char]0)[0] } else { [Text.Encoding]::Unicode.GetString($b, 28, [Math]::Max(0, [BitConverter]::ToInt32($b, 24) - 1) * 2) }",
+      "    $kept[$o] = 1", "  } }", "  for ($i = 0; $i -lt $n; $i++) { if ($q[$i] -and -not $kept.ContainsKey($q[$i])) { $c[$i] = 9; $y[$i] = 'the Recycle Bin did not take it, so it was deleted for good' } }", "}",
+      "$o = [Text.StringBuilder]::new()", "for ($i = 0; $i -lt $n; $i++) { [void]$o.Append([string]$c[$i] + [char]0 + [string]$y[$i] + [char]0) }", "[Console]::Out.Write($o.ToString())", "} 'C:/Users/me' 'recycle' @('a b', 'd', 'it''s', 'f', 'j', 'l')"],
+  };
+  const got = {
+    whatMany: M.shWhatMany("/Users/me/it's here", ["a b", "-x", "q's/r"]), removeMany: M.shRemoveMany("/t", "gio", [{ rel: "a b", what: "f" }, { rel: "dir", what: "d" }, { rel: "lnk", what: "l" }]),
+    psWhatMany: M.psWhatMany("C:/Users/me/it's", ["a b", "c’s/d", "-x"]), psRemoveMany: M.psRemoveMany("C:/Users/me", "recycle", [{ rel: "a b", what: "d" }, { rel: "it's", what: "f" }, { rel: "j", what: "l" }]),
+  };
+  for (const [k, lines] of Object.entries(MANY)) {
+    const have = got[k].split("\n");
+    const at = lines.findIndex((l, i) => l !== have[i]);
+    ok(at < 0 && have.length === lines.length, `the ${k} script, word for word${at >= 0 ? `: line ${at + 1} is ${JSON.stringify(have[at])}, not ${JSON.stringify(lines[at])}` : ""}`);
+  }
+  for (const [k, s] of Object.entries(got)) ok(!/ -f\b| -rf\b| -fr\b|--force|-Force\b/.test(s.replace(/Get-Item -LiteralPath \$\w+ -Force -ErrorAction SilentlyContinue/g, "")), `the ${k} script has no force flag`);
+  ok([got.psWhatMany, got.psRemoveMany].every((s) => !s.includes('"') && !s.includes("\\")), "no PowerShell script for several holds a double quote or a backslash");
+  ok(!/\/usr\/bin\/trash[^\n]*--/.test(got.removeMany), "macOS's trash is given no -- there either");
+
+  // Cut into runs that each fit in one command line: a Unix machine's 128 KiB argument, in
+  // UTF-8 bytes, and Windows' 32767-unit command line.
+  const long = Array.from({ length: 2400 }, (_, k) => `report-${String(k).padStart(4, "0")}-${"é".repeat(12)}-${k % 7 ? "x" : "it's"}.txt`);
+  const shRuns = M.whatRuns("/t", long), psRuns = M.whatRuns("C:/t", long);
+  const pairs = long.map((rel, k) => ({ rel, what: k % 3 ? "f" : "d" }));
+  const shGo = M.removeRuns("/t", "gio", pairs), psGo = M.removeRuns("C:/t", "recycle", pairs);
+  eq([M.RUN_SH, M.RUN_PS], [60000, 24000], "the most a script for several holds: 60000 bytes for sh, 24000 UTF-16 units for PowerShell");
+  ok(shRuns.length > 1 && shRuns.every((r) => Buffer.byteLength(M.shWhatMany("/t", r)) <= M.RUN_SH) && shGo.every((r) => Buffer.byteLength(M.shRemoveMany("/t", "gio", r)) <= M.RUN_SH), `a long list cut into sh runs that fit (${shRuns.length} to look, ${shGo.length} to remove)`);
+  ok(psRuns.length > shRuns.length && psRuns.every((r) => M.psWhatMany("C:/t", r).length <= M.RUN_PS) && psGo.every((r) => M.psRemoveMany("C:/t", "recycle", r).length <= M.RUN_PS), `and into PowerShell runs that fit (${psRuns.length} and ${psGo.length}), more of them, as Windows takes less`);
+  ok(shRuns.slice(0, -1).every((r) => Buffer.byteLength(M.shWhatMany("/t", [...r, long[0]])) > M.RUN_SH - 200), "each run as full as it can be");
+  eq([shRuns.flat(), psRuns.flat(), shGo.flat(), psGo.flat()], [long, long, pairs, pairs], "every thing once, in its order");
+  eq(M.whatRuns("/t", ["x".repeat(70000), "y"]).map((r) => r.length), [1, 1], "a thing too long for any run gets one of its own");
+
+  // The sh scripts for several, run for real against a folder of their own.
+  const MROOT = path.join(process.cwd(), "filemenu-many");
+  for (const [name, shell] of SHELLS) {
+    rmSync(MROOT, { recursive: true, force: true });
+    const top = path.join(MROOT, name.replace(/ /g, "-"), "top");
+    const put = (rel, body = "x") => { mkdirSync(path.dirname(path.join(top, rel)), { recursive: true }); writeFileSync(path.join(top, rel), body); };
+    put("a b.txt"); put("-dash.txt"); put("it's \"q\".txt"); put("dir/sub/deep.txt"); put("keep/k.txt"); put("changed");
+    mkdirSync(path.join(top, "..", "outside"), { recursive: true });
+    writeFileSync(path.join(top, "..", "outside", "o.txt"), "o");
+    symlinkSync("keep", path.join(top, "to-keep"));
+    symlinkSync("../outside", path.join(top, "way"));
+    const at = (rel) => path.join(top, rel);
+    const run = (script) => spawnSync(shell, ["-c", script, "glyph"], { encoding: "utf8" });
+    let r = run(M.shWhatMany(top, ["a b.txt", "-dash.txt", "it's \"q\".txt", "dir", "to-keep", "nope", "way/o.txt", "../outside", "", "dir/sub/deep.txt"]));
+    eq([r.status, r.stdout.split("\0")], [0, ["f", "f", "f", "d", "l", "gone", "!way is a link: go into it to change what is in it", "!that leads out of the folder on show", "!that leads out of the folder on show", "f", ""]], `${name}: what each of several is, one answer each, in order`);
+    eq(run(M.shWhatMany(path.join(MROOT, "nope"), ["x"])).status, 4, `${name}: a folder on show that went: 4 for the whole run`);
+    rmSync(at("changed"));
+    mkdirSync(at("changed"));
+    r = run(M.shRemoveMany(top, "gone", [{ rel: "a b.txt", what: "f" }, { rel: "-dash.txt", what: "f" }, { rel: "it's \"q\".txt", what: "f" }, { rel: "dir", what: "d" }, { rel: "to-keep", what: "l" }, { rel: "changed", what: "f" }, { rel: "nope", what: "f" }, { rel: "way/o.txt", what: "f" }, { rel: "../outside/o.txt", what: "f" }]));
+    eq([r.status, r.stdout.split("\0")], [0, ["0", "", "0", "", "0", "", "0", "", "0", "", "7", "changed changed since the menu opened", "4", "nope is not there any more", "6", "way is a link: go into it to change what is in it", "6", "that leads out of the folder on show", ""]], `${name}: several removed, each answering for itself`);
+    eq([there(at("a b.txt")), there(at("-dash.txt")), there(at("it's \"q\".txt")), there(at("dir")), there(at("to-keep")), existsSync(at("keep/k.txt")), existsSync(at("changed")), existsSync(path.join(top, "..", "outside", "o.txt"))], [false, false, false, false, false, true, true, true],
+      `${name}: gone as said; a link's folder, one whose kind changed and anything outside stay`);
+    mkdirSync(at("homeish"));
+    r = spawnSync(shell, ["-c", M.shRemoveMany(top, "gone", [{ rel: "homeish", what: "d" }]), "glyph"], { encoding: "utf8", env: { ...process.env, HOME: at("homeish") } });
+    eq([r.stdout.split("\0").slice(0, 2), existsSync(at("homeish"))], [["6", "that is the home folder"], true], `${name}: the home folder is never removed`);
+    put("ro/locked.txt");
+    spawnSync("chmod", ["a-w", at("ro")]);
+    r = run(M.shRemoveMany(top, "gone", [{ rel: "ro/locked.txt", what: "f" }, { rel: "keep/k.txt", what: "f" }]));
+    const f = r.stdout.split("\0");
+    eq([f[0], /Permission denied/.test(M.reason(f[1])), f[2], there(at("ro/locked.txt"))], ["1", true, "0", true], `${name}: one the system refuses says the system's words, and the next still goes (${M.reason(f[1])})`);
+    spawnSync("chmod", ["u+w", at("ro")]);
+    // Deleting for good only when told so: any other way removes nothing.
+    put("sure/x.txt"); put("plain.txt", "plain");
+    symlinkSync("plain.txt", at("plain-link"));
+    const three = [{ rel: "plain.txt", what: "f" }, { rel: "sure", what: "d" }, { rel: "plain-link", what: "l" }];
+    for (const how of ["", "none", "recycle", "Gone", "bogus"]) {
+      r = run(M.shRemoveMany(top, how, three));
+      eq([r.status, M.reason(r.stderr), r.stdout, existsSync(at("plain.txt")), existsSync(at("sure/x.txt")), there(at("plain-link"))], [3, "it was not said how to delete them, so nothing was deleted", "", true, true, true],
+        `${name}: told ${JSON.stringify(how)}, a way it does not know: the run ends with 3, nothing removed, a link neither`);
+    }
+    r = run(M.shRemoveMany(top, "unlink", three));
+    eq([r.status, r.stdout.split("\0"), existsSync(at("plain.txt")), existsSync(at("sure/x.txt")), there(at("plain-link"))], [0, ["3", "plain.txt is not a link, so nothing was deleted", "3", "sure is not a link, so nothing was deleted", "0", "", ""], true, true, false],
+      `${name}: told to remove links: the link goes, the file and the folder stay, each saying why`);
+  }
+  rmSync(MROOT, { recursive: true, force: true });
+
+  // lookMany and removeMany against the real sh, through Herdr's exec as the hosts call it,
+  // a long list cut into runs.
+  {
+    const top = path.join(MROOT, "runs");
+    mkdirSync(top, { recursive: true });
+    const names = Array.from({ length: 1300 }, (_, k) => `entry-${String(k).padStart(4, "0")}-${"ü".repeat(20)}.txt`);
+    for (const n of names) writeFileSync(path.join(top, n), "");
+    mkdirSync(path.join(top, "folder/inner"), { recursive: true });
+    writeFileSync(path.join(top, "folder/inner/x.txt"), "x");
+    const ran = [];
+    globalThis.__exec = (command, args, options) => {
+      if (command !== "sh" || options?.on || !String(args[1] ?? "").includes(MROOT)) return undefined;
+      ran.push(Buffer.byteLength(args[1]));
+      const r = spawnSync("/bin/sh", args, { encoding: "utf8" });
+      return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+    };
+    const kinds = await M.lookMany(null, top, [...names, "folder", "folder/inner/x.txt", "gone.txt"]);
+    eq([kinds.length, kinds.slice(0, 2), kinds.slice(-3), ran.length > 1, ran.every((b) => b <= M.RUN_SH)], [1303, ["f", "f"], ["d", "f", "gone"], true, true], `lookMany: an answer for each of 1303, in ${ran.length} runs that each fit`);
+    ran.length = 0;
+    const items = [...names.map((rel) => ({ rel, what: "f" })), { rel: "folder", what: "d" }, { rel: "folder/inner/x.txt", what: "f" }, { rel: "gone.txt", what: "gone" }, { rel: "hidden.txt", what: { why: "a copy under way reads from it" } }];
+    const res = await M.removeMany(null, top, "gone", items);
+    eq([res.length, res.filter((x) => x.code === 0).length, res.at(-3), res.at(-2), res.at(-1), ran.length > 1, readdirSync(top)], [1304, 1302, { code: 0, said: "" }, { code: 4, said: "gone.txt is not there any more" }, { code: 2, said: "a copy under way reads from it" }, true, []],
+      "removeMany: each removed as said, in runs; a thing inside a folder that goes gets that folder's answer; what was not found to be l, d or f is not asked for");
+    eq(await M.removeMany(null, path.join(MROOT, "nope"), "gone", [{ rel: "a", what: "f" }, { rel: "b", what: "f" }]), [{ code: 4, said: "the folder on show is not there any more" }, { code: 4, said: "the folder on show is not there any more" }], "a run that ends at once: its reason for each thing in it");
+    writeFileSync(path.join(top, "stays.txt"), "s");
+    mkdirSync(path.join(top, "stays"));
+    const told = await M.removeMany(null, top, "bogus", [{ rel: "stays.txt", what: "f" }, { rel: "stays", what: "d" }]);
+    eq([told, existsSync(path.join(top, "stays.txt")), existsSync(path.join(top, "stays"))], [[{ code: 3, said: "it was not said how to delete them, so nothing was deleted" }, { code: 3, said: "it was not said how to delete them, so nothing was deleted" }], true, true],
+      "removeMany told a way the script does not know: 3 for each, nothing removed");
+    globalThis.__exec = () => ({ code: 0, stdout: "0\0\0", stderr: "" });
+    eq(await M.removeMany(null, "/t", "gone", [{ rel: "a", what: "f" }, { rel: "b", what: "f" }]), [{ code: 0, said: "" }, { code: -1, said: "it ended without saying whether it went" }], "a run that said less than it was asked: the rest are not taken for gone");
+    globalThis.__exec = () => { throw new Error("`herdr.exec`: cannot run sh: program not found"); };
+    eq((await M.lookMany(null, "/t", ["a"]))[0], { why: "`herdr.exec`: cannot run sh: program not found" }, "a run that can't start: why, for each");
+    ran.length = 0;
+    globalThis.__exec = (command, args) => { ran.push([command, args.slice(0, 3)]); return { code: 0, stdout: "f\0", stderr: "" }; };
+    await M.lookMany("alpha", "C:/Users/me", ["a"]);
+    eq([ran[0][0], ran[0][1].slice(0, 3)], ["powershell", ["-NoProfile", "-NonInteractive", "-Command"]], "a Windows disk: PowerShell");
+    rmSync(MROOT, { recursive: true, force: true });
+  }
+
+  // The notice afterwards: how many went, and the first that did not, with why.
+  const it = (...n) => n.map((name) => ({ name }));
+  eq([M.removedNotice(it("a"), [{ code: 0 }]), M.removedNotice(it("a", "b"), [{ code: 0 }, { code: 0 }])], [null, null], "all went as said: no notice");
+  eq(M.removedNotice(it("a.txt"), [{ code: 4 }]), { title: "a.txt is not there any more", body: "Nothing was deleted.", level: "warning" }, "one, gone already: as the panel says it");
+  eq(M.removedNotice(it("a.txt", "b.txt", "c.txt"), [{ code: 0 }, { code: 1, said: "Permission denied" }, { code: 7, said: "c.txt changed since the menu opened" }]), { title: "1 of 3 were deleted", body: "b.txt: Permission denied.", level: "warning" }, "several: how many went, and the first reason");
+  eq([M.removedNotice(it("a", "b"), [{ code: 7, said: "a changed since the menu opened" }, { code: 4, said: "b is not there any more" }]).title, M.removedNotice(it("a", "b", "c"), [{ code: 8, said: "x" }, { code: 8, said: "x" }, { code: 8, said: "x" }]).title], ["Neither was deleted", "None of the 3 was deleted"], "none went");
+  eq(M.removedNotice(it("a", "b"), [{ code: 9 }, { code: 0 }]), { title: "1 of 2 were deleted for good", body: "The Recycle Bin did not take them.", level: "warning" }, "the Recycle Bin did not take one: said");
+
+  // What a copy under way reads, from the arguments hc started it with, and what it writes.
+  eq(M.sourcesIn(["scp", "-3", "-r", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "--", "/Users/me/a b.txt", "alpha:/home/me/c\\[1\\] \\{x\\}.txt", "me@[fe80::1]:/srv/x\\*", "C:\\Users\\me\\d.txt", "bravo:/in/"]), ["/Users/me/a b.txt", "/home/me/c[1] {x}.txt", "/srv/x*", "C:/Users/me/d.txt"], "scp's sources: this computer's as written, another machine's unescaped, the folder it goes to left out");
+  eq(M.sourcesIn(["sh", "-c", "cp -R -- 'C:/w/a b.txt' 'C:/w/it'\"'\"'s' 'C:/x/'"]), ["C:/w/a b.txt", "C:/w/it's"], "a Windows computer's own cp: its sources in sh's quotes");
+  eq([M.sourcesIn(["sleep", "9"]), M.sourcesIn(null)], [null, null], "anything else: not known");
+  const live = [{ id: "t5", from: null, to: "alpha", dir: "/home/me/in", name: "a b.txt", n: 2 }, { id: "t6", from: "alpha", to: null, dir: "/Users/me/drop", name: "big", n: 1 }, { id: "t7", from: null, to: "bravo", dir: "/x", name: "f", n: 1, failed: "scp: no" }, { id: "t8", from: "bravo", to: null, dir: "/Users/me/w", name: "lost.txt", n: 1 }];
+  const ARGV = { t5: ["scp", "-3", "--", "/Users/me/src/a b.txt", "/Users/me/src/tree", "alpha:/home/me/in/"], t6: ["scp", "-3", "--", "alpha:/home/me/big", "/Users/me/drop/"] };
+  ASKS.length = 0;
+  globalThis.__hc = (args) => (args[0] === "get" ? (ARGV[args[1]] ? { code: 0, stdout: JSON.stringify({ address: args[1], argv: ARGV[args[1]] }), stderr: "" } : { code: 3, stdout: "", stderr: "not found" }) : null);
+  const used = await M.using(null, ["/Users/me/src/a b.txt", "/Users/me/src", "/Users/me/src/tree/deep.txt", "/Users/me/src/other.txt", "/Users/me/drop", "/Users/me/drop/big", "/Users/me/drop/else.txt", "/Users/me", "/Users/me/w/lost.txt", "/Users/me/w/x"], live);
+  eq(used, ["a copy under way reads from it", "a copy under way reads from it", "a copy under way reads from it", null, "a copy under way writes into it", "a copy under way writes it", null, "a copy under way reads from it", "a copy under way writes it", null],
+    "this computer: a source, a folder it is in and what is in it are read; the folder a copy goes to is written into, and what it brings is written; the rest is free, and a failed copy uses nothing");
+  eq(ASKS.filter((a) => a[0] === "hc" && a[1][0] === "get").map((a) => a[1][1]).sort(), ["t5", "t6", "t8"], "hc is asked once for each copy that touches the machine");
+  eq(await M.using("alpha", ["/home/me/big", "/home/me/in", "/home/me/in/tree", "/home/me/other"], live), ["a copy under way reads from it", "a copy under way writes into it", "a copy under way writes it", null], "another machine's side of the copies");
+  ASKS.length = 0;
+  await M.using(null, ["/x"], live);
+  eq(ASKS.filter((a) => a[0] === "hc" && a[1][1] !== "t8").length, 0, "what hc said is kept: it is not asked again");
+  globalThis.__hc = null;
+  eq(await M.using(null, ["/elsewhere/lost.txt", "/elsewhere/kept.txt"], [{ id: "t9", from: null, to: "alpha", dir: "/in", name: "lost.txt", n: 1 }]), ["a copy under way reads from it", null], "a copy hc can't say the sources of: anything of its machine named as its first source");
+
+  // The menu with another host, about several things: what it says and what it hands over.
+  const rec = { n: 3, kind: "many", on: null, top: "/t", items: [{ name: "a.txt", what: "f" }, { name: "lnk", what: "l" }, { name: "d", what: "d" }], copy: "/t/a.txt\n/t/lnk\n/t/d" };
+  rec.rows = M.rowsFor(rec, { show: "open" }, "macos");
+  const chosen = [];
+  const host = { token: "host-9", menuOf: (n) => (n === 3 ? rec : null), chose: (n, c) => { chosen.push(c); return true; }, menuGone() {} };
+  M.enrol(host);
+  LOCAL.trash = "trash";
+  globalThis.__props = { role: "filemenu", panel: "host-9", menu: 3, overlay: "ov5" };
+  const m = new FileMenu(cx);
+  const del = rec.rows.findIndex((r) => r.twice);
+  byId(m.render(cx), `fm-${del}`).handlers.on_click({}, cx);
+  eq(text(byId(m.render(cx), `fm-${del}`)), "Again to remove 1 link and move 2 to the Trash", "the red row for several, from each one's kind");
+  byId(m.render(cx), `fm-${del}`).handlers.on_click({}, cx);
+  eq(chosen.at(-1), { verb: "delete", how: "trash", what: ["f", "l", "d"] }, "the second choice hands over what was said: the trash, and each one's kind in order");
+  byId(m.render(cx), "fm-2").handlers.on_click({}, cx);
+  eq([clipboard.at(-1), chosen.at(-1)], ["/t/a.txt\n/t/lnk\n/t/d", { verb: "copy" }], "Copy paths: one a line");
+  rec.pressed = true;
+  byId(m.render(cx), "filemenu").handlers["on_mouse_down:left"]({ button: "left" }, cx);
+  eq(rec.pressed, false, "a press on the menu is the menu's: a host that heard it as one beside itself does not count it");
+  M.leave(host);
+  delete globalThis.__props;
 }
 
 delete globalThis.__exec;

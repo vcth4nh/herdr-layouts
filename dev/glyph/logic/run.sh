@@ -1,9 +1,13 @@
 #!/bin/sh
-# run.sh TEST.mjs: copies the look's mod next to stub modules and runs a node test on it.
+# run.sh TEST.mjs: copies the look's mod next to stub modules and runs a node test on it, in a
+# folder of its own under .local/logic/, which goes when the run ends, however it ends: two
+# runs at once never meet.
 export S=$(cd "$(dirname "$0")/.." && pwd)
 export L=$(cd "$S/../../glyph" && pwd)
-D=$S/.local/logic/run
-rm -rf "$D"; mkdir -p "$D"
+mkdir -p "$S/.local/logic"
+D=$(mktemp -d "$S/.local/logic/run.XXXXXX") || exit 1
+trap 'rm -rf "$D"' EXIT
+trap 'exit 130' INT TERM HUP
 python3 -I - "$D" <<'PY'
 import json, sys, glob, os
 d = sys.argv[1]
@@ -22,5 +26,6 @@ for f in glob.glob(L + "/mods/glyph/*.js"):
         s = s.replace('from "./%s.js"' % name, 'from "./%s.mjs"' % name)
     open(d + "/" + os.path.basename(f).replace(".js", ".mjs"), "w").write(s)
 PY
-cp "$S/logic/$1" "$D/test.mjs"
+[ $? = 0 ] || exit 1
+cp "$S/logic/$1" "$D/test.mjs" || exit 1
 cd "$D" && node test.mjs

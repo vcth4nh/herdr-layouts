@@ -1682,6 +1682,415 @@ await settle(copy("t75"));
 eq(SHARED["glyph.copies"].map((c) => c.id), ["t74", "t75"], "a machine that can't be asked just now: its copy stays listed too");
 globalThis.__hc = null;
 
+// The right-click menu (filemenu.js), done on the machine of the side pressed on: a menu copy
+// of the mod against the window, its popup going as Herdr has it go (its copy's close()), and
+// the window's own draw and timers doing the choice. Side 0 is on a real folder, read and
+// changed by the real sh; side 1 is alpha's project, of the fake fleet.
+{
+  const { FileMenu, LOCAL, panelOf } = await import("./filemenu.mjs");
+  const { spawnSync } = await import("node:child_process");
+  const { existsSync, lstatSync, readFileSync, symlinkSync } = await import("node:fs");
+  const clip = [];
+  cx.write_to_clipboard = (text) => clip.push(text);
+  const W = { role: "transfer", overlay: "ov7" };
+  globalThis.__props = W;
+  SHARED["glyph.copies"] = [];
+  SHARED["glyph.side"] = { on: "alpha", path: SHOP };
+  Object.assign(LOCAL, { trash: null, show: "open", known: Promise.resolve(), done: true });
+  const REAL = path.join(process.cwd(), "transfer-menu");
+  rmSync(REAL, { recursive: true, force: true });
+  const put = (rel, body = "x") => { mkdirSync(path.dirname(path.join(REAL, rel)), { recursive: true }); writeFileSync(path.join(REAL, rel), body); };
+  for (const n of ["alpha.txt", "beta.txt", "gamma.md", "keep/k.txt", "-dash.txt", "it's \"q\".txt", "deep/inner/x.txt", "README.md", "zeta.txt"]) put(n);
+  symlinkSync("keep", path.join(REAL, "to-keep"));
+  const there = (rel) => { try { lstatSync(path.join(REAL, rel)); return true; } catch { return false; } };
+  const realSh = (command, args, options) => {
+    if (command === "open") return { code: 0, stdout: "", stderr: "" };
+    if (command !== "sh" || options?.on || !String(args[1] ?? "").includes(REAL)) return undefined;
+    const r = spawnSync("/bin/sh", args, { encoding: "utf8" });
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+  };
+  globalThis.__exec = realSh;
+  // Earlier checks ran timers by hand: what is left of them is no part of this.
+  timers.length = 0;
+  waits.length = 0;
+  w = new Transfer(cx);
+  const t300 = timers[waits.lastIndexOf(300)];
+  await settled();
+  const [L, R] = w.sides;
+  w.go(0, null, REAL, cx);
+  await settled();
+  const R0 = () => w.render(cx);
+  // A timer of no wait runs, as Herdr runs it before the next frame.
+  const zero = async (n = 4) => {
+    for (let r = 0; r < n; r++) {
+      await settled();
+      for (let k = 0; k < waits.length; k++) if (waits[k] === 0) { const fn = timers[k]; timers.splice(k, 1); waits.splice(k, 1); k -= 1; fn(cx); }
+    }
+  };
+  const rightOn = (id) => byId(R0(), id).handlers["on_mouse_down:right"]({ button: "right", click_count: 1, position: { x: 300, y: 300 }, modifiers: {} }, cx);
+  let menu = null, mp = null;
+  const asMenu = (fn) => { globalThis.__props = mp; try { return fn(); } finally { globalThis.__props = W; } };
+  const openMenu = () => { const spec = CALLS.filter((c) => c[0] === "openOverlay").at(-1)[1]; mp = { ...spec.props, overlay: "ov9" }; menu = asMenu(() => new FileMenu(cx)); return spec; };
+  const menuRoot = () => asMenu(() => menu.render(cx));
+  const menuRows = () => byId(menuRoot(), "filemenu").children.map((c) => text(c.__node.children.at(-1).__node));
+  const closes = () => CALLS.filter((c) => c[0] === "closeOverlay" && c[1] === "ov9").length;
+  // The popup goes, as Herdr has it go: its copy's close(); then the window is drawn, and its timer runs.
+  const goes = async () => { asMenu(() => menu.gone()); await settled(); R0(); await zero(); await settled(); await settled(); };
+  const tapRow = (k) => { const b = closes(); asMenu(() => byId(menuRoot(), `fm-${k}`).handlers.on_click({}, cx)); return closes() > b; };
+  const choose = async (verb) => { const k = w.menu.rows.findIndex((r) => r.verb === verb); if (tapRow(k) || tapRow(k)) await goes(); };
+  const look = async () => { for (let k = 0; k < 4; k++) await settled(); };
+  const pane = focusHandle();
+  eq(rows(R0(), 0), ["deep", "keep", "to-keep", "-dash.txt", "alpha.txt", "beta.txt", "gamma.md", "it's \"q\".txt", "README.md", "zeta.txt"], "a real folder on the left, read by the real sh");
+
+  // A row's menu. A row that is not picked is picked alone first, and the other side lets go.
+  tap(R0(), "e1-Makefile");
+  CALLS.length = 0;
+  rightOn("e0-alpha.txt");
+  let spec = openMenu();
+  eq([spec.mod, spec.kind, spec.width, spec.at, spec.props.role, spec.props.panel === w.token, panelOf(w.token) === w], ["glyph", "popup", 260, { x: 300, y: 300 }, "filemenu", true, true], "a right-click on a row opens the menu as a popup where it was pressed, which Herdr does not hear over a window, with this window as its host");
+  eq([[...L.picked], [...R.picked]], [["alpha.txt"], []], "the row is picked alone first, and the other side lets go of what it had");
+  await look();
+  eq(menuRows(), ["Copy to acme-shop-backend on alpha", "New file", "New folder", "Rename", "Copy path", "Show in Finder", "Delete"], "a file's menu: first the copy to the other side, in words that say where to, then the panel's rows but the relative path");
+  eq([w.menu.kind, w.menu.on, w.menu.top, w.menu.what, w.menu.flat], ["file", null, REAL, "f", true], "about that file, by its folder and name, looked at on its machine as the menu opens");
+  eq(byId(R0(), "e0-alpha.txt").props.border_color?.[0], "#cba6f7", "the row it is about keeps an accent outline while it is open");
+  // Copy path, done once the popup went; the keyboard back to the window from a timer of its own.
+  pane.focus();
+  await choose("copy");
+  eq([clip.at(-1), w.menu, FOCUS.owner === w.handle], [path.join(REAL, "alpha.txt"), null, true], "Copy path: its whole path; and the window takes the keyboard back, which Herdr gave the pane as the popup went");
+  // Esc (Herdr's overlay.close), with no press while the menu was open: the keyboard comes back.
+  rightOn("e0-beta.txt");
+  openMenu();
+  pane.focus();
+  await goes();
+  eq(FOCUS.owner === w.handle, true, "closed with no choice and no press: the window takes the keyboard back");
+  // A press elsewhere closed it: the keyboard stays where that press put it.
+  rightOn("e0-beta.txt");
+  openMenu();
+  byId(R0(), "transfer").handlers.on_mouse_down_out({ button: "left" }, cx);
+  pane.focus();
+  await goes();
+  eq(FOCUS.owner === pane, true, "a press beside the window closed it: the keyboard stays where that press put it");
+  // A press on the menu itself is the menu's.
+  rightOn("e0-beta.txt");
+  openMenu();
+  byId(R0(), "transfer").handlers.on_mouse_down_out({ button: "left" }, cx);
+  asMenu(() => byId(menuRoot(), "filemenu").handlers["on_mouse_down:left"]({ button: "left" }, cx));
+  pane.focus();
+  await goes();
+  eq(FOCUS.owner === w.handle, true, "a press on the menu, heard by the window as one beside it, is not taken for one elsewhere");
+  // A press on the window while the menu is open: the window has the keyboard at once.
+  rightOn("e0-beta.txt");
+  openMenu();
+  pane.focus();
+  byId(R0(), "transfer-refresh").handlers["on_mouse_down:left"]({ button: "left", position: { x: 1, y: 1 }, modifiers: {} }, cx);
+  eq([FOCUS.owner === w.handle, w.menu.pressed], [true, true], "a press on a control of the window while the menu is open: the window takes the keyboard there and then");
+  byId(R0(), "find0").handlers["on_mouse_down:left"]({ button: "left", position: { x: 1, y: 1 }, modifiers: {} }, cx);
+  click(R0(), "find0");
+  await goes();
+  eq(FOCUS.owner === w.sides[0].finder, true, "and when the popup has gone, the keyboard is left where that press put it, a field too");
+  w.clear(0, cx, true);
+  await settled();
+
+  // Several picked: the menu is about all of them.
+  tap(R0(), "e0-alpha.txt");
+  also(R0(), "e0-beta.txt");
+  also(R0(), "e0-to-keep");
+  rightOn("e0-beta.txt");
+  openMenu();
+  await look();
+  eq([[...L.picked], w.menu.kind, w.menu.items.map((x) => [x.name, x.what])], [["alpha.txt", "beta.txt", "to-keep"], "many", [["alpha.txt", "f"], ["beta.txt", "f"], ["to-keep", "l"]]], "a row that is one of several picked keeps them, and the menu is about each, looked at in one run");
+  eq(menuRows(), ["Copy to acme-shop-backend on alpha", "New file", "New folder", "Copy paths", "Delete 3 items"], "several: the copy, new things, their paths, Delete that says how many");
+  eq(["e0-alpha.txt", "e0-beta.txt", "e0-to-keep", "e0-gamma.md"].map((id) => byId(R0(), id).props.border_color?.[0] ?? null), ["#cba6f7", "#cba6f7", "#cba6f7", null], "each of them outlined");
+  await choose("copy");
+  eq(clip.at(-1), ["alpha.txt", "beta.txt", "to-keep"].map((n) => path.join(REAL, n)).join("\n"), "Copy paths: one a line");
+  // Delete, for good (no trash here): words true for each, a link removed as a link.
+  rightOn("e0-beta.txt");
+  openMenu();
+  await look();
+  let del = w.menu.rows.findIndex((r) => r.twice);
+  tapRow(del);
+  eq(text(byId(menuRoot(), `fm-${del}`)), "Again to remove 1 link and delete 2 for good", "the red row for several: true for each of them");
+  CALLS.length = 0;
+  tapRow(del);
+  await goes();
+  await look();
+  eq([there("alpha.txt"), there("beta.txt"), there("to-keep"), existsSync(path.join(REAL, "keep/k.txt")), said()], [false, false, false, true, []], "the second choice removes them, the link as a link, its folder and what is in it kept, and says nothing when all went");
+  eq([rows(R0(), 0).includes("beta.txt"), [...L.picked], FOCUS.owner === w.handle], [false, [], true], "the side is read again in place, and the window has the keyboard");
+
+  // A busy row: no second action while a script is at work on it.
+  let unblock;
+  globalThis.__exec = (c, a, o) => (c === "sh" && String(a[1]).includes('w=$(rm -- "$p" 2>&1)') ? new Promise((r) => { unblock = () => r(realSh(c, a, o)); }) : realSh(c, a, o));
+  rightOn("e0-gamma.md");
+  openMenu();
+  await look();
+  del = w.menu.rows.findIndex((r) => r.twice);
+  tapRow(del);
+  tapRow(del);
+  await goes();
+  let row = byId(R0(), "e0-gamma.md");
+  eq([row.props.opacity?.[0], icons(row)[0], Boolean(row.handlers["on_mouse_down:right"]), Boolean(row.handlers["on_mouse_down:left"]), [...L.picked].includes("gamma.md")], [0.6, "ring", false, false, false],
+    "while it is removed: faint, a turning ring, no press and no menu, and no longer picked, so the arrow does not offer it");
+  CALLS.length = 0;
+  w.menuAt(0, { kind: "file", name: "gamma.md" }, cx);
+  eq(CALLS.filter((c) => c[0] === "openOverlay").length, 0, "no menu opens on a busy row, whoever asks");
+  unblock();
+  await look();
+  eq([there("gamma.md"), w.busy.size, Boolean(byId(R0(), "e0-gamma.md"))], [false, 0, false], "done: removed, no longer busy, its row gone");
+  globalThis.__exec = realSh;
+
+  // What a copy under way reads from is neither removed nor renamed: said instead.
+  SHARED["glyph.copies"] = [{ id: "t95", from: null, to: "alpha", dir: "/home/me", name: "zeta.txt", n: 1, one: true, at: Date.now() }];
+  globalThis.__hc = (args) => (args[0] === "get" && args[1] === "t95" ? { code: 0, stdout: JSON.stringify({ address: "t95", argv: ["scp", "-3", "-r", "--", path.join(REAL, "zeta.txt"), "alpha:/home/me/"] }), stderr: "" } : null);
+  rightOn("e0-zeta.txt");
+  openMenu();
+  await look();
+  del = w.menu.rows.findIndex((r) => r.twice);
+  tapRow(del);
+  eq(text(byId(menuRoot(), `fm-${del}`)), "A copy under way reads from it", "Delete on what a copy reads: the red row says so");
+  tapRow(del);
+  await goes();
+  await look();
+  eq(there("zeta.txt"), true, "and the second choice removes nothing");
+  rightOn("e0-zeta.txt");
+  openMenu();
+  await choose("rename");
+  CALLS.length = 0;
+  w.namer.type("eta.txt", cx);
+  w.namer.submit(cx);
+  await look();
+  eq([there("zeta.txt"), there("eta.txt"), said()], [true, false, [["warning", "zeta.txt is not renamed"]]], "a rename of it: refused, with why");
+  SHARED["glyph.copies"] = [];
+  globalThis.__hc = null;
+
+  // A right press beside the rows lets go of what is picked on that side, as a left press there
+  // does; one on the way down leaves it as it is. Both open the menu of the folder on show.
+  const two = w.view(0).rows.slice(0, 2).map((e) => e.name);
+  tap(R0(), `e0-${two[0]}`);
+  also(R0(), `e0-${two[1]}`);
+  rightOn("path0");
+  eq([[...L.picked], w.menu?.kind, w.menu?.from], [two, "top", "way"], "a right press on the way down: the menu of the folder on show, and what is picked stays");
+  eq(byId(R0(), "type0").props.tooltip, undefined, "while a menu is open, the box beside the way down has no hover words, which Herdr would leave over the menu");
+  w.dismiss();
+  eq(byId(R0(), "type0").props.tooltip?.[0], "Type a path", "and has them again once it is closed");
+  // New file, with a folder on the way: a field on top of the list, with the keyboard.
+  rightOn("list0");
+  openMenu();
+  eq([[...L.picked], L.anchor], [[], null], "a right press on the empty part of the list lets go of what is picked there");
+  eq([menuRows(), w.menu.kind, byId(R0(), "list0").props.border_color[0]], [["New file", "New folder", "Copy path", "Show in Finder"], "top", "#cba6f7"], "the empty part of the list: the menu of the folder on show, the list's border in the accent");
+  pane.focus();
+  await choose("file");
+  let root = R0();
+  eq([Boolean(byId(root, "naming0")), byId(root, "list0").children[0]?.__node?.id, FOCUS.owner === w.namer, w.keyboard?.kind, L.scroll.asked.at(-1)], [true, "naming0", true, "name", 0], "New file: a field in a row of its own on top of the list, scrolled to, with the keyboard");
+  eq(waits.slice(-2), [120, 400], "it takes the keyboard again a moment later, should the popup's going give it away after");
+  t300?.();
+  eq(FOCUS.owner === w.namer, true, "the window's own second hold on the keyboard leaves the field alone");
+  // The window's keys leave a name field alone, and Esc closes only it.
+  for (const [k, ch] of [["a", "a"], ["/", "/"], ["backspace", ""]]) key(k, ch);
+  eq([L.find, L.editing, L.path], ["", false, REAL], "letters, / and Backspace typed in the field start no find, no path, and go nowhere");
+  CALLS.length = 0;
+  key("escape");
+  eq([w.naming, CALLS.filter((c) => c[0] === "closeOverlay").length, FOCUS.owner === w.handle], [null, 0, true], "Esc closes the field, and only it");
+  rightOn("list0");
+  openMenu();
+  await choose("file");
+  w.keyboard = null;
+  CALLS.length = 0;
+  key("escape");
+  eq([w.naming, CALLS.filter((c) => c[0] === "closeOverlay").length], [null, 0], "also before the field has said it has the keyboard: the window stays open");
+  rightOn("list0");
+  openMenu();
+  await choose("file");
+  w.handle.focus();
+  await zero();
+  eq([Boolean(w.naming), FOCUS.owner === w.namer], [true, true], "losing the keyboard just after it opened, the field takes it back");
+  w.naming.since = 0;
+  w.handle.focus();
+  eq(w.naming, null, "a click elsewhere later gives up");
+  rightOn("list0");
+  openMenu();
+  await choose("file");
+  CALLS.length = 0;
+  w.namer.type("keep", cx);
+  w.namer.submit(cx);
+  eq([w.naming?.bad, said(), byId(R0(), "namer").props.border_color[0]], [true, [["warning", "keep is already there"]], "#fab387"], "a name already there: peach, a notice, nothing run");
+  CALLS.length = 0;
+  w.namer.type("x/../y", cx);
+  w.namer.submit(cx);
+  eq(said(), [["warning", ".. leads out of this folder"]], "a name that leads out of the folder: refused");
+  w.namer.type("notes/today.md", cx);
+  w.namer.submit(cx);
+  eq(icons(byId(R0(), "naming0")).includes("ring"), true, "while it is made, the field turns");
+  await look();
+  eq([existsSync(path.join(REAL, "notes/today.md")), w.naming, [...L.picked], FOCUS.owner === w.handle], [true, null, ["notes"], true], "made, with its folder on the way: what it made here is picked alone, and the window has the keyboard");
+  eq(L.scroll.asked.at(-1), rows(R0(), 0).indexOf("notes"), "and scrolled into sight");
+  // New folder.
+  rightOn("e0-README.md");
+  openMenu();
+  await choose("folder");
+  w.namer.type("made dir", cx);
+  w.namer.submit(cx);
+  await look();
+  eq([lstatSync(path.join(REAL, "made dir")).isDirectory(), [...L.picked]], [true, ["made dir"]], "New folder on a file's row: in the folder on show, picked once made");
+
+  // Rename, in the row's own place, the part before the last dot picked.
+  rightOn("e0--dash.txt");
+  openMenu();
+  await choose("rename");
+  root = R0();
+  row = byId(root, "e0--dash.txt");
+  eq([Boolean(byId({ __node: row }, "namer")), w.namer.value(), w.namer.selected_range(), Boolean(row.handlers["on_mouse_down:left"]), FOCUS.owner === w.namer], [true, "-dash.txt", { start: 0, end: 5 }, false, true], "Rename: the name in a field in its row, \"-dash\" picked, the row taking no press, the field the keyboard");
+  CALLS.length = 0;
+  w.namer.type("README.md", cx);
+  w.namer.submit(cx);
+  eq([w.naming?.bad, said()], [true, [["warning", "README.md is already there"]]], "to a name already there: refused before anything runs");
+  w.namer.type("-dash.txt", cx);
+  w.namer.submit(cx);
+  eq(w.naming, null, "Enter on the name unchanged gives up");
+  rightOn("e0--dash.txt");
+  openMenu();
+  await choose("rename");
+  w.namer.type("renamed.txt", cx);
+  w.namer.submit(cx);
+  await look();
+  eq([there("-dash.txt"), there("renamed.txt"), [...L.picked], rows(R0(), 0).includes("renamed.txt")], [false, true, ["renamed.txt"], true], "renamed on the disk, read again, the new name picked alone");
+  // The other side follows: on the same folder it is read again; inside what was renamed, it
+  // goes to the new name; inside what was removed, it says it can't be read.
+  w.go(1, null, REAL, cx);
+  await look();
+  rightOn("list0");
+  openMenu();
+  await choose("file");
+  w.namer.type("seen.txt", cx);
+  w.namer.submit(cx);
+  await look();
+  eq(rows(R0(), 1).includes("seen.txt"), true, "the other side, on the same folder, is read again too");
+  w.go(1, null, path.join(REAL, "deep/inner"), cx);
+  await look();
+  rightOn("e0-deep");
+  openMenu();
+  await choose("rename");
+  w.namer.type("deeper", cx);
+  w.namer.submit(cx);
+  await look();
+  eq([R.path, rows(R0(), 1)], [path.join(REAL, "deeper/inner"), ["x.txt"]], "the other side, inside the folder renamed, follows it to its new name");
+  rightOn("e0-deeper");
+  openMenu();
+  await look();
+  del = w.menu.rows.findIndex((r) => r.twice);
+  eq(menuRows()[0], "New file", "no copy row first when the arrow would put a folder into itself");
+  tapRow(del);
+  eq(text(byId(menuRoot(), `fm-${del}`)), "Again to delete it for good, and all that is in it", "a folder for good, in the panel's words");
+  tapRow(del);
+  await goes();
+  await look();
+  eq([there("deeper"), Boolean(R.error), rows(R0(), 1)], [false, true, []], "deleted: the other side, inside it, is read again and says it can't be");
+
+  // Open, Show in Finder, and the copy to the other side, which never replaces.
+  w.go(1, "alpha", SHOP, cx);
+  await look();
+  rightOn("e0-keep");
+  openMenu();
+  await choose("into");
+  eq(L.path, path.join(REAL, "keep"), "Open on a folder's row: the side goes into it");
+  w.go(0, null, REAL, cx);
+  await look();
+  rightOn("e0-zeta.txt");
+  openMenu();
+  ASKS.length = 0;
+  await choose("show");
+  eq(ASKS.filter((a) => a[0] === "exec" && a[1] === "open").map((a) => a[2]), [["-R", path.join(REAL, "zeta.txt")]], "Show in Finder: the file picked in its folder");
+  rightOn("e0-zeta.txt");
+  openMenu();
+  ASKS.length = 0;
+  await choose("send");
+  eq(asked("run").map((a) => a.slice(a.indexOf("--") + 1)), [["scp", "-3", "-r", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "--", path.join(REAL, "zeta.txt"), "alpha:/home/me/acme-shop-backend/"]], "the menu's copy: what the arrow would start");
+  rightOn("e0-README.md");
+  openMenu();
+  ASKS.length = 0;
+  await choose("send");
+  eq([asked("run").length, w.armed > 0], [0, true], "a name already there: it copies nothing, and the arrow turns red for a press of its own");
+  w.armed = 0;
+
+  // The menu closes when its side goes elsewhere, when a copy or a drag starts, and when the
+  // window goes. A choice whose popup was never said to go is done after two seconds.
+  const dismissed = () => CALLS.filter((c) => c[0] === "closeOverlay" && c[1] === "ov1").length;
+  rightOn("e0-zeta.txt");
+  openMenu();
+  CALLS.length = 0;
+  w.go(0, null, path.join(REAL, "keep"), cx);
+  eq([dismissed(), w.menu], [1, null], "the side goes elsewhere: the menu closes");
+  w.go(0, null, REAL, cx);
+  await look();
+  rightOn("e0-zeta.txt");
+  openMenu();
+  CALLS.length = 0;
+  w.start({ from: null, paths: [path.join(REAL, "zeta.txt")], to: "alpha", dir: SHOP }, true, cx);
+  eq([dismissed(), w.menu], [1, null], "a copy starts: the menu closes");
+  await settled();
+  rightOn("e0-zeta.txt");
+  openMenu();
+  CALLS.length = 0;
+  press(R0(), "e0-zeta.txt", 1, {}, { x: 100, y: 100 });
+  step(R0(), { x: 300, y: 100 }, ["e0-zeta.txt", "side0"]);
+  eq([dismissed(), w.menu], [1, null], "a drag starts: the menu closes");
+  release(R0(), []);
+  await settled();
+  rightOn("e0-zeta.txt");
+  openMenu();
+  tapRow(w.menu.rows.findIndex((r) => r.verb === "copy"));
+  w.menu.chosenAt = Date.now() - 2500;
+  pane.focus();
+  w.tick(cx);
+  await settled();
+  R0();
+  await zero();
+  eq([w.menu, FOCUS.owner === w.handle], [null, true], "a choice whose popup was never said to go is done anyway");
+  rightOn("e0-zeta.txt");
+  openMenu();
+  CALLS.length = 0;
+  w.gone();
+  eq([dismissed(), panelOf(w.token)], [1, null], "the window goes: its menu closes, and it is no host any more");
+
+  // A Windows side: what each thing is and its removal through PowerShell on that machine.
+  {
+    globalThis.__props = W;
+    w = new Transfer(cx);
+    await settled();
+    const ps = [];
+    globalThis.__exec = (command, args, options) => {
+      if (command !== "powershell") return undefined;
+      ps.push([options?.on, args.slice(0, 3), args[3]]);
+      if (args[3].includes("$o.Append($z + [char]0)")) return { code: 0, stdout: "f\0d\0", stderr: "" };
+      if (args[3].includes("SendToRecycleBin")) return { code: 0, stdout: "0\0\0" + "1\0Exception calling \"Delete\" with \"2\" argument(s): \"Access to the path is denied.\"\0", stderr: "" };
+      return undefined;
+    };
+    w.show(1, parse("C:/work\0C:/Users/me\0\0f\0a b.txt\0d\0sub\0\0"));
+    w.sides[1].on = "alpha";
+    tap(w.render(cx), "e1-a b.txt");
+    also(w.render(cx), "e1-sub");
+    rightOn("e1-sub");
+    openMenu();
+    await look();
+    eq([ps[0]?.[0], ps[0]?.[1], /^& \{ param\(\$t, \$a\)/.test(ps[0]?.[2]), w.menu.items.map((x) => x.what)], ["alpha", ["-NoProfile", "-NonInteractive", "-Command"], true, ["f", "d"]], "a side on a Windows disk: looked at by PowerShell on its machine");
+    eq(text(byId(menuRoot(), `fm-${w.menu.rows.findIndex((r) => r.twice)}`)), "Delete 2 items", "another machine: no trash of glyph's");
+    del = w.menu.rows.findIndex((r) => r.twice);
+    tapRow(del);
+    eq(text(byId(menuRoot(), `fm-${del}`)), "Again to delete both for good, and all that is in them", "for good, in words true for both");
+    CALLS.length = 0;
+    tapRow(del);
+    await goes();
+    await look();
+    eq([/^& \{ param\(\$t, \$h, \$a\)/.test(ps.at(-1)?.[2] ?? ""), (ps.at(-1)?.[2] ?? "").endsWith("} 'C:/work' 'gone' @('a b.txt', 'f', 'sub', 'd')"), said()], [true, true, [["warning", "1 of 2 were deleted"]]], "removed by PowerShell, given what was said, and what did not go is said");
+    eq(CALLS.find((c) => c[0] === "notify")?.[1].body, "sub: Access to the path is denied.", "with the system's own words for the first that did not");
+    w.gone();
+  }
+  globalThis.__exec = undefined;
+  globalThis.__props = { role: "transfer", overlay: "ov7" };
+  timers.length = 0;
+  waits.length = 0;
+  rmSync(REAL, { recursive: true, force: true });
+}
+
 // A folder is read with the machine's own sh. A Windows computer has none unless someone
 // installed one: a side there says so, where any other says what Herdr said.
 {

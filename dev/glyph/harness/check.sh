@@ -1,18 +1,25 @@
 #!/bin/sh
 # check.sh ROLE [PANE] [WIDTH] [TAG] [ACTIVE]: copies the look's mod, swaps Herdr's live data
 # for the fixed sample, and runs `herdr-app check --print-spec` on that copy.
-# Output: .local/harness/out/TAG.txt. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants, history, files or filemenu; for menu, PANE
+# Output: .local/harness/out/TAG.txt, put there whole once the check has ended. The copy is made
+# in a folder of its own under .local/harness/run/, which goes when the run ends, however it
+# ends: two runs at once never meet. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants, history, files or filemenu; for menu, PANE
 # is the tab's id, and for wants the state listed (blocked or done). ACTIVE is the project on show (sp9: one showing its empty page; bravo/sp7:
 # one with a single tab, and the empty page that stands by behind it; golf/sp10: the home project of golf, a Windows
 # machine, which Herdr calls "dana" after its folder).
 # Env hooks pretend a state the check can't reach by itself: ROOM, DRAG, ARMED, FOLD, TUCK, PING, HOVER,
 # SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST,
-# for the Files panel TOP, OPEN, SHOW, WIDE, MENU, NAMING and BUSY, and for its menu SUBJECT and HOW.
+# for the Files panel TOP, OPEN, SHOW, WIDE, MENU, NAMING and BUSY (MENU, NAMING and BUSY for the
+# transfer window too, by side), and for the menu SUBJECT and HOW.
 export S=$(cd "$(dirname "$0")/.." && pwd)
 export L=$(cd "$S/../../glyph" && pwd)
 ROLE=$1; PANE=${2:-p3}; WIDTH=${3:-160}; TAG=${4:-$ROLE}; ACTIVE=${5:-sp2}
-D=$S/.local/harness/run/$TAG
-rm -rf "$D"; mkdir -p "$D/mods/glyph" "$D/icons" "$S/.local/harness/out"
+mkdir -p "$S/.local/harness/run" "$S/.local/harness/out"
+R=$(mktemp -d "$S/.local/harness/run/$TAG.XXXXXX") || exit 1
+trap 'rm -rf "$R"' EXIT
+trap 'exit 130' INT TERM HUP
+D=$R/$TAG
+mkdir -p "$D/mods/glyph" "$D/icons"
 cp $L/mods/glyph/*.js $L/mods/glyph/mod.json "$D/"
 cp -R $L/mods/glyph/icons "$D/mods/glyph/icons"
 cp ~/.config/herdr-app/icons/*.svg "$D/icons/"
@@ -134,11 +141,30 @@ for f in glob.glob(d + "/*.js"):
         if os.environ.get("ADDRESS"):
             side, _, how = os.environ["ADDRESS"].partition(":")
             seed += '    Object.assign(this.sides[%d], { editing: true, bad: %s });\n    this.sides[%d].address.set_value(this.sides[%d].path);\n    this.keyboard = { kind: "path", side: %d };\n' % (int(side), "true" if how == "bad" else "false", int(side), int(side), int(side))
+        # MENU=side:name,name: the right-click menu open on those rows of that side; MENU=side:.
+        # on its folder on show. NAMING=side:file or side:folder: a new file's or folder's name
+        # field on top of that side's list; NAMING=side:rename:name: that row's name as a field;
+        # :bad after either, after a name that can't be one. BUSY=side:name: a script at work on
+        # that row.
+        if os.environ.get("MENU"):
+            side, _, picked = os.environ["MENU"].partition(":")
+            seed += '    this.menu = { n: 1, side: %d, kind: %s, items: %s.map((name) => ({ name })) };\n' % (int(side), json.dumps("top" if picked == "." else "file"), json.dumps([] if picked == "." else picked.split(",")))
+        if os.environ.get("NAMING"):
+            side, verb, *rest = os.environ["NAMING"].split(":")
+            bad = "true" if "bad" in rest else "false"
+            at = "this.sides[%d]" % int(side)
+            if verb == "rename":
+                name = json.dumps([r for r in rest if r != "bad"][0])
+                seed += '    this.naming = { side: %d, verb: "rename", on: %s.on, top: %s.path, name: %s, path: join(%s.path, %s), since: 0, bad: %s, busy: false };\n    this.namer.set_value(%s);\n' % (int(side), at, at, name, at, name, bad, name)
+            else: seed += '    this.naming = { side: %d, verb: %s, on: %s.on, top: %s.path, kind: %s, since: 0, bad: %s, busy: false };\n' % (int(side), json.dumps(verb), at, at, json.dumps("d" if verb == "folder" else "f"), bad)
+        if os.environ.get("BUSY"):
+            side, _, name = os.environ["BUSY"].partition(":")
+            seed += '    this.busy.set(this.spot(this.sides[%d].on, join(this.sides[%d].path, %s)), "delete");\n' % (int(side), int(side), json.dumps(name))
         s = s.replace(head, seed).replace(names, 'import { parse, copies, listing,')
         if os.environ.get("TIMED"):
-            draw = "  render() {\n    const t = theme();\n"
+            draw = "  render(cx) {\n    this.act(cx);\n"
             assert s.count(draw) == 1
-            s = s.replace(draw, "  render() {\n    const at = Date.now(), el = this.drawn();\n    return el.child(div().child(`render ${Date.now() - at} ms`));\n  }\n\n  drawn() {\n    const t = theme();\n")
+            s = s.replace(draw, "  render(cx) {\n    const at = Date.now(), el = this.drawn(cx);\n    return el.child(div().child(`render ${Date.now() - at} ms`));\n  }\n\n  drawn(cx) {\n    this.act(cx);\n")
         if os.environ.get("SURE"):
             assert s.count("this.armed = 0;     //") == 1
             s = s.replace("this.armed = 0;     //", "this.armed = Date.now(); //")
@@ -185,13 +211,16 @@ for f in glob.glob(d + "/*.js"):
         if os.environ.get("OUTSIDE"):
             spot = os.environ["OUTSIDE"]
             seed += "      this.outside = Date.now();\n      this.under = { at: %s, x: 0, y: 0 };\n" % ("top" if spot == "." else "join(top, %s)" % json.dumps(spot))
-        # MENU=path: the right-click menu open on that row (MENU=.: on the tree's empty part).
+        # MENU=path: the right-click menu open on that row (MENU=.: on the tree's empty part);
+        # MENU=a,b: open on several picked rows, about all of them.
         # NAMING=file:folder or folder:folder: a new file's or folder's name field in that
         # folder (. for the folder on show); NAMING=rename:path: that row's name as a field;
         # :bad after either, after a name that can't be one. BUSY=path: a script at work on that row.
         if os.environ.get("MENU"):
             m = os.environ["MENU"]
-            seed += "      this.menu = { n: 1, kind: %s, path: %s };\n" % (json.dumps("top" if m == "." else "file"), "top" if m == "." else "join(top, %s)" % json.dumps(m))
+            paths = [] if m == "." else m.split(",")
+            kind = "top" if m == "." else "many" if len(paths) > 1 else "file"
+            seed += "      this.menu = { n: 1, kind: %s, path: %s, items: %s.map((r) => ({ name: r.split(\"/\").pop(), rel: r, path: join(top, r) })) };\n" % (json.dumps(kind), "top" if m == "." else "join(top, %s)" % json.dumps(paths[0]), json.dumps(paths))
         if os.environ.get("NAMING"):
             verb, where, *how = os.environ["NAMING"].split(":")
             at = "top" if where == "." else "join(top, %s)" % json.dumps(where)
@@ -199,6 +228,12 @@ for f in glob.glob(d + "/*.js"):
             else: seed += "      this.naming = { verb: %s, dir: %s, kind: %s, since: 0, busy: false };\n" % (json.dumps(verb), at, json.dumps("d" if verb == "folder" else "f"))
             seed += "      this.naming.bad = %s;\n      this.sift();\n" % ("true" if how == ["bad"] else "false")
         if os.environ.get("BUSY"): seed += "      this.busy.set(join(top, %s), \"delete\");\n" % json.dumps(os.environ["BUSY"])
+        # PICK=a,b: those rows picked, by their way down (in the tree or among the files found);
+        # PICK=*: every row of the tree. CARRY=a: the rows picked carried by that row's hold, as
+        # Herdr's drag carries them.
+        if os.environ.get("PICK") == "*": seed += "      for (const r of this.rows()) if (r.kind === \"row\" && !r.ghost) this.picked.add(r.path);\n"
+        elif os.environ.get("PICK"): seed += "      for (const r of %s) this.picked.add(join(top, r));\n" % json.dumps(os.environ["PICK"].split(","))
+        if os.environ.get("CARRY"): seed += "      this.hold = { path: join(top, %s), was: true, x: 0, y: 0, kind: \"carry\", to: null };\n" % json.dumps(os.environ["CARRY"])
         seed += "    }\n"
         s = s.replace(head, seed)
         if os.environ.get("TIMED"):
@@ -206,15 +241,21 @@ for f in glob.glob(d + "/*.js"):
             assert s.count(draw) == 1
             s = s.replace(draw, "  render(cx) {\n    const at = Date.now(), el = this.drawn(cx);\n    return el.child(div().child(`render ${Date.now() - at} ms`));\n  }\n\n  drawn(cx) {\n    this.noticed(cx);\n")
     # The Files panel's menu (filemenu.js), answered by a stand-in panel. SUBJECT=file, dir,
-    # top or found: on a file's row, a folder's row, the tree's empty part or a file found.
+    # top or found: on a file's row, a folder's row, the tree's empty part or a file found;
+    # many and row below.
     # HOW=trash, recycle, gone or unlink: a trash on this computer, Windows' Recycle Bin, none,
     # or the row is a link; HOW=wait: what the row is not known yet. SURE=1: Delete chosen once.
     if role == "filemenu" and f.endswith("/filemenu.js"):
         kind = os.environ.get("SUBJECT", "file"); how = os.environ.get("HOW", "trash")
         api = "/Users/me/code/inventory-and-order-reports/services/api"
-        subject = {"file": ("file", "import.py"), "dir": ("dir", "tests"), "top": ("top", ""), "found": ("file", "src/importer.py")}[kind]
+        subject = {"file": ("file", "import.py"), "dir": ("dir", "tests"), "top": ("top", ""), "found": ("file", "src/importer.py"), "row": ("file", "import.py"), "many": ("top", "")}[kind]
         rec = {"n": 1, "on": None, "top": api, "kind": subject[0], "rel": subject[1], "path": api + ("/" + subject[1] if subject[1] else ""), "name": subject[1].split("/")[-1] or "api", "from": "found" if kind == "found" else "tree",
                "what": None if how == "wait" else "l" if how == "unlink" else "d" if subject[0] != "file" else "f"}
+        # SUBJECT=many: three picked rows, a folder among them, and for HOW=unlink a link too.
+        # SUBJECT=row: a file's row of the transfer window, whose first row copies it to the other side.
+        if kind == "many":
+            rec.update({"kind": "many", "what": None, "items": [{"name": n, "rel": n, "path": api + "/" + n, "dir": d, "what": None if how == "wait" else w} for n, d, w in (("import.py", False, "f"), ("tests", True, "d"), ("suppliers.csv", False, "l" if how == "unlink" else "f"))]})
+        if kind == "row": rec.update({"flat": True, "send": {"icon": "arrow-right", "label": "Copy to acme-shop-backend on alpha"}})
         s += "\n{\n  Object.assign(LOCAL, { trash: %s, show: win()?.platform === \"windows\" ? \"explorer\" : \"open\", known: Promise.resolve(), done: true });\n" % json.dumps({"trash": "trash", "recycle": "recycle"}.get(how, "trash" if how in ("unlink", "wait") else None))
         s += "  const rec = %s;\n  rec.rows = rowsFor(rec);\n  rec.known = Promise.resolve();\n" % json.dumps(rec)
         s += "  PANELS.set(\"harness\", { menuOf: (n) => (n === 1 ? rec : null), chose: () => true, menuGone() {} });\n}\n"
@@ -240,7 +281,8 @@ for f in glob.glob(d + "/*.js"):
         s = s.replace("    const chip = (c, i) => {\n", "    d = { id: tabs[%d].id, from: %d, to: %d, moved: true, dropped: false, away: 0, at: now, order: \"\", widths: %s };\n    dragging = true;\n    const chip = (c, i) => {\n" % (F, F, T, W))
     open(f, "w").write(s)
 PY
-( herdr-app check "$D" --print-spec > "$S/.local/harness/out/$TAG.txt" 2>&1; echo "exit=$?" >> "$S/.local/harness/out/$TAG.txt" ) & pid=$!
+( herdr-app check "$D" --print-spec > "$R/out.txt" 2>&1; echo "exit=$?" >> "$R/out.txt" ) & pid=$!
 i=0; while kill -0 $pid 2>/dev/null && [ $i -lt 60 ]; do sleep 0.5; i=$((i+1)); done
 kill -0 $pid 2>/dev/null && { echo "HUNG: killing"; kill $pid; }
+mv "$R/out.txt" "$S/.local/harness/out/$TAG.txt"
 tail -3 "$S/.local/harness/out/$TAG.txt" | cut -c1-600

@@ -20,17 +20,32 @@
 // finds, at most NAMES of either. Where neither can be had it goes through the open folders.
 // A file is shown under the tree, read-only and in color, with a head of its own that copies
 // its path, gives it the whole panel and closes it.
-// Every row can be dragged onto a terminal, which types its path there. Files dragged in from
-// outside the app and let go on a folder's row are copied into that folder, and anywhere else
-// on the tree into the folder they are in, on whichever machine the panel shows (copy.js).
-// That folder is lit meanwhile.
+// Picking is the transfer window's, in the tree and in the files found. Click a row to pick it
+// alone (and show the file, or open or close the folder); Shift-click for every row on show
+// from the last one clicked to this one; Cmd-click (Ctrl elsewhere) for one more, or one fewer;
+// neither of the two opens or shows anything. Hold a row and move down or up to sweep the rows
+// on the way, or sideways to carry it. A press on the tree's empty part lets go. The outline
+// is the keys': a press leaves it on its row, and the arrows move it, with Shift picking every
+// row from the last one clicked to it. What is picked is kept by path, as long as its row is in
+// the tree or among the files found.
+// Carried onto a terminal, the picked rows type their paths there (Herdr's own drag): a row
+// that was picked before the press carries every picked row, whichever way it moves.
+// Files dragged in from outside the app and let go on a folder's row are copied into that
+// folder, and anywhere else on the tree into the folder they are in, on whichever machine the
+// panel shows (copy.js). That folder is lit meanwhile.
 // A right-click opens a menu (filemenu.js): a new file or folder, made in place in a name
 // field, a rename in the row's own name, Delete in two choices, a path copied, the folder or
-// the file shown in the system's file manager. filemenu.js has the rules they keep to.
+// the file shown in the system's file manager. On one of several picked rows it is the
+// transfer window's menu about several: their paths copied, one a line, and Delete of all of
+// them, picks out of sight included; its New file and New folder are made where they would be
+// for the row pressed alone. A right-click on the tree's empty part lets go of what is picked,
+// as a left press there does; on the way down it leaves it. Nothing a copy under way reads or
+// writes is renamed or removed. Once a menu has gone, the keyboard is back where it was as the
+// menu opened, as the transfer window takes it back. filemenu.js has the rules they keep to.
 // With the keyboard (after a click in the panel): letters start a find, `/` or `~` a path,
 // Backspace with nothing found goes up a folder, Enter takes the first file found, the arrows
 // walk the tree, F5 reads everything again (from a field too), and Esc undoes one thing at a
-// time.
+// time: the path field, the find, the file on show, then what is picked.
 // A folder it goes to is read at once, git too, whether the window is in front or not, and so
 // is the folder on show when the panel comes back on show. It notices changes by itself: a
 // watch on the folder on show (this computer's), and a look every POLL while the window is in
@@ -43,8 +58,8 @@ import { theme, spaces, panes, focused, exec, readTextFile, watchFolder, notify,
 import { fleet, tilde } from "./data.js";
 import { listing, parse, startCopy, copies, typedPath, within, quietFor, quote, base, join, plain, drive, NO_SH, MOST } from "./copy.js";
 import { rank, runs, words, chars } from "./find.js";
-import { enrol, leave, lookAround, rowsFor, nameProblem, stem, relOf, inside, isHome, reason, fileUri, LOCAL, MENU_W, shMake, shRename, shRemove, shWhat, shShow, psMake, psRename, psRemove, psWhat, psShow } from "./filemenu.js";
-import { ICON, alpha, mix, textWidth } from "./ui.js";
+import { enrol, leave, lookAround, rowsFor, nameProblem, stem, relOf, inside, isHome, reason, fileUri, native, runChange, lookMany, removeMany, removedNotice, using, inUse, LOCAL, MENU_W, shMake, shRename, shRemove, shWhat, shShow, psMake, psRename, psRemove, psWhat, psShow } from "./filemenu.js";
+import { ICON, DISPLAY, alpha, mix, textWidth } from "./ui.js";
 
 // The most rows the tree draws. Herdr cuts a draw off after 50 ms, which a busy or slower
 // computer eats into, and a row takes about 0.05 to 0.1 ms to build, its guides included: the
@@ -69,6 +84,10 @@ const COPIED = 1500;
 // ms after a name field opens in which it may lose the keyboard and take it back: Herdr
 // hands the keyboard back to the pane as the menu's popup goes, which can come after.
 const GRACE = 600;
+// How far, in pixels, a held row has to move before the press is more than a click, as in the
+// transfer window. Herdr's own drag starts at 2px, but only from a row drawn as a source of
+// paths, which a held row is once its hold is a carry (see track()).
+const SLACK = 5;
 // Counts the panels, for the token each enrols with (filemenu.js).
 let PANELS = 0;
 
@@ -144,8 +163,6 @@ const languageOf = (name) => {
   const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "txt";
   return SPEAKS[ext] ?? ext;
 };
-// A path as its own system writes it, for a terminal it is dropped on: a Windows one with "\".
-const native = (path) => (drive(path) ? path.replace(/\//g, "\\") : path);
 // The folder above a path, or null at the top ("/", or a drive's "C:/").
 const above = (path) => {
   const top = drive(path) ?? "/";
@@ -212,6 +229,10 @@ export class Files {
     this.git = NO_GIT;
     this.flat = null;    // the tree's rows as last worked out: see sift()
     this.cursor = null;  // the row the arrows are on, by its path
+    this.picked = new Set(); // the rows picked, by their paths: see press()
+    this.anchor = null;  // the row a Shift-click counts from: the last one clicked
+    this.hold = null;    // a row, or the tree's empty part, under a held button: see press()
+    this.pressed = null; // the last press on a row, and whether its click acts: see tap()
     this.clicked = null; // the folder a click last opened or closed, and what was open before it
     this.file = null;    // the file on show under the tree, by its path
     this.page = null;    // what shows of it: { code, note, cut, loading }
@@ -291,6 +312,7 @@ export class Files {
   // The panel goes: the watch and the timer end, its menu closes, and the file's text is let go.
   gone() {
     this.alive = false;
+    this.hold = null;
     this.dismiss();
     leave(this);
     this.unwatch();
@@ -362,6 +384,11 @@ export class Files {
     this.list = null;
     this.found = null;
     this.cursor = null;
+    // What was picked was in the folder left.
+    this.picked = new Set();
+    this.anchor = null;
+    this.hold = null;
+    this.pressed = null;
     this.reading = false;
     this.again = false;
     this.dirtyAt = 0;
@@ -458,6 +485,7 @@ export class Files {
           this.reading = false;
           if (this.dirtyAt && this.dirtyAt <= at) this.dirtyAt = 0;
           this.sift();
+          this.prune();
           // What a find goes through is read again too, behind what it found so far.
           if (this.list) this.list.stale = true;
           if (words(this.find).length) this.names(cx);
@@ -669,7 +697,7 @@ export class Files {
   }
 
   // A folder's row opens or closes. A folder opened is read, unless it was a moment ago.
-  // Closed, the folders inside it close too.
+  // Closed, the folders inside it close too, and what was picked in it is let go.
   toggle(r, cx) {
     if (this.open.has(r.rel)) {
       for (const o of [...this.open]) if (o === r.rel || o.startsWith(`${r.rel}/`)) this.open.delete(o);
@@ -679,6 +707,7 @@ export class Files {
       if (!d || (!d.loading && !d.entries.length)) this.fetch([r.rel], cx);
     }
     this.sift();
+    this.prune();
     cx.notify();
   }
 
@@ -687,6 +716,7 @@ export class Files {
     this.open.clear();
     this.cursor = null;
     this.sift();
+    this.prune();
     this.scroll.scroll_to_item(0);
     cx.notify();
   }
@@ -708,6 +738,143 @@ export class Files {
       this.toggle(r, cx);
     }
     cx.notify();
+  }
+
+  // Picking, as in the transfer window. `path` alone is picked, and is where a Shift-click
+  // counts from.
+  alone(path) {
+    this.picked = new Set([path]);
+    this.anchor = path;
+  }
+
+  // One row more, or one fewer.
+  also(path) {
+    if (!this.picked.delete(path)) this.picked.add(path);
+    this.anchor = path;
+  }
+
+  // Nothing is picked any more. False when nothing was.
+  letGo() {
+    if (!this.picked.size && this.anchor === null) return false;
+    this.picked = new Set();
+    this.anchor = null;
+    return true;
+  }
+
+  // The rows from one path to another, both included, of those on show and in the order on
+  // show: the tree's (as far as it is drawn), or the files found. Notes, deleted files and
+  // rows out of the list on show are left out.
+  span(a, b) {
+    const rows = this.walkable();
+    const x = rows.findIndex((r) => r.path === a), y = rows.findIndex((r) => r.path === b);
+    if (y < 0) return [];
+    if (x < 0) return [b];
+    return rows.slice(Math.min(x, y), Math.max(x, y) + 1).map((r) => r.path);
+  }
+
+  // What is picked, in the order on show, then what is picked out of sight (hidden by the
+  // find, or past the rows drawn).
+  pickedPaths() {
+    const shown = this.walkable().map((r) => r.path).filter((p) => this.picked.has(p));
+    const seen = new Set(shown);
+    return [...shown, ...[...this.picked].filter((p) => !seen.has(p))];
+  }
+
+  // What is picked stays as far as its row is still there: in the tree (a file read again and
+  // not found is a deleted file's row, or no row), or among the files found. Done once a read
+  // has ended, a folder has closed, or the find has changed.
+  prune() {
+    if (!this.picked.size) return;
+    const there = new Set();
+    for (const r of this.rows()) if (r.kind === "row" && !r.ghost) there.add(r.path);
+    for (const r of this.found?.rows ?? []) there.add(r.path);
+    for (const p of [...this.picked]) if (!there.has(p)) this.picked.delete(p);
+  }
+
+  // A press on a row, by its path. Plain: that row alone. With Shift: every row from the last
+  // one clicked to this one, in place of what was picked (with Cmd or Ctrl too: added to it).
+  // With Cmd, or Ctrl: this row too, or no longer. Only a plain press goes on to what its click
+  // does (see tap()). It may be the start of more, so the row is held until the button comes
+  // up: see track(). A row that was picked already is left as it is for now, so that several
+  // picked rows can be carried by any one of them.
+  press(path, ev, cx) {
+    const k = ev?.modifiers ?? {}, more = Boolean(k.platform || k.control);
+    const was = this.picked.has(path);
+    this.hold = null;
+    this.pressed = { path, was, act: !k.shift && !more };
+    // The keys go on from the row pressed.
+    this.cursor = path;
+    if (k.shift) {
+      const from = this.anchor !== null && this.walkable().some((r) => r.path === this.anchor) ? this.anchor : path;
+      if (!more) this.picked = new Set();
+      for (const p of this.span(from, path)) this.picked.add(p);
+      this.anchor = from;
+    } else if (more) this.also(path);
+    else {
+      if (!was) this.alone(path);
+      else this.anchor = path;
+      const at = ev?.position ?? { x: 0, y: 0 };
+      this.hold = { path, was, x: at.x, y: at.y, kind: null, to: path };
+    }
+    cx.notify();
+  }
+
+  // A press on the tree's empty part lets go of what is picked. Held and moved up over the
+  // rows, it sweeps them from the last one.
+  blank(ev, cx) {
+    const k = ev?.modifiers ?? {};
+    this.hold = null;
+    this.pressed = null;
+    if (k.shift || k.platform || k.control) return;
+    const at = ev?.position ?? { x: 0, y: 0 };
+    this.hold = { path: null, was: false, x: at.x, y: at.y, kind: null, to: null };
+    if (this.letGo()) cx.notify();
+  }
+
+  // A click on a row: the button came up where it went down. It acts (shows a file, opens or
+  // closes a folder) only after a plain press that stayed one, and the row is then picked
+  // alone, one of several picked too. True when it acts.
+  tap(path) {
+    const p = this.pressed;
+    this.pressed = null;
+    if (p?.path === path && !p.act) return false;
+    if (p?.path !== path || p.was) this.alone(path);
+    return true;
+  }
+
+  // A held row, with the button down. Once the pointer is SLACK away from the press, the press
+  // becomes one of two things. Up or down first: a sweep, which picks every row from the held
+  // one to the one under the pointer (`row`). Sideways first, or from a row that was picked
+  // before the press: a carry. The held row is then drawn as a source of every picked path
+  // (drag_paths), and Herdr's own drag of them begins at the next move: a press is remembered
+  // by the row it was on, and the drag starts from the row as it was last drawn. A sweep that
+  // began on a row becomes a carry of that row alone once the pointer leaves the panel
+  // (`away`). A press that became either is no click. True when the panel is to be drawn again.
+  track(h, row, ev, away) {
+    if (!h.kind) {
+      const p = ev?.position;
+      if (!p) return false;
+      const dx = Math.abs(p.x - h.x), dy = Math.abs(p.y - h.y);
+      if (Math.max(dx, dy) < SLACK) return false;
+      h.kind = h.path === null || (!h.was && dy >= dx) ? "sweep" : "carry";
+      if (this.pressed) this.pressed.act = false;
+      if (h.kind === "carry") return true;
+    }
+    if (h.kind === "sweep" && h.path !== null && away) {
+      this.alone(h.path);
+      h.kind = "carry";
+      return true;
+    }
+    if (h.kind !== "sweep" || row === null || row === h.to) return false;
+    const shown = this.walkable();
+    const from = h.path ?? shown[shown.length - 1]?.path ?? row;
+    const rows = this.span(from, row);
+    if (!rows.length) return false;
+    this.picked = new Set(rows);
+    this.anchor = from;
+    this.cursor = row;
+    h.to = row;
+    return true;
   }
 
   // Shows a file of the machine on show under the tree, or none (null). Its text is read by
@@ -864,7 +1031,11 @@ export class Files {
         if (file) this.show(file, cx);
         this.refresh(cx, true);
       } else this.goTo(on, got.path, true, cx, file, got);
-      if (file) this.cursor = file;
+      // The file is picked alone, as a click on its row would pick it.
+      if (file) {
+        this.cursor = file;
+        this.alone(file);
+      }
       cx.notify();
     });
   }
@@ -890,15 +1061,18 @@ export class Files {
   }
 
   // The names that have the words typed, best first: the first FOUND, each in runs of the
-  // letters found and the others. A deleted file is not found.
+  // letters found and the others. A deleted file is not found. A file picked among those
+  // found stays picked while it is found, or while its row is in the tree.
   rank() {
     const items = this.list?.items;
     if (!words(this.find).length || !items) {
       this.found = null;
+      this.prune();
       return;
     }
     const all = rank(items, this.find, (x) => x.name).filter((r) => this.git.marks.get(r.item.rel) !== "deleted");
     this.found = { total: all.length, rows: all.slice(0, FOUND).map((r) => ({ ...r.item, runs: runs(r.item.name, r.hits) })) };
+    this.prune();
   }
 
   // The files a find goes through, read once for the folder on show, and again after it is
@@ -954,14 +1128,16 @@ export class Files {
     this.rank();
   }
 
-  // Enter in the find: the first file found shows.
+  // Enter in the find: the first file found, as a click on it.
   take(cx) {
     const first = this.found?.rows[0];
-    if (first) this.pick(first, cx);
+    if (!first) return;
+    this.alone(first.path);
+    this.showFound(first, cx);
   }
 
-  // A file found, picked: it shows, and the way down to it opens in the tree.
-  pick(item, cx) {
+  // A file found, clicked: it shows, and the way down to it opens in the tree.
+  showFound(item, cx) {
     this.show(item.path, cx);
     this.reveal(item.path, cx);
     cx.notify();
@@ -978,13 +1154,17 @@ export class Files {
   }
 
   // Esc with the panel's own keyboard: one thing undone. The path field, then the find, then
-  // the file on show. False when nothing was left to undo.
+  // the file on show, then what is picked: the preview goes first, as a file manager's does.
+  // False when nothing was left to undo.
   undo(cx) {
     if (this.editing) this.shut(cx);
     else if (this.find || this.finding) this.clear(cx, true);
     else if (this.file) {
       this.show(null, cx);
       this.wide = false;
+      cx.notify();
+    } else if (this.picked.size) {
+      this.letGo();
       cx.notify();
     } else return false;
     return true;
@@ -997,8 +1177,11 @@ export class Files {
   }
 
   // The arrows: up and down move along the rows, right opens a folder or goes into it, left
-  // closes it or goes to the folder it is in. Enter takes the row the arrows are on.
-  arrow(key, cx) {
+  // closes it or goes to the folder it is in. Enter takes the row the arrows are on. The
+  // arrows move the outline (which a press, or a sweep, leaves on its last row), not what is
+  // picked: with Shift, up and down also pick every row from the last one clicked (else from
+  // the outline's row) to the one they reach.
+  arrow(key, cx, shift = false) {
     const list = this.walkable();
     if (!list.length) return;
     let k = list.findIndex((r) => r.path === this.cursor);
@@ -1014,6 +1197,11 @@ export class Files {
       k = up;
     } else return;
     const next = list[Math.min(k, list.length - 1)];
+    if (shift && (key === "down" || key === "up")) {
+      const from = this.anchor !== null && list.some((x) => x.path === this.anchor) ? this.anchor : r?.path ?? next.path;
+      this.picked = new Set(this.span(from, next.path));
+      this.anchor = from;
+    }
     this.cursor = next.path;
     const all = this.found && words(this.find).length ? null : this.rows();
     (all ? this.scroll : this.scrollFound).scroll_to_item(all ? all.indexOf(next) : k);
@@ -1048,12 +1236,14 @@ export class Files {
       if (this.find) this.seek(chars(this.find).slice(0, -1).join(""), cx);
       else if (this.top && above(this.top.path)) this.goTo(this.top.on, above(this.top.path), true, cx);
     } else if (e?.key === "enter") {
+      // The row the arrows are on, as a click on it: picked alone, and taken.
       const list = this.walkable(), r = list.find((x) => x.path === this.cursor);
       if (r) {
+        this.alone(r.path);
         if (r.kind === "row") this.hit(r, 1, cx);
-        else this.pick(r, cx);
+        else this.showFound(r, cx);
       } else this.take(cx);
-    } else if (["up", "down", "left", "right"].includes(e?.key)) this.arrow(e.key, cx);
+    } else if (["up", "down", "left", "right"].includes(e?.key)) this.arrow(e.key, cx, Boolean(k.shift));
     else if (typed) {
       if (ch === "/" || ch === "~") this.edit(ch, cx);
       else {
@@ -1064,16 +1254,29 @@ export class Files {
     cx.stop_propagation();
   }
 
-  // The pointer moved: over a row or the tree (`at`, the folder a drop there goes into), or
-  // anywhere in Herdr's window (null: the window-wide event). A move with the left button held
-  // that no press in Herdr's window began is files dragged in from outside the app.
-  move(at, ev, cx) {
+  // The pointer moved: over a row (`row`, its path, when it can be picked) or the tree (`at`,
+  // the folder a drop there goes into), or anywhere in Herdr's window (null: the window-wide
+  // event, whose `local_position` is against the panel's box). A held row is followed while
+  // the left button is (track()), and a move without it ends a hold whose release was not
+  // heard. A move with the left button held that no press in Herdr's window began is files
+  // dragged in from outside the app.
+  move(at, ev, cx, row = null) {
     const p = ev?.position ?? { x: NaN, y: NaN };
     const left = ev?.pressed_button === "left";
     const before = this.aim();
     const here = this.under.x === p.x && this.under.y === p.y;
     if (at !== null) this.under = { at: here && this.under.at !== null && at === this.top?.path ? this.under.at : at, x: p.x, y: p.y };
     else if (!here) this.under = { at: null, x: p.x, y: p.y };
+    const h = this.hold;
+    let changed = false;
+    if (h && !left) {
+      this.hold = null;
+      changed = Boolean(h.kind);
+    } else if (h) {
+      const l = ev?.local_position, b = ev?.bounds;
+      const away = at === null && Boolean(l && b) && (l.x < 0 || l.y < 0 || l.x > b.width || l.y > b.height);
+      changed = this.track(h, row, ev, away);
+    }
     if (left && !this.down) {
       const fresh = !this.outside;
       this.outside = Date.now();
@@ -1083,7 +1286,7 @@ export class Files {
       this.down = false;
       this.outside = 0;
     }
-    if (this.aim() !== before) cx.notify();
+    if (changed || this.aim() !== before) cx.notify();
   }
 
   // Where files dragged in would land if let go now: a folder's path, or null.
@@ -1108,10 +1311,14 @@ export class Files {
     cx.timer.after(wait, look);
   }
 
-  // The left button came up anywhere in Herdr's window.
+  // The left button came up anywhere in Herdr's window: a hold is over. What was carried was
+  // let go on a terminal, or elsewhere, which Herdr deals with: nothing lands in the panel. A
+  // row's click, which comes after this, asks the press itself whether it acts (tap()).
   loose(cx) {
     this.down = false;
-    if (!this.outside) return;
+    const h = this.hold;
+    this.hold = null;
+    if (!this.outside && !h?.kind) return;
     this.outside = 0;
     cx.notify();
   }
@@ -1167,34 +1374,57 @@ export class Files {
   // own call, where whatever it started would be the menu's and end with it: so it only notes
   // the choice and has the panel drawn, and the draw starts the work in a task of the panel's
   // own (act()). What a menu is about is kept by its path, never by its place in a list.
+  // A row that is one of several picked (a right press keeps them, see menuOn in render()):
+  // the menu is about every row picked, in the order on show, those out of sight too (hidden
+  // by the find, or past the rows drawn), as the count in the head says. Its New file and New
+  // folder are made where they would be for the row pressed alone.
   menuAt(s, cx) {
     const top = this.top;
     if (!top?.path || checking() || !this.alive) return;
-    if (s.kind !== "top" && this.busyNear(s.path)) return;
+    const paths = s.kind === "top" ? [] : this.picked.size > 1 && this.picked.has(s.path) ? this.pickedPaths() : [s.path];
+    if (paths.some((p) => this.busyNear(p))) return;
     lookAround();
     this.dismiss();
     if (this.naming && !this.naming.busy) this.unname(null);
     const n = (this.menus += 1);
     const rel = s.kind === "top" ? "" : relOf(s.path, top.path);
     if (rel === null) return;
-    const rec = { n, on: top.on, top: top.path, home: top.home, ...s, rel, what: s.kind === "top" ? "d" : null };
+    // Each thing by its way down; a folder by its row in the tree (a file found is a file).
+    const dirs = new Map();
+    for (const r of this.rows()) if (r.kind === "row") dirs.set(r.path, r.dir);
+    const items = paths.map((p) => ({ name: base(p), rel: relOf(p, top.path), path: p, dir: Boolean(dirs.get(p)), what: null })).filter((x) => inside(x.rel));
+    const many = items.length > 1;
+    const rec = many
+      ? { n, on: top.on, top: top.path, home: top.home, kind: "many", items, at: { kind: s.kind, path: s.path }, from: s.from, path: s.path, name: s.name, rel, what: null }
+      : { n, on: top.on, top: top.path, home: top.home, ...s, rel, items, what: s.kind === "top" ? "d" : null };
     rec.rows = rowsFor(rec);
-    rec.copy = native(s.path);
+    rec.copy = many ? items.map((x) => native(x.path)).join("\n") : native(s.path);
     rec.relative = drive(top.path) ? rel.replace(/\//g, "\\") : rel;
     rec.wait = new Promise((r) => { rec.answer = r; });
     let knew;
     rec.known = new Promise((r) => { knew = r; });
+    // Where the keyboard was as the menu opened: the panel's, its find field's, or neither.
+    // Herdr gives it to the pane as the popup goes; it comes back here then (perform()),
+    // unless a press elsewhere closed the menu (`pressed`) and so said where it goes.
+    rec.keys = this.keyboard === "find" ? "find" : this.handle.is_focused() ? "panel" : null;
+    rec.pressed = false;
     this.menu = rec;
     rec.overlay = openOverlay({ mod: "glyph", kind: "popup", width: MENU_W, props: { role: "filemenu", panel: this.token, menu: n } });
     cx.spawn(async (cx) => {
       const choice = await rec.wait;
       if (this.menu === rec) this.menu = null;
-      if (choice && this.alive) this.asked = { rec, choice };
+      if (this.alive) this.asked = { rec, choice };
       cx.notify();
     });
-    // What the row is now, for the words of Delete, and whether this computer has a trash.
+    // What each thing is now, for the words of Delete, whether a copy under way uses it, and
+    // whether this computer has a trash. One thing is looked at by its own script, several by
+    // one script for all.
     cx.spawn(async (cx) => {
-      if (rec.what === null) rec.what = await this.whatIs(rec);
+      if (items.length) {
+        const [kinds, used] = await Promise.all([many ? lookMany(rec.on, rec.top, items.map((x) => x.rel)) : this.whatIs(rec).then((w) => [w]), using(rec.on, items.map((x) => x.path))]);
+        items.forEach((x, k) => { x.what = used[k] ? inUse(used[k]) : kinds[k]; });
+        if (!many) rec.what = items[0].what;
+      }
       if (rec.on === null) await LOCAL.known;
       knew();
       cx.notify();
@@ -1257,36 +1487,26 @@ export class Files {
     return false;
   }
 
-  // What a menu chose, done here, if the folder on show is still the menu's.
+  // What a menu chose, done here, if the folder on show is still the menu's. A menu that went
+  // without a choice comes here too, for the keyboard.
   async perform(rec, choice, cx) {
-    if (this.top?.path !== rec.top || this.top?.on !== rec.on) return;
-    const v = choice.verb;
-    if (v === "file" || v === "folder" || v === "rename") this.name(rec, v, cx);
+    const v = choice?.verb, there = this.top?.path === rec.top && this.top?.on === rec.on;
+    const field = there && (v === "file" || v === "folder" || v === "rename");
+    // The keyboard back where it was as the menu opened, as the transfer window takes it back,
+    // unless a name field is to take it, another menu is open by now, or the panel is out of
+    // sight, where an element given the keyboard would leave nothing holding it.
+    if (!field && rec.keys && !rec.pressed && !this.menu && this.alive && this.shown()) (rec.keys === "find" && (this.find || this.finding) ? this.finder : this.handle).focus();
+    if (!choice || !there) return;
+    if (field) this.name(rec, v, cx);
     else if (v === "into") this.goTo(rec.on, rec.path, true, cx);
     else if (v === "show") await this.showIn(rec);
     else if (v === "delete") await this.remove(rec, choice, cx);
   }
 
-  // Runs a script that changes something, on the machine on show: sh, or PowerShell on a
-  // Windows disk. { code, out, said }: its exit code (-1 when it could not run) and the
-  // system's own reason. 4: it is not there any more. 5: a name is taken. 6: it is not inside
-  // the folder on show, or is a home. 7: it changed since the menu opened. 8: Windows' Recycle
-  // Bin can't be reached, so nothing was deleted. 9: deleted, but for good, not into the bin.
-  async change(on, top, sh, ps, timeout = 60000) {
-    try {
-      const r = drive(top)
-        ? await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { on, timeout })
-        : await exec("sh", ["-c", sh, "glyph"], { on, timeout });
-      return { code: r.code, out: String(r.stdout ?? ""), said: reason(r.stderr) };
-    } catch (e) {
-      return { code: -1, out: "", said: why(e) };
-    }
-  }
-
   // What a menu's row is now: "l" a link, "d" a folder, "f" a file, "gone", or { why } it
   // can't be changed from here.
   async whatIs(rec) {
-    const r = await this.change(rec.on, rec.top, shWhat(rec.top, rec.rel), psWhat(rec.top, rec.rel), 15000);
+    const r = await runChange(rec.on, rec.top, shWhat(rec.top, rec.rel), psWhat(rec.top, rec.rel), 15000);
     const w = r.out.trim();
     if (r.code === 0 && ["l", "d", "f", "gone"].includes(w)) return w;
     return { why: r.said || "It can't be looked at" };
@@ -1314,12 +1534,14 @@ export class Files {
   name(rec, verb, cx) {
     const top = this.top;
     if (verb === "rename") {
-      if (!inside(rec.rel)) return;
+      if (!inside(rec.rel) || rec.kind === "many") return;
       this.naming = { verb, path: rec.path, dir: folderOf(rec.path), name: rec.name, kind: rec.kind, since: Date.now(), bad: false, busy: false };
       this.namer.set_value(rec.name);
       this.namer.set_selected_range({ start: 0, end: stem(rec.name, rec.kind === "dir") });
     } else {
-      const dir = rec.kind === "dir" ? rec.path : rec.kind === "top" ? top.path : folderOf(rec.path);
+      // About several: where it would be made for the row pressed alone.
+      const at = rec.kind === "many" ? rec.at : rec;
+      const dir = at.kind === "dir" ? at.path : at.kind === "top" ? top.path : folderOf(at.path);
       const rel = relOf(dir, top.path);
       if (rel === null) return;
       // Out of the find, back to the tree, where the new row stands.
@@ -1423,7 +1645,7 @@ export class Files {
     this.sift();
     cx.notify();
     cx.spawn(async (cx) => {
-      const r = await this.change(top.on, top.path, shMake(top.path, rel, n.kind), psMake(top.path, rel, n.kind));
+      const r = await runChange(top.on, top.path, shMake(top.path, rel, n.kind), psMake(top.path, rel, n.kind));
       n.busy = false;
       if (seq !== this.seq || this.naming !== n) return;
       if (r.code === 0) {
@@ -1447,8 +1669,9 @@ export class Files {
     });
   }
 
-  // Renames the row the name field is on. Afterwards the tree is as it was but for the name:
-  // what was open in a folder stays open, and a file on show stays on show.
+  // Renames the row the name field is on, unless a copy under way uses it, as the transfer
+  // window refuses it. Afterwards the tree is as it was but for the name: what was open in a
+  // folder stays open, and a file on show stays on show.
   renameTo(n, name, cx) {
     const top = this.top, seq = this.seq;
     const rel = relOf(n.path, top.path);
@@ -1458,12 +1681,17 @@ export class Files {
     this.busy.set(n.path, "rename");
     cx.notify();
     cx.spawn(async (cx) => {
+      const [used] = await using(top.on, [n.path]);
       // The same thing under another case of its name is no other thing to the script.
-      const r = await this.change(top.on, top.path, shRename(top.path, rel, name, name.toLowerCase() === n.name.toLowerCase()), psRename(top.path, rel, name, name.toLowerCase() === n.name.toLowerCase()));
+      const r = used ? null : await runChange(top.on, top.path, shRename(top.path, rel, name, name.toLowerCase() === n.name.toLowerCase()), psRename(top.path, rel, name, name.toLowerCase() === n.name.toLowerCase()));
       n.busy = false;
       this.busy.delete(n.path);
       if (seq !== this.seq) return;
-      if (r.code === 0) {
+      if (used) {
+        if (this.naming === n) this.naming = null;
+        if (this.keyboard === "name") this.handle.focus();
+        notify({ title: `${n.name} is not renamed`, body: `${inUse(used).label}.`, level: "warning" });
+      } else if (r.code === 0) {
         if (this.naming === n) this.naming = null;
         this.moved(n.path, now, cx);
         this.cursor = now;
@@ -1509,33 +1737,48 @@ export class Files {
       else this.file = f;
     }
     if (this.cursor && within(this.cursor, old)) this.cursor = swap(this.cursor);
+    this.picked = new Set([...this.picked].map(swap));
+    if (this.anchor) this.anchor = swap(this.anchor);
     if (this.list) this.list.stale = true;
   }
 
-  // Delete, chosen twice: what the red row said (`how`), on what the menu found the row to
-  // be (`what`). Never the folder on show, a home, a drive's top or "/".
+  // Delete, chosen twice: what the red row said (`how`), on what the menu found each thing to
+  // be (`what`: one kind, or one for each of several), as the transfer window does it. Never
+  // the folder on show, a home, a drive's top or "/", and nothing a copy under way uses: each
+  // of those stays as it is, and the notice says so. The rows are busy meanwhile. What went is
+  // forgotten, and picked no more. One notice says what did not go (removedNotice()). One
+  // thing goes by its own script, several by one script for all (removeMany()), in which a
+  // thing inside a folder that goes too gets that folder's answer.
   async remove(rec, choice, cx) {
     const top = this.top;
-    if (choice.how === "none" || !["l", "d", "f"].includes(choice.what)) {
+    const kinds = Array.isArray(choice.what) ? choice.what : [choice.what];
+    const items = (rec.items ?? [{ name: rec.name, rel: rec.rel, path: rec.path }]).map((x, k) => ({ ...x, what: kinds[k] ?? null }));
+    const can = (x) => ["l", "d", "f"].includes(x.what);
+    if (choice.how === "none" || !items.some(can)) {
       this.refresh(cx, true);
       return;
     }
-    if (!inside(rec.rel) || rec.path === top.path || isHome(rec.path, top.home) || drive(rec.path) === rec.path || rec.path === "/") {
-      notify({ title: `${rec.name} is not deleted from here`, body: "It is the folder on show, a home or the top of a disk.", level: "warning" });
-      return;
+    if (items.some((x) => this.busyNear(x.path))) return;
+    for (const x of items) {
+      if (can(x) && (!inside(x.rel) || x.path === top.path || isHome(x.path, top.home) || drive(x.path) === x.path || x.path === "/")) x.what = { why: "it is the folder on show, a home or the top of a disk" };
     }
-    if (this.busyNear(rec.path)) return;
-    const seq = this.seq;
-    this.busy.set(rec.path, "delete");
+    const seq = this.seq, on = top.on, at = top.path;
+    const going = items.filter(can).map((x) => x.path);
+    for (const p of going) this.busy.set(p, "delete");
     cx.notify();
+    const used = await using(on, items.map((x) => x.path));
+    items.forEach((x, k) => { if (used[k] && can(x)) x.what = inUse(used[k]); });
     // A big folder takes a while to remove: as long as Herdr lets a program run.
-    const r = await this.change(top.on, top.path, shRemove(top.path, rec.rel, choice.what, choice.how), psRemove(top.path, rec.rel, choice.what, choice.how), 600000);
-    this.busy.delete(rec.path);
+    const one = items.length === 1 && can(items[0]) ? items[0] : null;
+    const results = one
+      ? [await runChange(on, at, shRemove(at, one.rel, one.what, choice.how), psRemove(at, one.rel, one.what, choice.how), 600000).then((r) => ({ code: r.code, said: r.said }))]
+      : await removeMany(on, at, choice.how, items.map((x) => ({ rel: x.rel, what: x.what })));
+    for (const p of going) this.busy.delete(p);
+    const said = removedNotice(items, results);
+    if (said) notify(said);
     if (seq !== this.seq) return;
-    // 9: gone, but not into the Recycle Bin as the red row said (Windows): that is said.
-    if (r.code === 0 || r.code === 9) this.forget(rec.path, cx);
-    if (r.code === 9) notify({ title: `${rec.name} was deleted for good`, body: "The Recycle Bin did not take it.", level: "warning" });
-    else if (r.code !== 0) notify({ title: r.code === 4 ? `${rec.name} is not there any more` : `${rec.name} could not be deleted`, body: r.code === 4 ? "Nothing was deleted." : r.said, level: "warning" });
+    // 9: gone, but not into the Recycle Bin as the red row said (Windows): the notice says so.
+    items.forEach((x, k) => { if (results[k]?.code === 0 || results[k]?.code === 9) this.forget(x.path, cx); });
     this.refresh(cx, true);
   }
 
@@ -1557,6 +1800,7 @@ export class Files {
       this.wide = false;
     }
     if (this.cursor && within(this.cursor, path)) this.cursor = null;
+    for (const p of [...this.picked]) if (within(p, path)) this.picked.delete(p);
     if (this.list) this.list.stale = true;
   }
 
@@ -1576,6 +1820,15 @@ export class Files {
     // A folder of more entries than are read: the count has a + on it.
     const plus = this.flat?.more ? "+" : "";
     const loaded = top ? this.dirs.get(this.spot(top.on, top.path)) : null;
+    // A held row: no row is lit under the pointer meanwhile. Once the hold is a carry, the held
+    // row alone is a source of every picked path, for Herdr's drag, and the picked rows are
+    // faint in their place. No other row is ever such a source (see track()).
+    const held = Boolean(this.hold);
+    const carry = this.hold?.kind === "carry" ? this.hold.path : null;
+    const carried = carry ? this.pickedPaths().map(native) : null;
+    const source = (el, path) => (carry !== null && path === carry && carried.length ? el.drag_paths(carried, { on: top.on }) : el);
+    // A menu open about rows: each of them keeps an accent outline meanwhile.
+    const about = this.menu && this.menu.kind !== "top" ? new Set((this.menu.items ?? []).map((x) => x.path)) : null;
 
     // A small button of the panel's: its icon, its words on hover, lit (`on`) while what it
     // does is in force, in the accent (`hot`) while it asks to be pressed, turning (`spin`)
@@ -1641,17 +1894,26 @@ export class Files {
             .child(svg(ICON("x")).size(10))));
       }
       return el.border_color(alpha(t.border, "00")).hover((x) => x.border_color(t.border))
+        // A right-click: the menu of the folder on show. What is picked stays as it is, as in
+        // the transfer window; on the tree's empty part it is let go (menuOn).
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
           this.menuAt({ kind: "top", path: top.path, name: base(top.path) || top.path, from: "way" }, cx);
         })
         .child(crumbs())
-        .child(div().id("files-type").flex_1().h_full().cursor_text().tooltip("Type a path")
+        // Its hover words go while a menu is open: Herdr keeps a tooltip drawn, over the menu
+        // too, until the pointer moves, unless its element is drawn without it.
+        .child(div().id("files-type").flex_1().h_full().cursor_text().when(!this.menu, (el) => el.tooltip("Type a path"))
           .on_click((_e, cx) => this.edit(top.path, cx, true)));
     };
 
     const head = h_flex().id("files-head").flex_none().h(40).pl(7).pr(6).gap(3).items_center().border_b(1).border_color(t.border)
       .child(box())
+      // How many rows are picked, when more than one: some may be out of sight. The badge the
+      // transfer window's arrow wears for the same.
+      .when(this.picked.size > 1, (el) => el.child(h_flex().id("files-picked").flex_none().h(16).min_w(16).px(4).justify_center().items_center().rounded_full()
+        .bg(t.chrome).border_1().border_color(t.accent).text_color(t.accent)
+        .text_size(10).font_family(DISPLAY).font_bold().child(String(this.picked.size))))
       // While the tree draws fewer rows than it has, how many of how many, where it is seen
       // at once: its foot says so too, out of sight until the tree is scrolled to it.
       .when(cut && !finding, (el) => el.child(div().id("files-cut").flex_none().px(2).text_size(11).text_color(t.dim)
@@ -1669,10 +1931,17 @@ export class Files {
     const note = (id, depth, text, ink) => div().id(id).relative().flex_none().h(22).pl(8 + depth * STEP + 17).pr(8).text_size(11.5).text_color(ink).line_height("22px").truncate()
       .children(guides(depth)).child(text);
     // Files dragged in from outside the app, over this row or this folder: where they land.
-    const lands = (at) => (ev, cx) => this.move(at, ev, cx);
-    const press = (_e, cx) => {
+    // Over a row that can be picked (`row`), where a sweep has reached too.
+    const lands = (at, row = null) => (ev, cx) => this.move(at, ev, cx, row);
+    // A press in the tree gives the panel the keyboard: on a row it picks (press()), on the
+    // empty part it lets go (blank()).
+    const own = (_e, cx) => {
       this.down = true;
       this.handle.focus();
+    };
+    const pressOn = (path) => (ev, cx) => {
+      own(ev, cx);
+      this.press(path, ev, cx);
     };
 
     // A name being typed: a field in an accent border, peach after a name that can't be
@@ -1688,10 +1957,15 @@ export class Files {
       .when(busy, (el) => el.child(svg(ICON("ring")).size(12).flex_none().text_color(t.working).spin(1300)));
     // A row a script is at work on: its icon turns, and it takes no action.
     const turning = () => svg(ICON("ring")).size(14).flex_none().text_color(t.working).spin(1300);
-    // A right-click on a row: its menu, about it by its path.
+    // A right-click on a row: its menu, about it by its path. A row that is not picked is
+    // picked alone first, and one of several picked keeps them. On the tree's empty part, the
+    // folder on show's menu, and nothing is picked any more.
     const menuOn = (s) => (_e, cx) => {
       cx.stop_propagation();
+      if (s.kind === "top") this.letGo();
+      else if (!this.picked.has(s.path)) this.alone(s.path);
       this.menuAt(s, cx);
+      cx.notify();
     };
 
     const row = (r) => {
@@ -1707,17 +1981,22 @@ export class Files {
           .child(field(r.busy));
       }
       const renaming = naming?.verb === "rename" && naming.path === r.path;
-      const busy = this.busy.has(r.path), marked = this.menu?.path === r.path && this.menu.kind !== "top";
+      const busy = this.busy.has(r.path), marked = Boolean(about?.has(r.path));
+      // Picked: tinted, as in the transfer window. On show: its icon in the accent.
+      const picked = this.picked.has(r.path);
       const on = r.path === this.file, here = keyed && r.path === this.cursor && !marked, into = aim !== null && r.dir && aim === r.path;
       const edge = here || into || marked;
-      const ink = r.state ? inkOf(t, r.state) : r.name.startsWith(".") && !on ? t.dim : t.foreground;
+      const ink = r.state ? inkOf(t, r.state) : r.name.startsWith(".") && !on && !picked ? t.dim : t.foreground;
       let el = h_flex().id(`files-${r.path}`).relative().h(26).flex_none().pl(8 + r.depth * STEP - (edge ? 1 : 0)).pr(edge ? 7 : 8).gap(5).items_center().rounded(7)
-        .when(on, (x) => x.bg(alpha(t.accent, "33")))
+        .when(picked, (x) => x.bg(alpha(t.accent, "33")))
         .when(here && !into, (x) => x.border_1().border_color(t.input))
         .when(marked && !into, (x) => x.border_1().border_color(t.accent))
         .when(into, (x) => x.border_1().border_color(t.accent).bg(mix(t.background, t.accent, 0.15)))
-        .when(!r.ghost && !on && !into && !busy && !renaming, (x) => x.cursor_pointer().hover((s) => s.bg(t.hover)))
+        .when(!r.ghost && !busy && !renaming, (x) => x.cursor_pointer())
+        .when(!r.ghost && !picked && !into && !busy && !renaming && !held, (x) => x.hover((s) => s.bg(t.hover)))
         .when(busy, (x) => x.opacity(0.6))
+        // The rows being carried stay in their place, faint.
+        .when(picked && carry !== null, (x) => x.opacity(0.5))
         .children(guides(r.depth))
         .child(r.dir
           ? r.loading || (r.waiting && this.reading) ? svg(ICON("ring")).size(12).flex_none().text_color(t.working).spin(1300) : svg(ICON(r.open ? "chevron-down" : "chevron-right")).size(12).flex_none().text_color(t.dim)
@@ -1726,13 +2005,13 @@ export class Files {
         .child(renaming ? field(naming.busy) : div().flex_1().min_w(0).truncate().text_size(12.5).text_color(ink).when(r.ghost, (x) => x.line_through()).child(r.name))
         .when(Boolean(r.dot) && !renaming, (x) => x.child(div().flex_none().size(6).mr(3).rounded_full().bg(inkOf(t, r.dot))))
         .when(Boolean(r.state) && !renaming, (x) => x.child(div().flex_none().w(10).text_size(11).text_color(inkOf(t, r.state)).child(LETTER[r.state])))
-        .on_mouse_move(lands(r.at))
+        .on_mouse_move(lands(r.at, r.ghost ? null : r.path))
         .on_drop((ev, cx) => this.drop(r.at, ev.paths, cx));
       if (!r.ghost && !busy && !renaming) {
-        el = el.drag_paths([native(r.path)], { on: top.on })
-          .on_mouse_down("left", press)
+        el = source(el, r.path)
+          .on_mouse_down("left", pressOn(r.path))
           .on_mouse_down("right", menuOn({ kind: r.dir ? "dir" : "file", path: r.path, name: r.name, from: "tree" }))
-          .on_click((ev, cx) => this.hit(r, ev?.click_count ?? 1, cx));
+          .on_click((ev, cx) => { if (this.tap(r.path)) this.hit(r, ev?.click_count ?? 1, cx); });
       }
       return el;
     };
@@ -1742,25 +2021,30 @@ export class Files {
     const aimed = keyed && Boolean(this.found?.rows.some((f) => f.path === this.cursor));
     const found = (f, k) => {
       const renaming = naming?.verb === "rename" && naming.path === f.path;
-      const busy = this.busy.has(f.path), marked = this.menu?.path === f.path && this.menu.kind !== "top";
+      const busy = this.busy.has(f.path), marked = Boolean(about?.has(f.path));
+      const picked = this.picked.has(f.path);
       const on = f.path === this.file, here = aimed && f.path === this.cursor, first = k === 0 && !aimed;
       const edge = first || here || marked;
       const state = this.git.marks.get(f.rel) ?? null;
       let el = h_flex().id(`files-g-${f.rel}`).h(26).flex_none().pl(edge ? 7 : 8).pr(edge ? 7 : 8).gap(6).items_center().rounded(7)
-        .when(on, (x) => x.bg(alpha(t.accent, "33")))
-        .when((first || here) && !on && !marked, (x) => x.border_1().border_color(t.input))
+        .when(picked, (x) => x.bg(alpha(t.accent, "33")))
+        .when((first || here) && !picked && !marked, (x) => x.border_1().border_color(t.input))
         .when(marked, (x) => x.border_1().border_color(t.accent))
-        .when(!on && !busy && !renaming, (x) => x.cursor_pointer().hover((s) => s.bg(t.hover)))
+        .when(!busy && !renaming, (x) => x.cursor_pointer())
+        .when(!picked && !busy && !renaming && !held, (x) => x.hover((s) => s.bg(t.hover)))
         .when(busy, (x) => x.opacity(0.6))
+        .when(picked && carry !== null, (x) => x.opacity(0.5))
         .child(busy && !renaming ? turning() : svg(ICON("file")).size(14).flex_none().text_color(on || renaming ? t.accent : t.dim));
       if (renaming) return el.child(field(naming.busy));
       if (!busy) {
-        el = el.drag_paths([native(f.path)], { on: top.on })
-          .on_mouse_down("left", press)
+        el = source(el, f.path)
+          .on_mouse_down("left", pressOn(f.path))
+          .on_mouse_move(lands(top.path, f.path))
           .on_mouse_down("right", menuOn({ kind: "file", path: f.path, name: f.name, from: "found" }))
           .on_click((_e, cx) => {
+            if (!this.tap(f.path)) return;
             this.cursor = f.path;
-            this.pick(f, cx);
+            this.showFound(f, cx);
           });
       }
       return el
@@ -1777,7 +2061,8 @@ export class Files {
     const topMarked = this.menu?.kind === "top";
 
     // The tree, or what the find found, in a scrolling area. Its empty part, under the rows,
-    // takes a drop too, and a press there gives the panel the keyboard.
+    // takes a drop too, and a press there gives the panel the keyboard and lets go of what is
+    // picked.
     const body = () => {
       const area = v_flex().id(finding ? "files-found" : "files-tree").flex_1().min_h(0).m(4).p(3).rounded(8).border_1()
         .border_color(lit || topMarked ? t.accent : alpha(t.border, "00"))
@@ -1786,7 +2071,11 @@ export class Files {
         .on_mouse_move(lands(top?.path ?? null))
         .on_drop((ev, cx) => this.drop(top?.path ?? null, ev.paths, cx))
         .when(Boolean(top), (el) => el.on_mouse_down("right", menuOn({ kind: "top", path: top.path, name: base(top.path) || top.path, from: "blank" })));
-      const blank = div().id("files-blank").flex_1().min_h(0).on_mouse_down("left", press).on_mouse_move(lands(top?.path ?? null));
+      const blank = div().id("files-blank").flex_1().min_h(0).on_mouse_move(lands(top?.path ?? null))
+        .on_mouse_down("left", (ev, cx) => {
+          own(ev, cx);
+          this.blank(ev, cx);
+        });
       if (!top) return area.child(line("No folder")).child(blank);
       if (finding) {
         const l = this.list, f = this.found ?? { rows: [], total: 0 };
@@ -1845,7 +2134,12 @@ export class Files {
       // A press here or anywhere else in Herdr's window: a move with the button down is then
       // no drag from outside the app.
       .on_mouse_down("left", () => { this.down = true; })
-      .on_mouse_down_out(() => { this.down = true; })
+      // A press outside the panel while its menu is open (one on the menu itself clears this,
+      // as filemenu.js does): it closes the menu and says where the keyboard goes.
+      .on_mouse_down_out(() => {
+        this.down = true;
+        if (this.menu) this.menu.pressed = true;
+      })
       .child(head)
       .when(!this.file || !this.wide, (el) => el.child(body()))
       .when(Boolean(this.file), (el) => el.child(page()));

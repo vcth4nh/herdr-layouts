@@ -36,6 +36,16 @@
 // a folder's row is one gesture, and replaces nothing. While rows are carried, or files are
 // dragged in, the folder's row or the list they would land in is lit.
 // A folder never goes into itself, nor into a folder inside it.
+// A right-click opens the Files panel's menu (filemenu.js), done on the machine of the side
+// pressed on: on a row (picked alone first, unless it is one of several picked, when the menu
+// is about all of them), on the empty part of a list (which lets go of what is picked on that
+// side, as a left press there does), or on the way down (which leaves it). Its first row copies
+// what is picked to the other side, as the arrow does. New file and New folder put a name field
+// on top of the list, Rename puts one in the row's own place, and Delete takes two choices.
+// The side is read again afterwards, and the other side too when it shows that folder or one
+// inside what changed. A row a script is at work on takes no other action. The menu is another
+// copy of the mod: the window does what it chose from a timer of its own, once its popup has
+// gone, and takes the keyboard back then (menuAt()).
 // Copies under way sit in the window's head: a turning ring, what, and where to. Click one
 // to peek at scp's own meter. One that failed stays there in peach: hover for why, click to
 // dismiss. copy.js does the copying, and the bar says how each copy ended.
@@ -52,10 +62,11 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { theme, props, run, shared, setShared, notify, closeOverlay, settings, window as win } from "herdr";
-import { model, fleet, tilde, placeOf, says, ARM } from "./data.js";
+import { theme, props, run, shared, setShared, notify, openOverlay, closeOverlay, settings, exec, checking, window as win } from "herdr";
+import { model, fleet, tilde, placeOf, says, here, ARM } from "./data.js";
 import { copies, listing, startCopy, dropCopy, meter, bytes, what, base, join, plain, drive, nameOf, wayOf, through, hops, hopFor, feed, endCopy, shownTransfer, goneTransfer, typedPath, within, quietFor } from "./copy.js";
 import { rank, runs, words, chars } from "./find.js";
+import { enrol, leave, lookAround, rowsFor, nameProblem, stem, inside, isHome, fileUri, reason, native, runChange, lookMany, removeMany, removedNotice, using, inUse, LOCAL, MENU_W, shMake, shRename, shShow, psMake, psRename, psShow } from "./filemenu.js";
 import { ICON, INK, DISPLAY, alpha, mix, danger, orb, tile, iconButton, textWidth } from "./ui.js";
 
 // Where the right side was left: { on, path }.
@@ -85,6 +96,11 @@ const SLACK = 5;
 // 52 ms to draw with 300 rows a side and was cut off with a find on both sides, and 23 to
 // 28 ms with 150, 34 to 38 with a find on both (tools/speed.sh, 2026-11-27).
 const ROWS = 150;
+// ms after a name field opens in which it may lose the keyboard and take it back: Herdr gives
+// the keyboard away as the menu's popup goes, which can come after the field took it.
+const GRACE = 600;
+// Counts the windows, for the token each enrols with as its menus' host (filemenu.js).
+let WINDOWS = 0;
 
 export class Transfer {
   constructor(cx) {
@@ -112,8 +128,28 @@ export class Transfer {
     this.handle = cx.focus_handle();
     this.handle.focus();
     cx.timer.after(300, () => {
-      if (!this.keyboard && !this.sides.some((s) => s.editing || s.finding)) this.handle.focus();
+      if (!this.keyboard && !this.naming && !this.sides.some((s) => s.editing || s.finding)) this.handle.focus();
     });
+    // The right-click menu (filemenu.js) and what its rows start. The menu is another copy of
+    // the mod, which acts through this window only: see menuAt().
+    this.alive = true;
+    this.token = `transfer-${(WINDOWS += 1)}-${Date.now()}`;
+    enrol(this);
+    this.menus = 0;        // counts the menus opened: each answers by its number
+    this.menu = null;      // the menu open, what it is about, and the choice it is waited on for
+    this.asked = null;     // a menu that went, and its choice, to be done from the next draw: see act()
+    this.naming = null;    // a name being typed, for a new file or folder or a rename: see name()
+    this.busy = new Map(); // machine and path -> what a script is doing to it; such a row takes no other action
+    this.namer = InputState.new({ placeholder: "Name" });
+    this.namer.on("submit", (_e, cx) => this.named(cx));
+    this.namer.on("change", (_e, cx) => {
+      if (!this.naming?.bad) return;
+      this.naming.bad = false;
+      cx.notify();
+    });
+    this.namer.on("focus", (_e, cx) => this.heard("name", null, true, cx));
+    this.namer.on("blur", (_e, cx) => this.heard("name", null, false, cx));
+    if (!checking()) lookAround();
     this.routes = new Map(); // "a\nb" (two other machines, by name) -> { asking, hops, at }: see scout()
     // The password of a direct copy under way, for scp's prompts: copy id -> { secret,
     // armed, left }. It is here and nowhere else, and goes once the last prompt has it.
@@ -145,6 +181,7 @@ export class Transfer {
       bad: false,     // the path last tried there could not be read
       again: false,   // read again by hand, and not answered yet: see refresh()
       tries: 0,       // counts the paths tried there, so that only the last one goes anywhere
+      landing: null,  // a name just made or given there, picked and brought into sight once read: see bring()
       address: InputState.new({ placeholder: "Path" }),
       finder: InputState.new({ placeholder: "Find" }),
       scroll: ScrollHandle.new(),
@@ -238,6 +275,9 @@ export class Transfer {
   // still waiting at a prompt can be typed into from its peek, in the window opened again.
   gone() {
     goneTransfer(this.overlay);
+    this.alive = false;
+    this.dismiss();
+    leave(this);
     this.learning?.cancel();
     this.ticking?.cancel();
     this.hold = null;
@@ -273,8 +313,10 @@ export class Transfer {
       s.loading = false;
       const asked = s.again;
       s.again = false;
-      if (got) this.show(i, got);
-      else if (!quiet || asked) {
+      if (got) {
+        this.show(i, got);
+        this.bring(i, cx);
+      } else if (!quiet || asked) {
         s.entries = [];
         s.error = error;
         this.sift(i);
@@ -336,9 +378,11 @@ export class Transfer {
   go(i, on, path, cx) {
     const s = this.sides[i];
     // Another folder, or another machine: what was found by name goes, and a path being typed
-    // for this one goes with it.
+    // for this one goes with it. So do a menu and a name field there.
     if (on !== s.on || (path || s.home) !== s.path) this.clear(i, cx);
     this.shut(i, cx);
+    this.leaving(i, cx);
+    s.landing = null;
     Object.assign(s, { on, path, entries: [], more: false, anchor: null, again: false });
     s.picked.clear();
     this.sift(i);
@@ -353,12 +397,22 @@ export class Transfer {
   // A field got the keyboard (`on`) or lost it. A path field that loses it gives the way
   // down back, and goes nowhere. An empty find field that loses it is the button again.
   // A field that loses it after another one got it leaves that one's keyboard alone.
+  // A name field that loses the keyboard (a click elsewhere) gives up, unless what was typed
+  // is being made, or it only just opened: Herdr gives the keyboard away as the menu's popup
+  // goes, which may come after the field took it (GRACE), and the field takes it back.
   heard(kind, i, on, cx) {
     const had = this.keyboard?.kind === kind && this.keyboard.side === i;
     if (on) this.keyboard = { kind, side: i };
     else if (had) this.keyboard = null;
     if (!on && kind === "path") this.shut(i, cx);
     if (kind === "find") this.sides[i].finding = on;
+    const n = this.naming;
+    if (!on && kind === "name" && n && !n.busy) {
+      if (Date.now() - n.since > GRACE) this.unname(cx);
+      else cx?.timer.after(0, () => {
+        if (this.naming === n && this.keyboard?.kind !== "name") this.namer.focus();
+      });
+    }
     cx?.notify();
   }
 
@@ -376,6 +430,9 @@ export class Transfer {
     if (e?.key === "escape") {
       if (f?.kind === "path") this.shut(f.side, cx);
       else if (f?.kind === "find") this.clear(f.side, cx, true);
+      // A name field that is open closes, and only it: also before it has said that it has the
+      // keyboard, and not while what was typed is being made.
+      else if (f?.kind === "name" || this.naming) this.unname(cx);
       else if (f || !this.undo(cx)) closeOverlay(this.overlay);
       cx.stop_propagation();
       return;
@@ -482,8 +539,10 @@ export class Transfer {
       if (!same) {
         s.picked.clear();
         s.anchor = null;
+        s.landing = null;
         this.hold = null;
         this.armed = 0;
+        this.leaving(i, cx);
       }
       this.show(i, got);
       const file = got.file && got.entries.some((e) => e.name === got.file) ? got.file : null;
@@ -653,7 +712,10 @@ export class Transfer {
     else if (left && !this.down) {
       const fresh = !this.outside;
       this.outside = Date.now();
-      if (fresh) this.quiet(cx);
+      if (fresh) {
+        this.quiet(cx);
+        this.dismiss();
+      }
     }
     if (!left) {
       this.down = false;
@@ -684,6 +746,8 @@ export class Transfer {
       const dx = Math.abs(p.x - h.x), dy = Math.abs(p.y - h.y);
       if (Math.max(dx, dy) < SLACK) return false;
       h.kind = h.name === null || (!h.was && dy >= dx) ? "sweep" : "carry";
+      // A drag starts: a menu that is still open goes.
+      this.dismiss();
     }
     const s = this.sides[h.side];
     if (h.kind === "sweep" && h.name !== null && this.under.side === 1 - h.side) {
@@ -888,6 +952,8 @@ export class Transfer {
   }
 
   start(job, one, cx, hop = null, secret = "") {
+    // A copy starts: a menu that is still open goes.
+    this.dismiss();
     cx.spawn(async (cx) => {
       try {
         const id = await startCopy(job, this.machines, one, hop);
@@ -988,9 +1054,437 @@ export class Transfer {
     for (const id of [...this.fed.keys()]) if (!live(id)) this.fed.delete(id);
     for (const c of list) if (!c.failed) this.watch(c.id, cx);
     this.scout(cx);
+    // A choice whose popup was never said to go is done anyway.
+    if (this.menu?.choice && Date.now() - this.menu.chosenAt > 2000) this.menuGone(this.menu.n);
   }
 
-  render() {
+  // A right-click on side i: on a row (`about` { kind: "file" | "dir", name }), or on the empty
+  // part of its list or its way down ({ kind: "top" }; on the empty part, what is picked there
+  // was let go first, see list() in render()). The menu opens at the pointer, done on
+  // the side's machine. A row that is not picked is picked alone first, and the other side lets
+  // go, as at a left press; a row that is one of several picked keeps them, and the menu is
+  // about all of them, by their names in the folder the side shows.
+  // The menu is another copy of the mod, which acts only through this window's record of it,
+  // by its number. Its choice is kept on that record until its popup has gone (menuGone()).
+  // Herdr gives the keyboard to the pane as a popup goes, never back to a window overlay, so
+  // the window takes it back itself after that. A promise a task of this window awaits hands
+  // the choice over, and wakes the task inside the popup's own call, where whatever it started
+  // would be the popup's and end with it: so it only notes the choice and has the window drawn,
+  // and the draw does it on a timer of the window's own (act()).
+  menuAt(i, about, cx) {
+    const s = this.sides[i];
+    if (checking() || !this.alive || !s.path || s.error || (s.loading && !s.entries.length)) return;
+    const row = about.kind === "top" ? null : s.entries.find((e) => e.name === about.name);
+    if (about.kind !== "top" && (!row || this.busyNear(s.on, join(s.path, row.name)))) return;
+    lookAround();
+    this.dismiss();
+    if (this.naming && !this.naming.busy) this.unname(null);
+    this.hold = null;
+    this.last = i;
+    let names = [];
+    if (row && s.picked.has(row.name) && s.picked.size > 1) names = [...s.picked];
+    else if (row) {
+      s.picked.clear();
+      this.pick(i, row.name, cx);
+      names = [row.name];
+    }
+    const items = names.map((name) => ({ name, rel: name, path: join(s.path, name), dir: Boolean(s.entries.find((e) => e.name === name)?.dir), what: null }));
+    const one = items.length === 1 ? items[0] : null;
+    const kind = about.kind === "top" ? "top" : one ? (one.dir ? "dir" : "file") : "many";
+    const n = (this.menus += 1);
+    const rec = {
+      n, side: i, on: s.on, top: s.path, home: s.home, kind, flat: true, items, from: about.from ?? "list", pressed: false,
+      path: one ? one.path : s.path, name: one ? one.name : base(s.path) || s.path, rel: one ? one.rel : "", what: kind === "top" ? "d" : null,
+    };
+    // First, what the arrow would do now, in words that say where to.
+    const p = kind === "top" ? null : this.plan();
+    if (p?.ready && p.from === i) rec.send = { icon: i === 0 ? "arrow-right" : "arrow-left", label: this.sendWords(p) };
+    rec.rows = rowsFor(rec);
+    rec.copy = items.length ? items.map((x) => native(x.path)).join("\n") : native(s.path);
+    rec.wait = new Promise((r) => { rec.answer = r; });
+    let knew;
+    rec.known = new Promise((r) => { knew = r; });
+    this.menu = rec;
+    // At the press: Herdr's own idea of where the pointer is comes from presses it hears
+    // itself, and a window overlay keeps them from it.
+    const at = about.at && Number.isFinite(about.at.x) ? { at: { x: about.at.x, y: about.at.y } } : {};
+    rec.overlay = openOverlay({ mod: "glyph", kind: "popup", width: MENU_W, ...at, props: { role: "filemenu", panel: this.token, menu: n } });
+    cx.spawn(async (cx) => {
+      const choice = await rec.wait;
+      if (this.menu === rec) this.menu = null;
+      if (this.alive) this.asked = { rec, choice };
+      cx.notify();
+    });
+    // What each thing is now, for the words of Delete, whether a copy under way uses it, and
+    // whether this computer has a trash.
+    cx.spawn(async (cx) => {
+      if (items.length) {
+        const [kinds, used] = await Promise.all([lookMany(rec.on, rec.top, items.map((x) => x.rel)), using(rec.on, items.map((x) => x.path))]);
+        items.forEach((x, k) => { x.what = used[k] ? inUse(used[k]) : kinds[k]; });
+        if (one) rec.what = one.what;
+      }
+      if (rec.on === null) await LOCAL.known;
+      knew();
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  // Where the menu's copy goes, in words: the other side's folder by its name (home as
+  // "home"), and its machine when that is another one.
+  sendWords(p) {
+    const d = p.dst, home = Boolean(d.home) && within(d.path, d.home) && within(d.home, d.path);
+    const name = home ? "home" : base(d.path) || d.path;
+    return `Copy to ${name}${d.on === p.src.on ? "" : ` on ${d.on === null ? here().replace(/^T/, "t") : d.on}`}`;
+  }
+
+  // A menu's popup went, with its choice or without one, as the task that waited for it noted.
+  // It is done from this window's draw, on a timer the draw starts: a timer is the window's,
+  // and runs as its own call, with its keyboard to give, and what it starts (a program, a
+  // task, a timer) is the window's too. A step of a task left waiting after a draw could be
+  // run by whichever copy runs next, and what it started would then be that copy's.
+  act(cx) {
+    const a = this.asked;
+    if (!a || !cx?.timer) return;
+    this.asked = null;
+    cx.timer.after(0, (cx) => cx.spawn(async (cx) => {
+      await this.perform(a.rec, a.choice, cx);
+      cx.notify();
+    }));
+  }
+
+  // The menu `n`, while its side still shows the folder it is about; else null, and the menu
+  // closes itself.
+  menuOf(n) {
+    const m = this.menu, s = m ? this.sides[m.side] : null;
+    return m && m.n === n && s.path === m.top && s.on === m.on ? m : null;
+  }
+
+  // The menu `n` chose a row: { verb, how, what }, done once its popup has gone. False when
+  // the menu is no longer this window's.
+  chose(n, choice) {
+    const m = this.menuOf(n);
+    if (!m) return false;
+    m.choice = choice;
+    m.chosenAt = Date.now();
+    return true;
+  }
+
+  // The menu's popup went, however it was closed: what it chose, if anything, is done now.
+  menuGone(n) {
+    const m = this.menu;
+    if (m?.n !== n) return;
+    this.menu = null;
+    m.answer(m.choice ?? null);
+  }
+
+  // The open menu closes: its side went elsewhere, a copy or a drag started, or the window goes.
+  dismiss() {
+    const m = this.menu;
+    if (!m) return;
+    this.menu = null;
+    m.answer(null);
+    closeOverlay(m.overlay);
+  }
+
+  // A press on this window while a menu is open, which Herdr closes at a press beside it, giving
+  // the keyboard to the pane as it goes. The window takes the keyboard at once, a field that
+  // the press is for after it, and notes that a press said where the keyboard goes, so that
+  // the popup's going takes nothing back later (perform()).
+  pressing() {
+    const m = this.menu;
+    if (!m) return;
+    m.pressed = true;
+    this.handle.focus();
+  }
+
+  // Side i goes to another folder or machine: a menu about it closes, and a name field there goes.
+  leaving(i, cx) {
+    if (this.menu?.side === i) this.dismiss();
+    if (this.naming?.side === i && !this.naming.busy) this.unname(cx);
+  }
+
+  // A thing's place among the ones scripts are at work on: its machine and its path.
+  spot(on, path) {
+    return `${on ?? ""}\n${path}`;
+  }
+
+  // Whether a script is at work on `path` of machine `on`, on a folder it is in, or inside it.
+  busyNear(on, path) {
+    for (const k of this.busy.keys()) {
+      const at = k.indexOf("\n"), p = k.slice(at + 1);
+      if ((k.slice(0, at) || null) === on && (within(path, p) || within(p, path))) return true;
+    }
+    return false;
+  }
+
+  // What a menu chose, done here once its popup has gone, if its side still shows the folder it
+  // is about. The keyboard comes back to the window first, unless a name field is to take it,
+  // or the menu went without a choice at a press that said where it goes.
+  async perform(rec, choice, cx) {
+    const s = this.sides[rec.side], v = choice?.verb;
+    const there = s.path === rec.top && s.on === rec.on;
+    const field = there && (v === "file" || v === "folder" || v === "rename");
+    if (!this.menu && !field && (choice || !rec.pressed)) this.handle.focus();
+    if (!choice || !there) return;
+    if (field) this.name(rec, v, cx);
+    else if (v === "into") this.go(rec.side, s.on, rec.path, cx);
+    else if (v === "show") await this.showIn(rec);
+    else if (v === "send") this.sendFrom(rec, cx);
+    else if (v === "delete") await this.remove(rec, choice, cx);
+  }
+
+  // The menu's copy to the other side: the arrow pressed, as a first press, so that it never
+  // replaces anything: with a name already there the arrow turns red and waits for a press of
+  // its own. Only while what is picked is what the menu was about.
+  sendFrom(rec, cx) {
+    const s = this.sides[rec.side], names = rec.items.map((x) => x.name);
+    if (s.picked.size !== names.length || names.some((x) => !s.picked.has(x))) return;
+    this.armed = 0;
+    this.send(cx);
+  }
+
+  // Shows the menu's thing in the system's file manager, picked in its folder, or the side's
+  // folder opened. This computer's only.
+  async showIn(rec) {
+    if (rec.on !== null || !LOCAL.show) return;
+    const one = rec.kind !== "top";
+    let r;
+    try {
+      r = LOCAL.show === "open" ? await exec("open", one ? ["-R", rec.path] : [rec.path])
+        : LOCAL.show === "explorer" ? await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", psShow(rec.path, one)])
+        : await exec("sh", ["-c", shShow(fileUri(rec.path), one ? rec.top : rec.path, one), "glyph"]);
+    } catch (e) {
+      r = { code: -1, stderr: String(e?.message ?? e) };
+    }
+    if (r.code !== 0) notify({ title: `${rec.name} can't be shown`, body: reason(r.stderr) || "The file manager did not take it.", level: "warning" });
+  }
+
+  // A name field opens, with the keyboard: in place of the row's name for a rename, the part
+  // before the last dot picked, or as a row of its own on top of the side's list for a new
+  // file or folder, which is made in the folder the side shows. A find there goes first.
+  name(rec, verb, cx) {
+    const i = rec.side, s = this.sides[i];
+    if (verb === "rename") {
+      const k = this.view(i).rows.findIndex((e) => e.name === rec.name);
+      if (!inside(rec.rel) || (rec.kind !== "file" && rec.kind !== "dir") || k < 0) {
+        this.handle.focus();
+        return;
+      }
+      this.naming = { side: i, verb, on: s.on, top: s.path, name: rec.name, path: rec.path, dir: rec.kind === "dir", since: Date.now(), bad: false, busy: false };
+      this.namer.set_value(rec.name);
+      this.namer.set_selected_range({ start: 0, end: stem(rec.name, rec.kind === "dir") });
+      s.scroll.scroll_to_item(k);
+    } else {
+      if (s.find || s.finding) this.clear(i, cx, true);
+      this.naming = { side: i, verb, on: s.on, top: s.path, kind: verb === "folder" ? "d" : "f", since: Date.now(), bad: false, busy: false };
+      this.namer.set_value("");
+      s.scroll.scroll_to_item(0);
+    }
+    this.last = i;
+    this.grab(cx);
+    cx.notify();
+  }
+
+  // The name field takes the keyboard, and again a moment later if the popup that went gave it
+  // to the pane after that.
+  grab(cx) {
+    const n = this.naming;
+    this.namer.focus();
+    for (const ms of [120, 400]) {
+      cx.timer.after(ms, () => {
+        if (this.naming === n && n && !n.busy && this.keyboard?.kind !== "name") this.namer.focus();
+      });
+    }
+  }
+
+  // The name field goes, and what was typed with it: Esc, an empty or unchanged name, or a
+  // click elsewhere. Not while what was typed is being made. The window takes the keyboard
+  // back, unless another field has it.
+  unname(cx) {
+    if (!this.naming || this.naming.busy) return;
+    this.naming = null;
+    if (!this.keyboard || this.keyboard.kind === "name") this.handle.focus();
+    cx?.notify();
+  }
+
+  // Enter in the name field. A name that can't be one, or that the side's folder already has as
+  // it was last read, leaves the field open in peach with a notice, and nothing is run. Else the
+  // script makes or renames, and it alone decides: it refuses a name that is there by then.
+  named(cx) {
+    const n = this.naming;
+    if (!n || n.busy) return;
+    const s = this.sides[n.side];
+    if (s.on !== n.on || s.path !== n.top) return this.unname(cx);
+    const windows = Boolean(drive(n.top));
+    const said = nameProblem(this.namer.value(), { windows, nested: n.verb !== "rename" });
+    if (said.empty || (n.verb === "rename" && said.name === n.name)) return this.unname(cx);
+    const refuse = (title) => {
+      n.bad = true;
+      notify({ title, level: "warning" });
+      this.namer.focus();
+      cx.notify();
+    };
+    if (said.why) return refuse(said.why);
+    // A Mac's disk and Windows' take two names that differ only in case for one.
+    const fold = windows || (n.on === null && win()?.platform === "macos");
+    const same = (a, b) => (fold ? a.toLowerCase() === b.toLowerCase() : a === b);
+    if (n.verb === "rename") {
+      if (s.entries.some((e) => same(e.name, said.name) && e.name !== n.name)) return refuse(`${said.name} is already there`);
+      return this.renameTo(n, said.name, cx);
+    }
+    const first = s.entries.find((e) => same(e.name, said.parts[0]));
+    if (first && said.parts.length === 1) return refuse(`${said.parts[0]} is already there`);
+    if (first && !first.dir) return refuse(`${said.parts[0]} is a file, so nothing can be made in it`);
+    this.make(n, said.parts, cx);
+  }
+
+  // Makes what the name field holds, in the side's folder. What it made there (the first
+  // folder on the way, or the thing itself) is then picked alone and brought into sight.
+  make(n, parts, cx) {
+    const rel = parts.join("/");
+    if (!inside(rel)) return;
+    n.busy = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await runChange(n.on, n.top, shMake(n.top, rel, n.kind), psMake(n.top, rel, n.kind));
+      n.busy = false;
+      const s = this.sides[n.side], still = this.naming === n;
+      if (r.code === 0) {
+        if (still) this.naming = null;
+        if (s.on === n.on && s.path === n.top) s.landing = parts[0];
+      } else if (r.code === 5 && still) {
+        n.bad = true;
+        notify({ title: r.said || `${parts[parts.length - 1]} is already there`, level: "warning" });
+        this.namer.focus();
+      } else {
+        if (still) this.naming = null;
+        notify({ title: `${parts[parts.length - 1]} could not be made`, body: r.said, level: "warning" });
+      }
+      if (still && this.naming !== n && (!this.keyboard || this.keyboard.kind === "name")) this.handle.focus();
+      this.after(n.on, n.top, cx);
+      cx.notify();
+    });
+  }
+
+  // Renames the row the name field is on, unless a copy under way uses it. Afterwards the new
+  // name is picked alone and in sight, and a side that showed a folder inside what was renamed
+  // shows it under its new name.
+  renameTo(n, name, cx) {
+    if (!inside(n.name) || this.busyNear(n.on, n.path)) return;
+    const now = join(n.top, name), at = this.spot(n.on, n.path);
+    // The same thing under another case of its name is no other thing to the script.
+    const same = name.toLowerCase() === n.name.toLowerCase();
+    n.busy = true;
+    this.busy.set(at, "rename");
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const [used] = await using(n.on, [n.path]);
+      const r = used ? null : await runChange(n.on, n.top, shRename(n.top, n.name, name, same), psRename(n.top, n.name, name, same));
+      n.busy = false;
+      this.busy.delete(at);
+      const s = this.sides[n.side], still = this.naming === n;
+      if (r?.code === 0) {
+        if (still) this.naming = null;
+        if (s.on === n.on && s.path === n.top) {
+          s.picked.delete(n.name);
+          s.landing = name;
+        }
+      } else if (r?.code === 5 && still) {
+        n.bad = true;
+        notify({ title: r.said || `${name} is already there`, level: "warning" });
+        this.namer.focus();
+      } else {
+        if (still) this.naming = null;
+        notify(used ? { title: `${n.name} is not renamed`, body: `${inUse(used).label}.`, level: "warning" }
+          : { title: r.code === 4 ? `${n.name} is not there any more` : `${n.name} could not be renamed`, body: r.code === 4 ? "Nothing was renamed." : r.said, level: "warning" });
+      }
+      if (still && this.naming !== n && (!this.keyboard || this.keyboard.kind === "name")) this.handle.focus();
+      this.after(n.on, n.top, cx, r?.code === 0 ? [n.path] : [], r?.code === 0 ? now : null);
+      cx.notify();
+    });
+  }
+
+  // Delete, chosen twice: what the red row said (`how`), on what the menu found each thing to
+  // be (`what`: one kind, or one for each of several). Never the folder on show, a home, a
+  // drive's top or "/", and nothing a copy under way uses: each of those stays as it is, and
+  // the notice says so. One notice says what did not go.
+  async remove(rec, choice, cx) {
+    const s = this.sides[rec.side];
+    const kinds = Array.isArray(choice.what) ? choice.what : [choice.what];
+    const items = rec.items.map((x, k) => ({ ...x, what: kinds[k] ?? null }));
+    const can = (x) => ["l", "d", "f"].includes(x.what);
+    if (choice.how === "none" || !items.some(can)) return this.after(rec.on, rec.top, cx);
+    if (items.some((x) => this.busyNear(rec.on, x.path))) return;
+    for (const x of items) {
+      if (can(x) && (!inside(x.rel) || isHome(x.path, rec.home) || drive(x.path) === x.path || x.path === "/")) x.what = { why: "it is a home or the top of a disk" };
+    }
+    const at = items.map((x) => this.spot(rec.on, x.path));
+    for (const k of at) this.busy.set(k, "delete");
+    // What is being removed is picked no more: the arrow does not offer it.
+    if (s.on === rec.on && s.path === rec.top) {
+      for (const x of items) s.picked.delete(x.name);
+      this.armed = 0;
+      this.guard();
+    }
+    cx.notify();
+    const used = await using(rec.on, items.map((x) => x.path));
+    items.forEach((x, k) => { if (used[k] && can(x)) x.what = inUse(used[k]); });
+    // A big folder takes a while to remove: as long as Herdr lets a program run.
+    const results = await removeMany(rec.on, rec.top, choice.how, items.map((x) => ({ rel: x.rel, what: x.what })));
+    for (const k of at) this.busy.delete(k);
+    const said = removedNotice(items, results);
+    if (said) notify(said);
+    this.after(rec.on, rec.top, cx, items.filter((_x, k) => results[k]?.code === 0 || results[k]?.code === 9).map((x) => x.path));
+    cx.notify();
+  }
+
+  // After a change in folder `top` of machine `on`: every side on that folder is read again in
+  // place, and keeps what is picked there as far as it is still there. A side on a folder
+  // inside something renamed (`gone`, its old path, and `now`, its new one) follows it under
+  // its new name; one inside something removed is read again, and says it can't be.
+  after(on, top, cx, gone = [], now = null) {
+    this.sides.forEach((s, j) => {
+      if (s.on !== on) return;
+      const under = gone.find((g) => within(s.path, g));
+      if (under && now !== null) {
+        s.path = now + s.path.slice(under.length);
+        s.again = true;
+        this.load(j, cx, true);
+      } else if (under) {
+        s.picked.clear();
+        s.anchor = null;
+        this.load(j, cx);
+      } else if (within(s.path, top) && within(top, s.path)) {
+        s.again = true;
+        this.load(j, cx, true);
+      }
+    });
+  }
+
+  // A name just made or given on side i (`landing`), once the side has read it: picked alone,
+  // with the other side letting go, and scrolled into sight. A find that would hide it goes,
+  // and past the rows a side draws, its name goes in the find box, as for a file's path typed.
+  bring(i, cx) {
+    const s = this.sides[i], name = s.landing;
+    if (!name || !s.entries.some((e) => e.name === name)) return;
+    s.landing = null;
+    const other = this.sides[1 - i];
+    other.picked.clear();
+    other.anchor = null;
+    s.picked.clear();
+    s.picked.add(name);
+    s.anchor = name;
+    this.armed = 0;
+    const shown = () => this.view(i).rows.findIndex((e) => e.name === name);
+    if (shown() < 0) this.clear(i, cx);
+    if (shown() < 0 && words(name).length) this.seek(i, name, cx);
+    if (shown() >= 0) s.scroll.scroll_to_item(shown());
+    this.guard();
+  }
+
+  render(cx) {
+    this.act(cx);
     const t = theme();
     const p = props() ?? {};
     const m = model(this.machines.filter((k) => !k.temporary));
@@ -1008,8 +1502,10 @@ export class Transfer {
     const carry = held?.kind === "carry" && plan?.from === held.side ? held : null;
     // Where they, or files dragged in from outside the app, would land if let go now.
     const aim = this.aim();
-    // A press on a control is its own: it does not move the window, and ends any hold.
+    // A press on a control is its own: it does not move the window, and ends any hold. One
+    // while a menu is open gives the window the keyboard (pressing()).
     const mine = (_e, cx) => {
+      this.pressing();
       this.hold = null;
       this.down = true;
       cx.stop_propagation();
@@ -1102,8 +1598,16 @@ export class Transfer {
           .child(Input.new(s.address).flex_1().h_full().text_size(12).text_color(t.foreground));
       }
       return box.border_color(alpha(t.border, "00")).hover((x) => x.border_color(t.border))
+        // A right-click: the menu of the folder on show. What is picked stays as it is.
+        .on_mouse_down("right", (ev, cx) => {
+          this.pressing();
+          cx.stop_propagation();
+          this.menuAt(i, { kind: "top", from: "way", at: ev?.position }, cx);
+        })
         .child(crumbs(i))
-        .child(div().id(`type${i}`).flex_1().h_full().cursor_text().tooltip("Type a path")
+        // Its hover words go while a menu is open: Herdr keeps a tooltip drawn, over the menu
+        // too, until the pointer moves, unless its element is drawn without it.
+        .child(div().id(`type${i}`).flex_1().h_full().cursor_text().when(!this.menu, (el) => el.tooltip("Type a path"))
           .on_mouse_down("left", own(i))
           .on_click((_e, cx) => this.edit(i, s.path || s.home, cx, true)));
     };
@@ -1159,6 +1663,26 @@ export class Transfer {
       // Let go now, what is carried or dragged in would land in this side's folder.
       const aimed = aim?.side === i && aim.into === null;
       const ink = aimed && carry && armed ? red : t.accent;
+      // A menu open on this side: the rows it is about keep an accent outline, and for the
+      // folder on show itself the list's border takes the accent.
+      const menu = this.menu?.side === i ? this.menu : null;
+      const about = menu && menu.kind !== "top" ? new Set(menu.items.map((x) => x.name)) : null;
+      // A row a script is at work on is faint, turns in place of its icon and takes no action.
+      const working = this.busy.size ? (name) => this.busyNear(s.on, join(s.path, name)) : () => false;
+      // A name being typed: a new thing's in a row on top of the list, a rename in its own row.
+      // The field is in an accent border, peach after a name that can't be one, with a
+      // turning mark while it is being made. A press in it is its own.
+      const naming = this.naming?.side === i && this.naming.on === s.on && this.naming.top === s.path ? this.naming : null;
+      const field = () => h_flex().id("namer").flex_1().min_w(0).h(22).px(5).items_center().rounded(5).border_1().bg(t.background)
+        .border_color(naming.bad ? t.blocked : t.accent)
+        .on_mouse_down("left", (_e, cx) => {
+          this.pressing();
+          cx.stop_propagation();
+          this.down = true;
+          this.namer.focus();
+        })
+        .child(Input.new(this.namer).flex_1().h_full().text_size(12.5).text_color(t.foreground))
+        .when(naming.busy, (el) => el.child(svg(ICON("ring")).size(12).flex_none().text_color(t.working).spin(1300)));
       const row = (e, k) => {
         const on = s.picked.has(e.name);
         // A picked name that is already here: this is what the copy would replace.
@@ -1167,20 +1691,30 @@ export class Transfer {
         const into = aim?.side === i && aim.into === e.name;
         // With something typed in the find box, the first row found is the one Enter takes.
         const first = v.finding && k === 0;
-        const edge = hit || into || first;
+        const marked = Boolean(about?.has(e.name));
+        const busy = working(e.name), renaming = naming?.verb === "rename" && naming.name === e.name;
+        const edge = hit || into || first || marked;
         const open = (_e, cx) => this.go(i, s.on, join(s.path, e.name), cx);
         const letters = hit && armed ? red : on || !e.name.startsWith(".") ? t.foreground : t.dim;
-        return h_flex().id(`e${i}-${e.name}`).h(26).flex_none().pl(edge ? 6 : 7).pr(edge ? 2 : 3).gap(7).items_center().rounded(7).cursor_pointer()
-          .when(on, (el) => el.bg(alpha(t.accent, "33")))
-          .when(hit && !armed && !into, (el) => el.border_1().border_dashed().border_color(t.muted))
-          .when(hit && armed && !into, (el) => el.border_1().border_color(alpha(red, "00")).bg(alpha(red, "33")))
-          .when(into, (el) => el.border_1().border_color(t.accent).bg(mix(t.background, t.accent, 0.15)))
-          .when(first && !hit && !into, (el) => el.border_1().border_color(t.input))
-          .when(!on && !hit && !held, (el) => el.hover((x) => x.bg(t.hover)))
-          // The rows being carried stay in their place, faint.
-          .when(on && Boolean(carry), (el) => el.opacity(0.5).cursor_grabbing())
-          .on_mouse_down("left", (ev, cx) => {
+        // A row is built with as few calls as it needs: up to 150 a side are built at each draw,
+        // and a draw has 50 ms. So what only some rows have is added by an `if`.
+        let el = h_flex().id(`e${i}-${e.name}`).h(26).flex_none().pl(edge ? 6 : 7).pr(edge ? 2 : 3).gap(7).items_center().rounded(7).cursor_pointer();
+        if (on) el = el.bg(alpha(t.accent, "33"));
+        if (into) el = el.border_1().border_color(t.accent).bg(mix(t.background, t.accent, 0.15));
+        else if (hit && armed) el = el.border_1().border_color(alpha(red, "00")).bg(alpha(red, "33"));
+        else if (hit) el = el.border_1().border_dashed().border_color(t.muted);
+        else if (marked) el = el.border_1().border_color(t.accent);
+        else if (first) el = el.border_1().border_color(t.input);
+        if (!on && !hit && !held && !busy && !renaming) el = el.hover((x) => x.bg(t.hover));
+        // The rows being carried stay in their place, faint.
+        if (on && carry) el = el.opacity(0.5).cursor_grabbing();
+        if (busy) el = el.opacity(0.6);
+        el = el.on_mouse_move((ev, cx) => this.move(i, e.name, ev, cx))
+          .on_mouse_up("left", (_e, cx) => this.up(i, e.name, cx));
+        if (!busy && !renaming) {
+          el = el.on_mouse_down("left", (ev, cx) => {
             cx.stop_propagation();
+            this.pressing();
             this.down = true;
             // Typing after a press here goes to this side, whichever field had the keyboard.
             this.last = i;
@@ -1190,21 +1724,29 @@ export class Transfer {
               if (e.dir) open(ev, cx);
             } else this.press(i, e.name, ev, cx);
           })
-          .on_mouse_move((ev, cx) => this.move(i, e.name, ev, cx))
-          .on_mouse_up("left", (_e, cx) => this.up(i, e.name, cx))
-          // Files from outside the app dropped here go into this folder. The row takes the
-          // drop, so the side around it does not hear it.
-          .when(e.dir, (el) => el.on_drop((ev, cx) => this.drop(i, ev.paths, cx, e.name)))
-          .child(svg(ICON(e.dir ? "folder" : "file")).size(14).flex_none().text_color(into ? t.accent : hit && armed ? red : e.dir ? t.muted : t.dim))
+            // A right-click: the menu of this row, or of all that are picked with it.
+            .on_mouse_down("right", (ev, cx) => {
+              cx.stop_propagation();
+              this.pressing();
+              this.menuAt(i, { kind: e.dir ? "dir" : "file", name: e.name, from: "list", at: ev?.position }, cx);
+            });
+        }
+        // Files from outside the app dropped here go into this folder. The row takes the drop,
+        // so the side around it does not hear it. A busy row lets it go.
+        if (e.dir) el = el.on_drop((ev, cx) => { if (!working(e.name)) this.drop(i, ev.paths, cx, e.name); });
+        el = el.child(busy && !renaming ? svg(ICON("ring")).size(14).flex_none().text_color(t.working).spin(1300)
+          : svg(ICON(e.dir ? "folder" : "file")).size(14).flex_none().text_color(into || renaming ? t.accent : hit && armed ? red : e.dir ? t.muted : t.dim))
           // A name found by what was typed: the letters found are in the accent. The letters
           // are runs of their own, and the last run is cut short when the name is too long.
-          .child(v.finding
-            ? h_flex().flex_1().min_w(0).overflow_x_hidden().text_size(12.5).text_color(letters)
-              .children(v.runs.get(e.name).map((r, n, all) => (n < all.length - 1 ? div().flex_none() : div().min_w(0).flex_shrink(1).truncate()).child(r.text)
-                .when(r.hit && !(hit && armed), (el) => el.text_color(t.accent))))
-            : div().flex_1().min_w(0).truncate().text_size(12.5).text_color(letters).child(e.name))
-          .when(e.size !== null, (el) => el.child(div().flex_none().pr(5).text_size(11).text_color(t.dim).child(bytes(e.size))))
-          .when(e.dir, (el) => el.child(div().id(`in${i}-${e.name}`).flex_none().size(20).rounded(6).flex().items_center().justify_center()
+          .child(renaming ? field()
+            : v.finding
+              ? h_flex().flex_1().min_w(0).overflow_x_hidden().text_size(12.5).text_color(letters)
+                .children(v.runs.get(e.name).map((r, n, all) => (n < all.length - 1 ? div().flex_none() : div().min_w(0).flex_shrink(1).truncate()).child(r.text)
+                  .when(r.hit && !(hit && armed), (el) => el.text_color(t.accent))))
+              : div().flex_1().min_w(0).truncate().text_size(12.5).text_color(letters).child(e.name));
+        if (e.size !== null && !renaming) el = el.child(div().flex_none().pr(5).text_size(11).text_color(t.dim).child(bytes(e.size)));
+        if (e.dir && !renaming && !busy) {
+          el = el.child(div().id(`in${i}-${e.name}`).flex_none().size(20).rounded(6).flex().items_center().justify_center()
             .text_color(t.dim).hover((x) => x.bg(t.input).text_color(t.foreground))
             .tooltip("Open")
             .on_mouse_down("left", (ev, cx) => {
@@ -1212,15 +1754,35 @@ export class Transfer {
               this.handle.focus();
             })
             .on_click(open)
-            .child(svg(ICON("chevron-right")).size(10))));
+            .child(svg(ICON("chevron-right")).size(10)));
+        }
+        return el;
       };
       const note = (ink, words) => div().flex_none().p(8).text_size(12).text_color(ink).child(words);
+      // A new file or folder being named stands on top of the list, with its icon in the accent.
+      const fresh = naming && naming.verb !== "rename" ? h_flex().id(`naming${i}`).h(26).flex_none().pl(7).pr(3).gap(7).items_center()
+        .child(svg(ICON(naming.kind === "d" ? "folder" : "file")).size(14).flex_none().text_color(t.accent))
+        .child(field()) : null;
       return v_flex().id(`list${i}`).flex_1().min_h(0).p(4).gap(1).rounded(10).border_1()
         .bg(aimed ? mix(t.background, ink, 0.1) : t.background)
-        .border_color(aimed ? alpha(ink, "ff") : taking ? alpha(armed ? red : t.accent, "99") : t.border)
+        .border_color(aimed ? alpha(ink, "ff") : taking ? alpha(armed ? red : t.accent, "99") : menu?.kind === "top" ? t.accent : t.border)
         .overflow_y_scrollbar().track_scroll(s.scroll)
         // The button coming up between the rows is heard here too, as Herdr's own lists hear it.
         .on_mouse_up("left", (_e, cx) => this.up(i, null, cx))
+        // A right-click beside the rows: the menu of the folder on show, and what is picked on
+        // this side is let go, as a left press there lets go. On the way down it stays.
+        .on_mouse_down("right", (ev, cx) => {
+          cx.stop_propagation();
+          this.pressing();
+          if (s.picked.size) {
+            s.picked.clear();
+            s.anchor = null;
+            this.armed = 0;
+            this.guard();
+          }
+          this.menuAt(i, { kind: "top", from: "list", at: ev?.position }, cx);
+        })
+        .when(Boolean(fresh), (el) => el.child(fresh))
         .children(v.rows.map(row))
         .when(s.loading && !s.entries.length, (el) => el.child(h_flex().flex_none().h(40).justify_center()
           .child(svg(ICON("ring")).size(16).flex_none().text_color(t.working).spin(1300))))
@@ -1234,6 +1796,7 @@ export class Transfer {
         // the window the keyboard back, as a press on a row does.
         .child(div().id(`blank${i}`).flex_1().min_h(0).on_mouse_down("left", (ev, cx) => {
           cx.stop_propagation();
+          this.pressing();
           this.down = true;
           this.last = i;
           this.handle.focus();
@@ -1377,9 +1940,18 @@ export class Transfer {
       .on_mouse_up("left", (_e, cx) => this.up(null, null, cx))
       // A press that no control kept, which moves the window, and a press anywhere else in
       // Herdr's window: a move with the button down is then no drag from outside the app.
-      // The press goes on, so that the window can still be moved.
-      .on_mouse_down("left", () => { this.down = true; })
-      .on_mouse_down_out(() => { this.down = true; })
+      // The press goes on, so that the window can still be moved. With a menu open, a press
+      // here gives the window the keyboard, and one elsewhere leaves it where that press put
+      // it (pressing(), perform()); the menu's own presses are its own (filemenu.js).
+      .on_mouse_down("left", () => {
+        this.down = true;
+        this.pressing();
+      })
+      .on_mouse_down("right", () => this.pressing())
+      .on_mouse_down_out(() => {
+        this.down = true;
+        if (this.menu) this.menu.pressed = true;
+      })
       .when(Boolean(carry), (el) => el.cursor_grabbing())
       // The head: the window is dragged by it, or by any other spot that is not a control.
       .child(h_flex().flex_none().h(40).pl(14).pr(7).gap(8).items_center()
