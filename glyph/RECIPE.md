@@ -60,6 +60,11 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - A file on show takes the panel's lower half, under the tree: a 32px head with its icon, its name and letter in git's color, and three buttons (copy its path, the whole panel, close), then its text in the terminal's font at 12px, with line numbers and colors. The copy button wears a tick for 1.5 s after it copied.
 - Loading is a turning ring, in place of a folder's chevron while it is read. An empty folder reads "Empty", one that can't be read says why in one peach line, and "No folder" stands for a pane with none.
 - Files dragged in from outside the app light the folder they would land in: its row takes a 1px accent outline and the accent at 15%, or for the folder on show the whole tree takes an accent border and the accent at 10%.
+- A right-click opens a menu 260px wide at the pointer, drawn as a tab's menu is: a 31px row for each choice, with a 14px icon and a few words. New file and New folder come first. Under a rule come, for a file, Rename, Copy path, Copy relative path and Show in Finder (Show in Explorer on Windows, Show in file manager on Linux). A folder has Go into it before Rename, and no relative path. Delete is last, under another rule. The tree's empty part and the way down have New file, New folder, Copy path and Show in Finder.
+- While its menu is open, the row it is about keeps a 1px outline in the accent. For the menu of the folder on show, the tree's border takes the accent.
+- Delete chosen once turns its row red, the red at 20% behind it, and makes it say what the second choice does: "Again to move it to the Trash", "Again to move it to the Recycle Bin", "Again to delete it for good" (", and all that is in it" for a folder, on two lines), "Again to remove the link", or "It is not there any more". Until the panel has looked at the row, its icon is a turning ring.
+- A name being typed is a field with an accent border: in a row of its own, first in the folder it will be made in, behind a file's or a folder's icon in the accent, or in place of the name for a rename. After a name that can't be one, or is already there, the border is peach.
+- A row a script is at work on is drawn at 60%, with a turning ring in place of its icon.
 
 **Empty page**
 
@@ -255,6 +260,26 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - A folder the panel goes to is read at once, with git's state, whether Herdr's window is in front or not, and so is the folder on show when the panel comes back on show.
 - It notices changes by itself: a watch on the folder on show, on this computer, and a look every 10 s while Herdr's window is in front, the panel on show. A copy that starts or ends is a change too.
 
+**Changing files in the Files panel**
+
+- Right-click a file's row, a folder's row, a file found by name, the tree's empty part or the way down for its menu ("Files panel" above). ↑ and ↓ move, and Enter or a click does what the row says. Esc, or a click beside the menu, closes it. On a Mac a Ctrl-click is a right-click.
+- The menu is about the row it opened on, by its path: when the tree is read again meanwhile and rows move, it still acts on that one. It closes when the panel goes to another folder, or out of sight.
+- New file and New folder put a field in the folder they make in: the folder of a file's row, the folder of a folder's row, else the folder on show. That folder opens first, and the field has the keyboard. Enter makes it. Esc, Enter with nothing typed, or a click elsewhere gives up.
+- A name with `/` in it (`notes/today.md`) makes the folders on the way that are not there. A path that leads out of the folder is refused: `..`, a leading `/`, a drive (`C:`), or `~` first. If what is at the end can't be made, the folders made on the way are taken away again.
+- A new file or folder is then the row the arrows are on, in sight, with the folders down to it open.
+- Rename turns the row's name into a field holding it, with the part before the last dot picked (the whole name of a folder). Enter renames. Esc, Enter on the name unchanged or with nothing typed gives up.
+- Afterwards the tree is as it was but for the name: a folder that was open stays open, with what was open inside it, and a file on show stays on show under its new name.
+- A name that is already there, or that can't be a name, leaves the field open in peach with a one-line notice, and nothing is made or renamed. On a Mac's or a Windows disk a new case of the same name (`readme.md` to `README.md`) is a rename, not a name already there.
+- Delete takes two choices. The first turns its row red and says what the second will do. Moving off it with the arrows takes it back.
+  - On this computer a file or a folder goes to the system's trash, where there is one that asks nobody anything: the Trash on a Mac (macOS 15 or later) and on Linux (gio), the Recycle Bin on Windows. It can be put back from there.
+  - On another machine, or on a computer without such a trash, it is deleted for good, and the red row says so.
+  - A link is removed as a link, and what it points at stays, wherever it is.
+  - The row goes, and so does the preview of the file, or of a file inside the folder. What was open under the folder is forgotten.
+- Copy path puts the whole path on the clipboard, as its system writes it. Copy relative path puts the way down from the folder on show. Show in Finder opens the folder with the row picked in it, or the folder on show itself for its own menu. Go into it does what a double-click on the folder does.
+- While its script runs, a row takes no click and no menu.
+- When something fails, one notice says why in the system's own words, and the folder is read again so the tree shows what is there. After every change the folder is read again at once.
+- No key deletes or renames: F2 is the tab's rename, and nothing destructive comes from a single key, click, drag or drop.
+
 **Moving files**
 
 - The transfer button in the bar, or ⇧⌘T, opens the transfer window, and closes it when it is on show. Its left side opens at the shown tab's folder. Its right side opens where it was left. The first time, that is the home of the first other machine in reach when the left side is on this computer, and this computer's home otherwise.
@@ -326,12 +351,12 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 **Mod**
 
 - `mods/glyph/`, whose `mod.json` is `{ "place": "none", "title": "Glyph" }`.
-- `main.js` picks a part from `props().role`: `rail.js`, `bar.js`, `pane.js`, `files.js` (the Files panel), `menu.js` (a popup the mod opens for a tab), `goto.js` (the Go-to list, a popup the bar opens), `wants.js` (the list of the tabs that need you or that finished, a popup the bell and the tick open), `history.js` (the list of closed projects, a popup the rail and the bar open) or `blank.js` (a project's empty page, as a tab's only pane).
+- `main.js` picks a part from `props().role`: `rail.js`, `bar.js`, `pane.js`, `files.js` (the Files panel), `menu.js` (a popup the mod opens for a tab), `filemenu.js` (the Files panel's right-click menu, and the scripts its rows run), `goto.js` (the Go-to list, a popup the bar opens), `wants.js` (the list of the tabs that need you or that finished, a popup the bell and the tick open), `history.js` (the list of closed projects, a popup the rail and the bar open) or `blank.js` (a project's empty page, as a tab's only pane).
 - A part's repeating timers end with its copy: `main.js` ends them when Herdr calls the copy's `close()`, as a popup closes or another layout is shown (`repeat()` in `data.js`). The transfer window's are its own.
 - `data.js` shapes Herdr's lists into machines, projects and tabs. `ui.js` draws the tile, the orb, the bead and the icon button.
 - `transfer.js` is the transfer window, opened as a Herdr window overlay with props `{ "role": "transfer" }`. `copy.js` reads folders, starts, lists and ends copies, and finds out whether one machine can log in to another. `find.js` matches names against what is typed in a find box, and ranks them.
 - `fonts/`: Nunito Sans SemiBold and Bold, for Linux and Windows, as they come from `github.com/googlefonts/NunitoSans`, with their license beside them (`OFL.txt`, the SIL Open Font License).
-- `icons/`: 39 SVGs on a 24px grid with round strokes, drawn in `currentColor`. Program logos are Herdr's own, from `icons/` in Herdr's home (`~/.config/herdr-app`).
+- `icons/`: 43 SVGs on a 24px grid with round strokes, drawn in `currentColor`. Program logos are Herdr's own, from `icons/` in Herdr's home (`~/.config/herdr-app`).
 
 **From Herdr**
 
@@ -359,6 +384,10 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - The Files panel reads a folder with the reader the transfer window uses, through Herdr's `exec` on the machine on show. On a Windows computer or machine without `sh` it runs `powershell -NoProfile -NonInteractive -Command` with a script that prints the folder the same way.
 - Every git it runs starts with `--no-optional-locks -c core.fsmonitor=false`, in the folder on show. For git's state that is `rev-parse --show-prefix`, then `status --porcelain=v1 -z --no-renames --untracked-files=all -- .`. Its find runs `ls-files -z --cached --others --exclude-standard`, else `find . -name .git -prune -o -name node_modules -prune -o -type f -print | head -n 5001` through `sh`.
 - It reads a file on show with Herdr's `readTextFile`, and watches the folder on show with `watchFolder`.
+- Its menu changes files with a script run through Herdr's `exec` on the machine on show: `sh -c` on a Unix machine, and `powershell -NoProfile -NonInteractive -Command` on a Windows one, whether it has Git's sh or not. The folder on show and the way down are set inside the script. Before Delete's words show, a script looks at what the row is now.
+  - In `sh`: `mkdir` for each folder on the way, `: >` with `set -C` for a file, `mv` for a rename, `rm` or `rm -r` for good, `/usr/bin/trash -s` on a Mac and `gio trash` on Linux.
+  - In PowerShell: .NET's `CreateDirectory`, `File.Open` with `CreateNew`, `File.Move` and `Directory.Move`, `File.Delete` and `Directory.Delete`, and for the Recycle Bin `Microsoft.VisualBasic.FileIO.FileSystem`'s `DeleteFile` and `DeleteDirectory`, after which it reads the bin's own record of what it took.
+- On this computer it asks once which of `/usr/bin/trash`, `gio`, `gdbus` and `xdg-open` there are. Show in Finder runs `open -R` on a Mac, asks the file manager on the session's bus with `gdbus` on Linux (`org.freedesktop.FileManager1`), else runs `xdg-open` on the folder, and on Windows asks the running Explorer through its `Shell.Application` object.
 - The mod opens no connection of its own. scp connects to your machines over ssh with your keys, and reads and writes the files you pick. In a direct copy, scp on one of your machines connects to the other with the password you typed. Besides that the mod reads the names and sizes in the folders you browse, the host keys in your known-hosts files, and no other file outside Herdr's home.
 - The password is kept in the window's memory until scp's last prompt has it, or the window closes. It is in no shared value, no `localStorage` and no file.
 
@@ -585,6 +614,25 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - Files dragged in from outside the app light where they would land the way the transfer window lights them, and the light goes the same way: 1.5 s after nothing more was heard of the drag, 5 s on Linux.
 - On Linux F5 sent by xdotool reached the panel with Alt held. F5 is the one key the panel and the transfer window take with Alt.
 
+**Changing files in the Files panel**
+
+- Where a deleted thing goes:
+  - On a Mac, `/usr/bin/trash` moves it to the Trash, as Finder does. That tool came with macOS 15: before it, Delete there is for good, and says so.
+  - On Linux, `gio trash` moves it to the Trash file managers share (`~/.local/share/Trash`, or a disk's own `.Trash-<uid>`), where a file manager or `gio trash --restore` puts it back. gio refuses some disks, `/tmp` among them on Ubuntu ("Trashing on system internal mounts is not supported"): then nothing is deleted, and the notice says so.
+  - On Windows, the Recycle Bin, through `Microsoft.VisualBasic.FileIO.FileSystem`. Windows deletes for good, and says nothing, what the bin does not take: everything, when it is asked from outside the desktop's session, and by its documentation a disk without a bin or a thing too big for it. So the script refuses outside the desktop's session, and afterwards looks for the bin's own record of the thing. Without one, the notice says it was deleted for good.
+  - Everywhere else it is deleted for good (`rm`, or .NET's delete), and the red row says so before the second choice.
+- Nothing undoes a deletion for good, a rename or a new file.
+- The red row's words come from a look at the row as the menu opens: a link, a folder or a file. The script looks again, and does nothing if that changed meanwhile.
+- A link is removed as a link (`rm`, or .NET's delete of the link), never sent to a trash, so what it points at is never touched, wherever it is.
+- Nothing is changed through a folder that is a link: the scripts check every folder on the way down, so a link can't lead a change out of the folder on show. What is inside such a folder is changed from that folder itself (Go into it).
+- The folder on show itself, a home, a drive's top and `/` are never renamed or deleted. The panel refuses them, and so do the scripts.
+- A name that is already there is never replaced. The panel checks the names it last read, and the script checks again on the disk. A file is made with `set -C` or .NET's `CreateNew`, which refuse a name that is there. A rename in `sh` checks first and then moves, so a name another program makes in between would be replaced; .NET's move refuses it then too.
+- On a Mac's disk and a Windows one, a new case of the same name is the same thing: the script is told so, and checks that the two names are one file. A folder on Windows goes by a free name on the way to its new case.
+- The menu is another copy of the mod, in a popup, and what it chooses is done by the panel once the popup has gone. Herdr gives the keyboard back to the pane as a popup goes, and a name field that took it earlier would lose it ("Mod code" in the platform doc has why the panel starts the work itself).
+- The panel looks once at what this computer has. On Linux, Show in file manager asks a file manager on the session's bus. With none it runs `xdg-open` on the folder, which a file manager started that way may not outlive: Herdr's `exec` ends what its program started. With neither, the row is not there.
+- So on Windows the panel asks the Explorer that runs already, through its `Shell.Application` object, to open the folder and pick the thing: an `explorer.exe` started by the script opened no window.
+- PowerShell changes files on Windows even where Git's sh is there. It is on every Windows, it alone reaches the Recycle Bin, and .NET refuses to replace a name in the same step that moves. Git's sh made the same changes in the same folders.
+
 **Picking and carrying rows**
 
 - The window hears every move and every release of the button in Herdr's window, wherever the pointer is, and each move says whether the button is held. That came with herdr-app 0.1.18. So a held row is followed over the rest of Herdr and back.
@@ -626,9 +674,9 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - The transfer window needs `sh`, `ls`, `scp` and `ssh` on this computer. A Mac and a Linux computer have them. Windows has `scp` and `ssh`, and `sh` and `ls` come with Git for Windows. Without them the window opens and can't list this computer's folders.
 - The rail's default must stay labelled. A rail of logos alone did not say which agent was which.
 - Only the rail shows a machine's bars. The bar, the Go-to list and the transfer window name machines without them.
-- Not built in the Files panel: renaming, deleting, creating or moving files, a right-click menu, finding by a folder's name, the rows of a deleted folder, and a watch on another machine's folders.
+- Not built in the Files panel: moving files by dragging them in the tree, undo, picking several rows, permissions, opening a file in an editor, a key for its menu, finding by a folder's name, the rows of a deleted folder, and a watch on another machine's folders.
 - Not built: git ahead and behind counts, opening a closed project with every tab it had or with what its agents were doing, moving a project to another machine or a tab to another project, a custom toast, a menu on a sub-agent's row (the peek has keep and close), and in the transfer window moving (a copy that removes the original), renaming, deleting, picking with the keyboard, carrying rows out of the window, a direct copy by key or forwarded agent, finding in the folders inside a folder, completing a path as it is typed, a path written `machine:path`, a folder on no drive (`\\server\share`), a Windows machine's drives as places (another drive is reached by its path), and reading a Windows machine's folders without an `sh`. Zoom still shows in Herdr's terminal right-click menu for a lone pane, since a layout can only replace that menu whole.
-- Built and checked on macOS, first with herdr-app 0.1.15, then 0.1.16, and since with 0.1.18. It needs 0.1.18 or later: the transfer window follows a held row with pointer events that came with that version, and the Files panel's rows are dragged as paths, which came with 0.1.17. The rail reads `checking`, which came with 0.1.16. It also ran on Linux (Ubuntu 26.04 under X11) and on Windows 11, with 0.1.18. The Files panel, built last, has run there only, not on macOS.
+- Built and checked on macOS, first with herdr-app 0.1.15, then 0.1.16, and since with 0.1.18. It needs 0.1.18 or later: the transfer window follows a held row with pointer events that came with that version, and the Files panel's rows are dragged as paths, which came with 0.1.17. The rail reads `checking`, which came with 0.1.16. It also ran on Linux (Ubuntu 26.04 under X11) and on Windows 11, with 0.1.18. The Files panel, built last, has run there, and on macOS only as far as `dev/glyph/VERIFIED.md` says: its menu, which changes files, not at all there.
 - On Linux and Windows no real agent was run. The states there came from a script that reports them to Herdr as an agent does.
 - Drawn without a graphics card, as on a virtual display, motion costs. One working tab took the app from 7% to 176% of two cores, where Herdr's own layout took 98% with the same tabs.
 - A tab's hover words can stay drawn over the menu or the list that a press on it opened, until the pointer moves.
@@ -681,6 +729,9 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - A click beside the way down shows the folder's whole path in a field. Typing another folder's path and Enter shows that folder, and the button back to this pane's folder is lit until it is pressed.
 - Dragging a file's row onto a terminal types its path there. Dropping a file from Finder on a folder's row copies it into that folder.
 - With a file made in the folder behind the panel's back, the read-again button lists it. In the transfer window, the button left of the × does the same for both sides.
+- A right-click on a file's row opens its menu at the pointer, the row outlined in the accent. New file there, `notes/today.md` typed and Enter, makes `notes` and the file in it, open in the tree. The same name again leaves the field peach with a notice, and nothing changes on the disk.
+- Rename on a file on show, a new name and Enter: the file has the new name on the disk, and is still on show under it. Renamed, an open folder stays open.
+- Delete on a file of this computer: the row turns red and says it goes to the Trash (the Recycle Bin on Windows). A second choice puts it there, and it can be put back. On another machine the red row says it is deleted for good, and it is. On a link, only the link goes.
 - On a Windows computer with Git for Windows, the transfer window lists this computer's folders from their drive ("C:"). A file with a space in its name and a folder, copied to another folder and back by the window, are the same as before.
 - With two other machines on the sides, one of which can log in to the other by password, the head shows a bolt, the other machine's name and a password field. With a file picked and the field empty, the arrow wears a laptop and starts `scp -3` on this computer.
 - With the password typed, the arrow wears a bolt and starts scp on one of the two machines (`hc get` on the copy's address, `machine/t…`, shows it), its pill has a bolt, and the file lands on the other machine. A wrong password ends the copy with a notice that names the machine that refused it.

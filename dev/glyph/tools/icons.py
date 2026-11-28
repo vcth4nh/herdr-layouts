@@ -52,6 +52,13 @@ ICONS = {
     "locate": stroke('<circle cx="12" cy="12" r="6.6"/><circle cx="12" cy="12" r="1.8"/><path d="M12 2.6v2.8M12 18.6v2.8M2.6 12h2.8M18.6 12h2.8"/>', 1.9),
     # A path copied: one sheet over another.
     "copy": stroke('<rect x="8.5" y="8.5" width="12" height="12" rx="2.2"/><path d="M15.5 8.5V5.6a2.1 2.1 0 0 0-2.1-2.1H5.6a2.1 2.1 0 0 0-2.1 2.1v7.8a2.1 2.1 0 0 0 2.1 2.1h2.9"/>'),
+    # A file or a folder to make: the file or the folder with a plus inside.
+    "file-plus": stroke('<path d="M15 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7Z"/><path d="M14.5 2.5V6a1.5 1.5 0 0 0 1.5 1.5h3.5"/><path d="M12 11.5v6M9 14.5h6"/>'),
+    "folder-plus": stroke('<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6.5M8.75 13.25h6.5"/>'),
+    # Delete: a bin with its lid.
+    "trash": stroke('<path d="M3.5 6.2h17"/><path d="M8.6 6.2V4.6a1.6 1.6 0 0 1 1.6-1.6h3.6a1.6 1.6 0 0 1 1.6 1.6v1.6"/><path d="M18.6 6.2l-.8 12.9a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9L5.4 6.2"/><path d="M10 10.6v6M14 10.6v6"/>'),
+    # Shown in the system's file manager: out of the box, up and to the right.
+    "reveal": stroke('<path d="M14.5 3.5h6v6"/><path d="M10.5 13.5 20.5 3.5"/><path d="M18 13.5v5a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/>'),
     "chevron-down": stroke('<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>', 2.4),
     "chevron-right": stroke('<path d="m9.5 6.5 5.5 5.5-5.5 5.5"/>', 2.4),
     # The working ring: a faint track and a bright third of it, turned by .spin().

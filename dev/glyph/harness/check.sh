@@ -1,13 +1,13 @@
 #!/bin/sh
 # check.sh ROLE [PANE] [WIDTH] [TAG] [ACTIVE]: copies the look's mod, swaps Herdr's live data
 # for the fixed sample, and runs `herdr-app check --print-spec` on that copy.
-# Output: .local/harness/out/TAG.txt. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants, history or files; for menu, PANE
+# Output: .local/harness/out/TAG.txt. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants, history, files or filemenu; for menu, PANE
 # is the tab's id, and for wants the state listed (blocked or done). ACTIVE is the project on show (sp9: one showing its empty page; bravo/sp7:
 # one with a single tab, and the empty page that stands by behind it; golf/sp10: the home project of golf, a Windows
 # machine, which Herdr calls "dana" after its folder).
 # Env hooks pretend a state the check can't reach by itself: ROOM, DRAG, ARMED, FOLD, TUCK, PING, HOVER,
 # SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST,
-# and for the Files panel TOP, OPEN, SHOW and WIDE.
+# for the Files panel TOP, OPEN, SHOW, WIDE, MENU, NAMING and BUSY, and for its menu SUBJECT and HOW.
 export S=$(cd "$(dirname "$0")/.." && pwd)
 export L=$(cd "$S/../../glyph" && pwd)
 ROLE=$1; PANE=${2:-p3}; WIDTH=${3:-160}; TAG=${4:-$ROLE}; ACTIVE=${5:-sp2}
@@ -41,6 +41,8 @@ fake = fake.replace("__THEME__", json.dumps(theme)).replace("__LAYOUT__", json.d
 if os.environ.get("PLATFORM"): fake = "globalThis.__platform = %s;\nglobalThis.__buttons = true;\n" % json.dumps(os.environ["PLATFORM"]) + fake
 # PAST=none: no project was closed yet (the sample has four that were).
 if os.environ.get("PAST") == "none": fake = "globalThis.__nopast = true;\n" + fake
+# The Files panel's menu is opened with the number of a panel's menu, which a stand-in panel answers (below).
+if role == "filemenu": fake = 'globalThis.__props = { role: "filemenu", panel: "harness", menu: 1, overlay: "ov1" };\n' + fake
 open(d + "/herdr-fake.js", "w").write(fake)
 for f in glob.glob(d + "/*.js"):
     if f.endswith("herdr-fake.js"): continue
@@ -183,12 +185,42 @@ for f in glob.glob(d + "/*.js"):
         if os.environ.get("OUTSIDE"):
             spot = os.environ["OUTSIDE"]
             seed += "      this.outside = Date.now();\n      this.under = { at: %s, x: 0, y: 0 };\n" % ("top" if spot == "." else "join(top, %s)" % json.dumps(spot))
+        # MENU=path: the right-click menu open on that row (MENU=.: on the tree's empty part).
+        # NAMING=file:folder or folder:folder: a new file's or folder's name field in that
+        # folder (. for the folder on show); NAMING=rename:path: that row's name as a field;
+        # :bad after either, after a name that can't be one. BUSY=path: a script at work on that row.
+        if os.environ.get("MENU"):
+            m = os.environ["MENU"]
+            seed += "      this.menu = { n: 1, kind: %s, path: %s };\n" % (json.dumps("top" if m == "." else "file"), "top" if m == "." else "join(top, %s)" % json.dumps(m))
+        if os.environ.get("NAMING"):
+            verb, where, *how = os.environ["NAMING"].split(":")
+            at = "top" if where == "." else "join(top, %s)" % json.dumps(where)
+            if verb == "rename": seed += "      this.naming = { verb: \"rename\", path: %s, dir: folderOf(%s), name: base(%s), kind: \"file\", since: 0, busy: false };\n      this.namer.set_value(base(%s));\n" % (at, at, at, at)
+            else: seed += "      this.naming = { verb: %s, dir: %s, kind: %s, since: 0, busy: false };\n" % (json.dumps(verb), at, json.dumps("d" if verb == "folder" else "f"))
+            seed += "      this.naming.bad = %s;\n      this.sift();\n" % ("true" if how == ["bad"] else "false")
+        if os.environ.get("BUSY"): seed += "      this.busy.set(join(top, %s), \"delete\");\n" % json.dumps(os.environ["BUSY"])
         seed += "    }\n"
         s = s.replace(head, seed)
         if os.environ.get("TIMED"):
             draw = "  render(cx) {\n    this.noticed(cx);\n"
             assert s.count(draw) == 1
             s = s.replace(draw, "  render(cx) {\n    const at = Date.now(), el = this.drawn(cx);\n    return el.child(div().child(`render ${Date.now() - at} ms`));\n  }\n\n  drawn(cx) {\n    this.noticed(cx);\n")
+    # The Files panel's menu (filemenu.js), answered by a stand-in panel. SUBJECT=file, dir,
+    # top or found: on a file's row, a folder's row, the tree's empty part or a file found.
+    # HOW=trash, recycle, gone or unlink: a trash on this computer, Windows' Recycle Bin, none,
+    # or the row is a link; HOW=wait: what the row is not known yet. SURE=1: Delete chosen once.
+    if role == "filemenu" and f.endswith("/filemenu.js"):
+        kind = os.environ.get("SUBJECT", "file"); how = os.environ.get("HOW", "trash")
+        api = "/Users/me/code/inventory-and-order-reports/services/api"
+        subject = {"file": ("file", "import.py"), "dir": ("dir", "tests"), "top": ("top", ""), "found": ("file", "src/importer.py")}[kind]
+        rec = {"n": 1, "on": None, "top": api, "kind": subject[0], "rel": subject[1], "path": api + ("/" + subject[1] if subject[1] else ""), "name": subject[1].split("/")[-1] or "api", "from": "found" if kind == "found" else "tree",
+               "what": None if how == "wait" else "l" if how == "unlink" else "d" if subject[0] != "file" else "f"}
+        s += "\n{\n  Object.assign(LOCAL, { trash: %s, show: win()?.platform === \"windows\" ? \"explorer\" : \"open\", known: Promise.resolve(), done: true });\n" % json.dumps({"trash": "trash", "recycle": "recycle"}.get(how, "trash" if how in ("unlink", "wait") else None))
+        s += "  const rec = %s;\n  rec.rows = rowsFor(rec);\n  rec.known = Promise.resolve();\n" % json.dumps(rec)
+        s += "  PANELS.set(\"harness\", { menuOf: (n) => (n === 1 ? rec : null), chose: () => true, menuGone() {} });\n}\n"
+        if os.environ.get("SURE"):
+            assert s.count("this.sure = false; // Delete chosen once") == 1
+            s = s.replace("this.sure = false; // Delete chosen once", "this.sure = true; // Delete chosen once")
     # LIFT=kind:id:over: pretend a project (kind space, by id), a machine (kind machine, by
     # name, local for this computer) or a tab (kind tab, by id) is dragged in the rail, over
     # that project, machine or tab (rail.js).

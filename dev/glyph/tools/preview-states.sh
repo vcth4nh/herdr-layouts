@@ -11,8 +11,11 @@
 # typed) with the bar while copies are under way, and the Files panel (beside the pane, and on
 # its own: a word found, a path that could not be read, a file on show under the tree, a
 # binary one, a file with the whole panel, a folder of more rows than are drawn, a folder that
-# can't be read, files from outside the app over a folder's row and over the tree, and as on
-# Windows). Pictures land in .local/preview/.
+# can't be read, files from outside the app over a folder's row and over the tree, as on
+# Windows, with its right-click menu open on a row, a new file's name field, a rename, a name
+# that can't be one and a busy row) and its menu (on a file, a folder and the tree, and Delete
+# chosen once: to the Trash, for good, a link, not known yet, and to Windows' Recycle Bin).
+# Pictures land in .local/preview/.
 S=$(cd "$(dirname "$0")/.." && pwd)
 # Playwright's headless Chromium: the last build in its cache, or the binary CHROME_HEADLESS_SHELL names.
 HS=${CHROME_HEADLESS_SHELL:-$(ls -d "$HOME"/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell 2>/dev/null | tail -1)}
@@ -61,7 +64,9 @@ shot copies 1710,1073
 printf 'import csv\n\n# Reads a supplier'"'"'s feed and the prices in it.\ndef read(path):\n    with open(path) as f:\n        return list(csv.DictReader(f))\n' > $P/import.py
 python3 tools/spec2html.py $P/files-window.html --rail $O/rail.txt --bar $O/bar.txt --pane $O/pane.txt --panel $O/files-show.txt --code $P/import.py --rail-width 256
 shot files-window 1710,1073
-for n in files files-find files-address-bad files-show files-binary files-wide files-cut files-error files-outside files-outside-tree files-windows; do python3 tools/spec2html.py $P/$n.html --only panel --panel $O/$n.txt --code $P/import.py --w 368 --h 640; shot $n 368,640; done
+for n in files files-find files-address-bad files-show files-binary files-wide files-cut files-error files-outside files-outside-tree files-windows files-menu files-new files-rename files-name-bad files-busy; do python3 tools/spec2html.py $P/$n.html --only panel --panel $O/$n.txt --code $P/import.py --w 368 --h 640; shot $n 368,640; done
+# The Files panel's menu, as tall as its rows.
+for n in filemenu-file:245 filemenu-dir:245 filemenu-top:143 filemenu-trash:245 filemenu-gone:262 filemenu-link:245 filemenu-wait:245 filemenu-windows:245; do python3 tools/spec2html.py $P/${n%:*}.html --only body --body $O/${n%:*}.txt --w 260 --h ${n#*:}; shot ${n%:*} 260,${n#*:}; done
 python3 ../../tools/crop.py $P/copies.png $P/copies-bar.png 2400 0 1020 100 1
 python3 ../../tools/crop.py $P/states.png $P/states-bar.png 512 0 1900 170 1
 python3 ../../tools/crop.py $P/fold.png $P/fold-rail.png 0 0 540 1100 2

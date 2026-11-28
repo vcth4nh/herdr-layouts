@@ -94,3 +94,16 @@ one "LISTED=1 TOP=/Users/me/nowhere" files p3 256 files-error sp2
 one "LISTED=1 OPEN=tests,src OUTSIDE=tests" files p3 256 files-outside sp2
 one "LISTED=1 OUTSIDE=." files p3 256 files-outside-tree sp2
 one "PLATFORM=windows LISTED=1 OPEN=src" files p3 256 files-windows sp2
+one "LISTED=1 OPEN=tests,src MENU=import.py" files p3 256 files-menu sp2
+one "LISTED=1 OPEN=tests NAMING=file:tests" files p3 256 files-new sp2
+one "LISTED=1 OPEN=tests NAMING=rename:tests/test_import.py" files p3 256 files-rename sp2
+one "LISTED=1 OPEN=tests NAMING=folder:.:bad" files p3 256 files-name-bad sp2
+one "LISTED=1 OPEN=tests BUSY=tests/test_import.py" files p3 256 files-busy sp2
+one "SUBJECT=file" filemenu p3 256 filemenu-file sp2
+one "SUBJECT=dir" filemenu p3 256 filemenu-dir sp2
+one "SUBJECT=top" filemenu p3 256 filemenu-top sp2
+one "SUBJECT=file SURE=1 HOW=trash" filemenu p3 256 filemenu-trash sp2
+one "SUBJECT=dir SURE=1 HOW=gone" filemenu p3 256 filemenu-gone sp2
+one "SUBJECT=file SURE=1 HOW=unlink" filemenu p3 256 filemenu-link sp2
+one "SUBJECT=file SURE=1 HOW=wait" filemenu p3 256 filemenu-wait sp2
+one "PLATFORM=windows SUBJECT=file SURE=1 HOW=recycle" filemenu p3 256 filemenu-windows sp2

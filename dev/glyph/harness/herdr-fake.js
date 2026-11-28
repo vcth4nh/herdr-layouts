@@ -462,6 +462,9 @@ export const pathOf = (script) => {
 // machine: globalThis.__ping = (machine) => true for an answer at once, false for none.
 export const exec = async (command, args = [], options = {}) => {
   ASKS.push(["exec", command, args, options]);
+  // A test may answer for any program itself: globalThis.__exec = (command, args, options) => a result, or nothing.
+  const own = await globalThis.__exec?.(command, args, options);
+  if (own) return own;
   if (command === "whoami") {
     const answer = globalThis.__ping?.(options?.on ?? null);
     if (answer === undefined) return new Promise(() => {});
