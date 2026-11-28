@@ -1,12 +1,12 @@
 # herdr-app / gpui-kit: limits and gotchas
 
-Learned while building looks on herdr-app 0.1.15 (2026-11-11 to 2026-11-15) and 0.1.16 (since). Recheck after an app update.
+Learned while building looks on herdr-app 0.1.15 (2026-11-11 to 2026-11-15) and 0.1.16 (since), on macOS. "On Linux and Windows" at the end is from herdr-app 0.1.18 and hc 0.1.22. Recheck after an app update.
 
 ## Layout and drawing
 
 - In gpui-kit, a bare number in `line_height()` is a multiple of the font size, so write `"16px"`. `flex_shrink()` needs a number.
 - Herdr's UI font is Geist, and the app ships only its Regular face, so every weight draws the same and `font_bold()` does nothing. Letters that must be bold need another face: glyph's `DISPLAY` (ui.js) is Avenir Next on a Mac, and elsewhere Nunito Sans, which the mod brings.
-- A mod can bring fonts. By Herdr's manual, `.ttf` and `.otf` files in a mod's `fonts/` folder load when Herdr starts and at the next change of look, as the shipped `win98` mod's do. Herdr itself ships Geist, Geist Mono and JetBrains Mono on every system (`assets/fonts` in herdr-app's source, tag `v0.1.16`). glyph's Nunito Sans has not been seen drawn by the app on any system (2026-11-20).
+- A mod can bring fonts. By Herdr's manual, `.ttf` and `.otf` files in a mod's `fonts/` folder load when Herdr starts and at the next change of look, as the shipped `win98` mod's do. Herdr itself ships Geist, Geist Mono and JetBrains Mono on every system (`assets/fonts` in herdr-app's source, tag `v0.1.16`). glyph's Nunito Sans was drawn by the app on Linux and on Windows: frames taken with the `fonts/` folder moved away and the app started again had Geist in its place. On Windows the fonts loaded at a layout switch, with no restart (herdr-app 0.1.18, 2026-11-27).
 - A mod can't measure text. glyph's `textWidth` (ui.js) sums Geist's letter widths, which were read from the font inside the app binary (`dev/glyph/fonts/geist.json`). It comes out 1–5px wide on a 120px label, never narrow.
 - To share a row's width fairly, give the row a definite width (`flex_1`) and give each item `flex_grow(1).flex_basis(0).max_w(<its own width>)`.
 - Slides: `.relative().left(n).transition("left", {duration, easing})` animates between renders. The animation is tied to the element's id.
@@ -14,7 +14,7 @@ Learned while building looks on herdr-app 0.1.15 (2026-11-11 to 2026-11-15) and 
 - A transition, a `loop` and a `spin` go on when the mod is rendered again with the same targets. A slide took as long while its mod was rendered every 45 ms, and a turning arc and a pulse kept their pace (filmed 2026-11-19 with `dev/glyph/tools/line-pass.sh`). A loop given another `from` or `to` starts over.
 - `loop("left", {from, to})` on a child placed with `absolute()` moves it there and back, as the glint on glyph's working beads does.
 - `overflow_hidden()` cuts a child to its parent's box, not to the parent's round corners. A child as tall as a `rounded_full()` parent squared the parent's end off when it stood there (seen 2026-11-19). Keep such a child clear of the corners.
-- glyph takes a size told by `on_size_change` to be in the window's pixels, which Herdr's zoom makes larger than a mod's own. It divides a measured width by `settings().zoom` (a tab's in bar.js, a status line's in rail.js). That was only tried at zoom 1, where the two are the same.
+- glyph takes a size told by `on_size_change` to be in the window's pixels, which Herdr's zoom makes larger than a mod's own. It divides a measured width by `settings().zoom` (a tab's in bar.js, a status line's in rail.js). At zoom 1.2, on Linux and on Windows, a folded machine's status line and the bar's tabs fitted their room (2026-11-27).
 - There is no z-order: whatever must be on top has to be drawn last.
 - A `flex_1` child after the rows of an `overflow_y_scrollbar` column takes the height the rows leave: 3px under 14 rows of glyph's transfer window, 0 under a list that scrolled (measured with `on_size_change`, 2026-11-15).
 - A popup opened without a fixed size is as tall as what it holds. A scrolling area (`overflow_y_scrollbar`) adds no height of its own: with only `max_h` it collapsed to nothing (seen 2026-11-14). Give it a height, the sum of its rows up to a cap, as the shipped `picker` does.
@@ -34,7 +34,7 @@ Learned while building looks on herdr-app 0.1.15 (2026-11-11 to 2026-11-15) and 
 - `herdr-app do <mod>.<command>` sends a mod the same command its key would. That tests what a key does without pressing it.
 - `openOverlay` takes `at: "top"` with `offset: n` for a popup under the window's top edge, as the shipped `terminals-bar` opens `picker`. `herdr.d.ts` lists only `"pointer"` and `{x, y}`.
 - A popup opened at the pointer has its top left corner there, and is moved to fit the window, 8px clear of its edges (`position_popup` in `src/window.rs` of herdr-app's source, tag `v0.1.16`). This was not seen in a frame.
-- `openOverlay` takes `at: {x, y}` in the window's pixels as they are, while it multiplies `width`, `height` and `offset` by Herdr's zoom (`open_overlay` and `render_overlays` in `src/window.rs`, tag `v0.1.16`). glyph takes a press's `position` to be in the window's pixels too, which was only tried at zoom 1. A `ClickEvent` has no position (`gpui-kit.d.ts`), so a mod that opens a popup where a click was notes where the press was.
+- `openOverlay` takes `at: {x, y}` in the window's pixels as they are, while it multiplies `width`, `height` and `offset` by Herdr's zoom (`open_overlay` and `render_overlays` in `src/window.rs`, tag `v0.1.16`). glyph takes a press's `position` to be in the window's pixels too: at zoom 1.2 the lists its bell and tick open stood under their pills (2026-11-27). A `ClickEvent` has no position (`gpui-kit.d.ts`), so a mod that opens a popup where a click was notes where the press was.
 - A popup lies over a layer as big as the window, which closes it at a left or a right press beside it (`render_overlays`). The layer does not stop the press. Whether the element under the pointer hears it too was not tried, so a button that opens a popup and closes it at a second press has to work either way (glyph's bell and tick, "Watch out" in glyph/RECIPE.md).
 - Popups stack: a second `openOverlay` leaves the first one open under it. `overlay.close` with no id closed the top popup, and `herdr-app commands` says it closes "the top dialog or popup". It leaves a window overlay open ("Looking at the real window" below).
 - Herdr's peek (`terminal.peek`) dims the window as a dialog does, and holds a layout: `herdr-app status` lists it as `layout`. While it is open, `focused()` gives the peeked terminal with `pane` null, no pane in `panes()` is `focused`, and a `<mod>.<command>` still reaches a mod under it. `overlay.close` with no id closes it: its terminal keeps running, and the pane under it has the keyboard again (herdr-app 0.1.16, 2026-11-19, a peek opened by command on a terminal without a pane).
@@ -43,7 +43,10 @@ Learned while building looks on herdr-app 0.1.15 (2026-11-11 to 2026-11-15) and 
 ## Data
 
 - The app decodes Claude's OSC 7501 title/msg, which Claude sends base64-encoded.
+- A program tells Herdr its state by printing `ESC ] 7501 ; state=working:app=claude:title=<base64>:msg=<base64> ESC \`. `state` is `idle`, `working`, `done`, `blocked` or `error`, and `app` names the agent (`crates/herdr-core/src/status.rs` in herdr-core's source). A script that prints these stands in for an agent in any state: a tab that ran one was listed as working, with Claude Code's logo (2026-11-27). A terminal that printed only `state=working` was listed as working with no agent.
+- `hc send` refuses a terminal whose agent is blocked, unless it is given `--force` (2026-11-27).
 - The app's `terminals()` report has {state, kind, msg, title}, but `status_ms` is null. `tab.changed_at` and `working_since` are reliable.
+- `tab.changed_at` starts empty when the app starts. `hc get <t> --json` has `status_ms`, the time the terminal's state word last changed: it stayed as it was when a terminal reported the same word again (2026-11-27). glyph's bell and tick lists ask for it when Herdr has no time for a tab, and a row of a tab blocked since before a restart then read "4m".
 - A terminal nobody titled reports its address (e.g. "alpha/t1t") as its title.
 - Agent titles can start with status glyphs, and Codex's end with " | <project or folder>".
 - A tab started with `argv` reports that program, not the shell it runs in: `program.shell` is false while `cat` runs.
@@ -57,7 +60,7 @@ Learned while building looks on herdr-app 0.1.15 (2026-11-11 to 2026-11-15) and 
 - No Herdr command marks an agent as read, but `hc label <t> herdr.seen=<turn>` does what Herdr does: a throwaway terminal that reported working and then done had turn 1 and no label, and the label afterwards (2026-11-24). `docs/labels.md` says to only raise it, except to mark an agent unread (`turn - 1`). glyph's tick list does this ("Watch out" in glyph/RECIPE.md).
 - `hc machine ls` lists machines. With `--json` each has its `target` (what ssh is given: a Host, `user@host` or `user@host:port`) and `via` (false for a machine reached over ssh; one added with `--via` was not looked at). Nothing in it says how quick a machine is to answer.
 - `hc exec --on <machine> true` came back in the time of one ICMP ping to that machine plus 35 to 45 ms, on five machines, from a few milliseconds to over 200 ms away (2026-11-16). No ssh was started on this computer for a run, and eight runs in a row changed no file under `~/.local/state/herdr-core` here. What the other machine keeps of a run was not looked at. A mod's `exec` with `on` took about as long in glyph's rail, which times it as a measure of the connection.
-- A mod's `exec` rejects when the program can't start, a program the machine lacks among the reasons (`herdr.d.ts`). `true` is no program on Windows, so glyph's rail runs `whoami`, which macOS, Linux and Windows all have. `hc exec --on <machine> whoami` took as long as `true` on five machines, two runs of each (2026-11-20).
+- A mod's `exec` rejects when the program can't start, a program the machine lacks among the reasons (`herdr.d.ts`). `true` is no program on Windows, so glyph's rail runs `whoami`, which macOS, Linux and Windows all have. `hc exec --on <machine> whoami` took as long as `true` on five machines, two runs of each (2026-11-20). On a Windows machine `true` was refused with "program not found", and `whoami` answered (2026-11-27).
 
 ## Files between machines
 
@@ -104,6 +107,7 @@ Checked on 2026-11-14 with throwaway tabs.
 ## Mod code
 
 - `window()` is null while a mod's file loads: a throwaway mod that read `window().platform` at its top level failed `herdr-app check` with "cannot read property 'platform' of null" (2026-11-20). Whether it is null then in the running app too was not seen. Read it in `render`, as glyph does for the face its bold letters are set in.
+- `cx.timer.every` and `cx.timer.after` return a Task with `cancel()` (`gpui-kit.d.ts`). When a copy goes, herdr-app 0.1.18 logs the repeating timers it still had: "a reload stranded script tasks that will never settle". With the timers cancelled in the view's `close()`, a popup that closed and a layout that was switched away from logged none of them. A save that loads the mod again calls no `close()`: Herdr ends the old build's tasks itself and logs them. A pending `nextCommand()` is named at a layout switch either way (2026-11-27).
 - `cx.notify()` throws during `render`. Herdr's manual (`~/.config/herdr-app/AGENTS.md`) allows it from an event handler or a task, and says nothing about running commands in `render`. glyph's bar runs its own follow-up commands from a timer (`look()` in bar.js).
 - Copies of a mod share its module code, but each has its own instance and `localStorage`. To pass something from one copy to another, use `setShared` (`closeTab` in glyph's data.js), which also redraws every copy. A module-level variable is shared by the copies too, and redraws nothing (`going` in glyph's data.js).
 - A copy in an overlay gets `close()` on its exported View when the overlay goes, whoever closed it: glyph's Go-to list was closed with `herdr-app do overlay.close` and had cleared `going` by the next command (2026-11-14).
@@ -156,3 +160,43 @@ Checked on 2026-11-14 against Herdr's manual ("Layouts and mods other people mad
 - `--print-spec` prints a text field as `Input #n`, without its text or placeholder.
 - `herdr-app check <dir> --print-spec` never lays out, so `on_size_change` never fires there. State that depends on a measured size has to be set by hand (glyph's harness has `ROOM=n` for this).
 - Test instances need short `HERDR_APP_HOME` and `XDG_STATE_HOME` paths, because socket names are limited to 103 bytes. They also need their own `HC_SESSION`.
+
+## On Linux and Windows
+
+Checked on 2026-11-27 with herdr-app 0.1.18 and hc 0.1.22, on an Ubuntu 26.04 VM with nobody logged in to its desktop and on a Windows 11 VM with someone logged in, both worked from another computer.
+
+**Installing and starting**
+
+- Herdr's installers put the app in `~/.local/share/herdr-app` on Linux, with `herdr-app` and `hc` in `~/.local/bin`, and in `%LOCALAPPDATA%\Programs\herdr-app` on Windows, with the core beside it in `Programs\herdr-core` (`distribution/install.sh` and `install.ps1` in herdr-app's source). The app's home on Windows is `%USERPROFILE%\.config\herdr-app`, and the core keeps its state in `%LOCALAPPDATA%\herdr-core`.
+- On X11 the Linux app needs `libxkbcommon-x11.so.0` and `libxcb-xkb.so.1`, Ubuntu's packages `libxkbcommon-x11-0` and `libxcb-xkb1`. Without the first it stops as it starts and names the package. Unpacked into a folder on `LD_LIBRARY_PATH`, the two served as well as installed.
+- The Linux app runs on a bare Xvfb display, with no window manager, drawn by Mesa's software Vulkan driver. It takes X11 when `WAYLAND_DISPLAY` is empty, as Herdr's own `scripts/sandbox` starts it.
+- `window().buttons` is false on a bare Xvfb display, so a layout that draws its own window buttons has none there. It is true on Windows, and on Linux under GNOME 50, for a Wayland client and for an X11 client.
+- GNOME runs with no desktop login as `dbus-run-session -- gnome-shell --headless --wayland-display=NAME --virtual-monitor 1600x1000`. The app joins it with `WAYLAND_DISPLAY=NAME`, or as an X11 client with `DISPLAY=:0` and `XAUTHORITY` naming the `.mutter-Xwaylandauth.*` file in the user's runtime folder. A window minimized there could not be brought back by a command.
+- On Windows a window needs the desktop of someone logged in. Start the app from a scheduled task that runs as that user with the logon type Interactive. A remote PowerShell or an ssh session has no desktop: `herdr-app check` fails in one with "cannot open windows while headless", for Herdr's own mods too, and passes from such a task.
+- Herdr keeps no log file on Windows. What a mod throws goes to the app's standard output, so start it with that sent to a file. On Linux, an app started as a systemd user unit has it in the journal.
+- `window.close` quits the app on Linux and on Windows. The core keeps the terminals.
+- `HERDR_APP_HOME`, `XDG_STATE_HOME` and `HC_SESSION` give a second Herdr of its own on Windows too ("Looking at the real window"). Every Herdr window opens at the same rectangle there, one over the other.
+- A Herdr with a new home shows its welcome window. `overlay.close` leaves it open, with its id (`frame-welcome`) too, and `app.welcome` opens a second one. A click on its × closes it. So does `"frame.welcomed": "skipped"` in the home's `shared.json`, written while the app is not running, which is what its Skip button writes.
+
+**A pointer and keys without a person**
+
+- On X11, events made with XTEST reach the app: moves, presses, the wheel and keys. The line "Found no xinput mouse pointers" in its log changes nothing.
+- Keys arrive only once the window has the keyboard. With no window manager it has to be given it (`XSetInputFocus`): until then a text field draws no caret.
+- A drag is followed when the move is made in steps with a pause between them. Twelve steps of 60 ms and twenty-four of 25 ms both held.
+- On Windows, `SendInput` from a task in the desktop session reaches the app only while its window is in front. With several Herdr windows open, look which one is under the point first: a click meant for one landed on another.
+- A key sent after the popup it was for has closed reaches the terminal under it.
+
+**Terminals and names**
+
+- On Windows a new tab runs PowerShell 7 when it is installed, as `pwsh -NoExit -Command` with a prompt hook, and an agent is started as `pwsh -NoExit -Command "& 'claude'"`. An agent that is not installed leaves a shell that says so. On Linux it leaves the person's shell with "command not found".
+- On Windows Herdr reports the program in front as a tab's program: `PING.EXE` while `ping` ran in a shell.
+- Git's bash titles its terminal `MINGW64:` followed by its folder.
+- Herdr calls a project nobody named after where its terminal is, and changes that name when the project's first shell changes folder. Its own computer's home it calls `~`, on Windows as well. Another system's home it calls by the folder's last part: a Linux Herdr showed the home project of a Windows machine, `C:\Users\dana`, as `dana`, and a Windows Herdr showed that of a Linux machine, `/home/dana`, the same way.
+- On Windows a project at a drive's root is called `C:`, with the folder `C:\`.
+
+**Other machines**
+
+- A computer can be its own second machine: `hc machine add --session NAME user@127.0.0.1` starts another core there under that session. Without `--session` hc answers that the target is this core.
+- `--session` fails for a Windows machine, where `herdr-core` is not on the ssh session's PATH. So another Herdr attaches to its default core, the one the Windows computer's own Herdr shows, and the two show the same projects.
+- `hc machine login` needs a terminal. A machine whose key was taken away is `needs_login` once hc's ssh to it has ended, and one whose ssh port refuses is `connecting`. hc does not add a target it can't reach.
+- Windows' own OpenSSH server could not be added on the VM (`Add-WindowsCapability` ended with 0x800f0950). The Win32-OpenSSH release from GitHub served. An administrator's key goes in `C:\ProgramData\ssh\administrators_authorized_keys`.

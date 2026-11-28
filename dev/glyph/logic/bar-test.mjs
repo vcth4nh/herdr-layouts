@@ -238,5 +238,50 @@ const reorder = (from, to) => { const t = tabsNow(); t.splice(to, 0, ...t.splice
     Date.now = real;
   }
 }
+// 16. Short of room. alpha/sp4 has nine tabs, "relay" on show, and the launchers hold three
+// agents. As the row narrows, the resting tabs go back to logos, then the launchers become one
+// button that opens Herdr's "new" menu, then the shown tab gives up its title and keeps its logo
+// and its ×. Nothing is cut while a smaller form fits.
+{
+  const a = fresh();
+  await new Promise((r) => setTimeout(r, 5)); // the machine says what it can start
+  const said = (i) => { const out = []; walk({ __node: a.chip(i) }, (n) => { for (const c of n.children) if (typeof c === "string") out.push(c); }); return out.join(" "); };
+  const at = (width, zoom) => {
+    if (zoom) globalThis.__zoom = zoom; else delete globalThis.__zoom;
+    byId(a.root(), "chips").handlers.on_size_change({ width, height: 42 }, cx);
+    const root = a.render();
+    const shown = tabsNow().findIndex((c) => c.active);
+    return {
+      resting: tabsNow().map((_, i) => i).filter((i) => i !== shown && said(i)).length,
+      shown: said(shown), x: Boolean(byId(root, `close-${tabsNow()[shown].id}`)),
+      pill: byId(root, "start-one") ? "one" : byId(root, "start-claude") ? "full" : "none",
+    };
+  };
+  eq(at(1200), { resting: 7, shown: "relay", x: true, pill: "full" }, "room to spare: titles and every launcher");
+  eq(at(700), { resting: 0, shown: "relay", x: true, pill: "full" }, "less: the resting tabs are logos");
+  eq(at(480), { resting: 0, shown: "relay", x: true, pill: "one" }, "less still: the launchers are one button");
+  eq(at(380), { resting: 0, shown: "", x: true, pill: "one" }, "less again: the shown tab is its logo and its ×");
+  eq(at(1200, 2.5), at(480), "measured in the window's pixels, which Herdr's zoom makes larger");
+  delete globalThis.__zoom;
+  // What the row needs in each form, as bar.js counts it, against the room it had.
+  at(480);
+  const one = byId(a.root(), "start-one");
+  eq([one.props.tooltip[0], one.children[0].__node.arg], ["New agent, terminal, project or worktree", "mods/glyph/icons/plus.svg"], "the one button says what it opens");
+  CALLS.length = 0;
+  one.handlers.on_click({}, cx);
+  eq(CALLS.filter((c) => c[0] === "openOverlay").map((c) => c[1]), [{ mod: "new-menu", kind: "popup", width: 250, height: 512 }], "and opens Herdr's full new menu, as the three dots do");
+  at(1200);
+}
+// 17. Where the system draws no window buttons, the bar draws them: maximize says Restore
+// while the window is maximized.
+{
+  globalThis.__buttons = true;
+  const a = fresh();
+  const tip = () => byId(a.render(), "win-max").props.tooltip[0];
+  const before = tip();
+  globalThis.__maximized = true;
+  eq([before, tip()], ["Maximize", "Restore"], "Maximize, and Restore once maximized");
+  delete globalThis.__maximized; delete globalThis.__buttons;
+}
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

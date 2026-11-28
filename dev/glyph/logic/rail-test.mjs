@@ -5,7 +5,8 @@ import { PaneHead } from "./pane.mjs";
 import { Menu } from "./menu.mjs";
 import { byId, walk } from "./kit-stub.mjs";
 import { CALLS, ASKS, SHARED, AGENT_ORDER, panes, terminals, layout, spaces, agents } from "./herdr-fake.mjs";
-import { reach, lineUp, model, PING, ORDER, arrange, tilde, way } from "./data.mjs";
+import { reach, lineUp, model, PING, ORDER, arrange, tilde, way, tabMenu, menuRows, MENU, atHome, called, bare, tabTip, BLANK } from "./data.mjs";
+import { textWidth } from "./ui.mjs";
 
 let failed = 0, passed = 0;
 const ok = (cond, what) => { if (cond) passed++; else { failed++; console.log("FAIL:", what); } };
@@ -384,6 +385,30 @@ key({ key: "up" }, cx);
 eq(menu2.sure, false, "moving off Close disarms it");
 key({ key: "down" }, cx); key({ key: "enter" }, cx); key({ key: "enter" }, cx);
 eq([runs(), SHARED["glyph.shut"]?.id], [[["glyph.shut", undefined]], "alpha/tb8"], "Enter twice on Close closes");
+// The menu is as wide as its longest row, the armed Close's included, so no key is cut off:
+// "Ctrl+Shift+W" on Linux and Windows is longer than "⌘W". On a Mac it stays 200px.
+{
+  const tab = model().flat.find((c) => c.id === "alpha/tb8");
+  const opened = (system) => {
+    if (system) globalThis.__platform = system; else delete globalThis.__platform;
+    CALLS.length = 0;
+    tabMenu(tab);
+    const width = CALLS.find((c) => c[0] === "openOverlay")[1].width;
+    const rows = menuRows().flatMap((r) => [r.label, r.sure ?? r.label].map((w) => [w, r.key]));
+    return { width, need: Math.max(...rows.map(([w, k]) => MENU.rest + textWidth(w, MENU.text) + textWidth(k, MENU.key))), rows };
+  };
+  const mac = opened(null), linux = opened("linux"), windows = opened("windows");
+  eq([mac.width, linux.width, windows.width], [200, Math.ceil(linux.need), Math.ceil(linux.need)], "200px on a Mac, as wide as the armed Close row needs elsewhere");
+  ok(mac.need <= 200 && linux.width > 200, `every row fits in both states (${mac.need.toFixed(1)} on a Mac, ${linux.need.toFixed(1)} on Linux)`);
+  eq(linux.rows.find(([w]) => w === "Again to close"), ["Again to close", "Ctrl+Shift+W"], "the longest row is the armed Close with its key");
+  globalThis.__platform = "linux";
+  const armed = new Menu(cx);
+  armed.sure = true;
+  m = armed.render();
+  const [, label, keyCell] = byId(m, "mi-2").children.map((c) => c.__node);
+  eq([text(byId(m, "mi-2")), Boolean(keyCell.props.flex_none), Boolean(label.props.truncate), label.props.min_w?.[0]], ["Again to close Ctrl+Shift+W", true, true, 0], "a short popup would cut the words with an ellipsis, never the key");
+  delete globalThis.__platform;
+}
 
 // Folding a machine: its projects go, the line of its tabs takes the place of the rule on
 // its own line, and it stays folded for the next rail.
@@ -857,6 +882,14 @@ const head = (pane) => {
   r = draw();
   ok(Boolean(byId(r, "zoom-p8")), "two panes: zoom shows");
   eq(byId(r, "close-p8").props.tooltip[0], "Close pane", "two panes: close is for the pane, and the second click left nothing armed");
+  // Zoomed, the same button says it shows all panes again, under the pointer or not. It keeps
+  // its id, so a tooltip that began before the click is still the one on show after it.
+  const p8 = panes().find((p) => p.pane === "p8");
+  eq([byId(r, "zoom-p8").props.tooltip[0], byId(r, "zoom-p8").children[0].__node.arg], ["Zoom", "mods/glyph/icons/zoom.svg"], "not zoomed: Zoom");
+  p8.zoomed = true;
+  r = draw();
+  eq([byId(r, "zoom-p8").props.tooltip[0], byId(r, "zoom-p8").children[0].__node.arg], ["Show all panes", "mods/glyph/icons/unzoom.svg"], "zoomed: the way back, under the same id");
+  p8.zoomed = false;
   const other = head("p-split");
   r = other.draw();
   CALLS.length = 0;
@@ -886,6 +919,108 @@ const head = (pane) => {
   pane.cwd = "D:\\scratch";
   eq(where()?.[0], "scratch", "outside the project, the folder's name");
   pane.cwd = was;
+}
+
+// A home on another system. Herdr calls its own computer's home "~", and another system's
+// by the folder's last part: a Linux Herdr called a Windows machine's C:\Users\dana "dana",
+// and a Windows Herdr called a Linux machine's /home/dana the same. glyph shows both as Home,
+// as it shows "~". A project someone named keeps its name.
+{
+  const on = (name, at, o = {}) => atHome({ name, named: false, machine: "golf", ...o }, at);
+  eq([
+    on("~", "/Users/me", { machine: null }), on("dana", "C:\\Users\\dana"), on("dana", "/home/dana"), on("dana", "C:\\Users\\dana\\"), on("root", "/root"),
+    on("dana", "C:\\Users\\dana", { named: true }), on("api", "C:\\Users\\dana\\api"), on("dana", "D:\\work\\dana"), on("C:", "C:\\"), on("dana", "/srv/dana"),
+    on("Shared", "/Users/Shared", { machine: null }), on("dana", "C:\\Users\\dana", { machine: null }),
+  ], [true, true, true, true, true, false, false, false, false, false, false, false],
+    "a home is ~, or another machine's home called by its last part; never a project someone named, and on this computer only what Herdr calls ~");
+  const shellP = panes().find((p) => p.program?.shell).program;
+  const add = (id, machine, name, named, folder, cwd = folder) => {
+    const tab = `${machine}/tb-${id}`;
+    spaces().push({ id: `${machine}/${id}`, index: spaces().length + 1, name, named, folder, machine, branch: null, active: false, status: null,
+      tabs: [{ id: tab, index: 1, name: "1", named: false, active: true, status: null, panes: 1, zoomed: false, settled: false, settled_at: null, changed_at: null, working_since: null }] });
+    panes().push({ pane: `p-${id}`, terminal: `${machine}/t-${id}`, tab, title: "", cwd, branch: null, status: null, app: null, program: shellP, focused: false, zoomed: false });
+  };
+  add("win", "foxtrot", "dana", false, "C:\\Users\\dana");       // a Windows machine's home, from a Linux or Mac Herdr
+  add("lin", "bravo", "dana", false, "/home/dana");              // a Linux machine's home, from a Windows Herdr
+  add("own", "bravo", "dana", true, "/home/dana");               // named after its user by someone
+  add("sub", "foxtrot", "api", false, "C:\\Users\\dana\\api");   // a folder in that home
+  const of = (id) => model().spaces.find((s) => s.id === id);
+  const seen = (id) => { const s = of(id); return [s.name, s.label, s.shade, s.tabs[0].label]; };
+  eq([seen("foxtrot/win"), seen("bravo/lin"), seen("bravo/own"), seen("foxtrot/sub")],
+    [["~", "Home", null, "zsh"], ["~", "Home", null, "zsh"], ["dana", "dana", seen("bravo/own")[2], "~"], ["api", "api", seen("foxtrot/sub")[2], "zsh"]],
+    "a home on another system is ~, written Home, without a hue of its own, and its tab is labelled as a Unix home's is");
+  ok(Boolean(seen("bravo/own")[2]) && Boolean(seen("foxtrot/sub")[2]), "the others have a hue");
+  eq(called(spaces().find((s) => s.id === "foxtrot/win"), panes()), "~", "called() says the same of Herdr's own list");
+  const root = rail.render();
+  const tileOf = (id) => byId(root, `space-${id}`);
+  const house = (id) => tileOf(id).children.some((c) => c?.__node?.arg === "mods/glyph/icons/home.svg");
+  eq([house("foxtrot/win"), house("bravo/lin"), house("bravo/own"), text(byId(root, "name-foxtrot/win")), text(byId(root, "name-bravo/own"))],
+    [true, true, false, "Home", "dana"], "in the rail: a house and Home, and a named one's letters and name");
+  ok(tabTip(of("foxtrot/win").tabs[0], Date.now()).includes("Home @ foxtrot"), "its tabs' hover words say Home");
+  // The pane header shows no folder at a home's own folder, as at a Unix home.
+  const { draw } = head("p-win");
+  const pane = panes().find((p) => p.pane === "p-win");
+  ok(!byId(draw(), "cwd-p-win"), "the pane header at the home's own folder shows no folder");
+  pane.cwd = "C:\\Users\\dana\\docs";
+  eq(text(byId(draw(), "cwd-p-win")), "docs", "and below it the way down");
+  // Left with only its empty page, it goes by what the bar noted (glyph.blank): a note of
+  // another system's home, made before this was known, is Home too.
+  panes().splice(panes().indexOf(pane), 1, { pane: "p-win", terminal: null, mod: "glyph", tab: "foxtrot/tb-win", title: "Glyph", focused: false, zoomed: false });
+  SHARED[BLANK] = { "foxtrot/win": { name: "dana", folder: "C:\\Users\\dana" } };
+  eq([of("foxtrot/win").empty, of("foxtrot/win").name, of("foxtrot/win").label], [true, "~", "Home"], "its empty page is Home");
+  SHARED[BLANK] = { "bravo/own": { name: "dana", folder: "/home/dana" } };
+  const own = panes().find((p) => p.pane === "p-own");
+  panes().splice(panes().indexOf(own), 1, { pane: "p-own", terminal: null, mod: "glyph", tab: "bravo/tb-own", title: "Glyph", focused: false, zoomed: false });
+  eq([of("bravo/own").empty, of("bravo/own").label], [true, "dana"], "a named project's page keeps its name");
+  delete SHARED[BLANK];
+  spaces().splice(0, spaces().length, ...spaces().filter((s) => !["foxtrot/win", "bravo/lin", "bravo/own", "foxtrot/sub"].includes(s.id)));
+  panes().splice(0, panes().length, ...panes().filter((p) => !["p-win", "p-lin", "p-own", "p-sub"].includes(p.pane)));
+}
+
+// Git's bash on Windows titles its terminal "MINGW64:<folder>", and MSYS's other shells with
+// their own word: a folder, which tells nothing. The tab goes by its folder or its program.
+{
+  const shellP = panes().find((p) => p.program?.shell).program;
+  const add = (id, title, cwd) => {
+    spaces().find((s) => s.id === "sp2").tabs.push({ id: `tb-${id}`, index: 9, name: "9", named: false, active: false, status: null, panes: 1, zoomed: false, settled: false, settled_at: null, changed_at: null, working_since: null });
+    panes().push({ pane: `p-${id}`, terminal: `t-${id}`, tab: `tb-${id}`, title, cwd, branch: null, status: null, app: null, program: shellP, focused: false, zoomed: false });
+    terminals().push({ address: `t-${id}`, state: "live", status: null, parent: null, program: shellP, report: { state: null, title } });
+  };
+  add("git", "MINGW64:/c/ht/work/repo1", "C:\\ht\\work\\repo1");
+  add("msys", "MSYS:~", "C:\\Users\\me");
+  add("ucrt", "UCRT64:/home/me/tools", "C:\\msys64\\home\\me\\tools");
+  add("told", "Fix the login form", "C:\\ht\\work\\repo1");
+  const label = (id) => model().flat.find((c) => c.id === `tb-${id}`).label;
+  eq([label("git"), label("msys"), label("ucrt"), label("told")], ["repo1", "~", "tools", "Fix the login form"], "a shell's MINGW64:, MSYS: or UCRT64: title counts as none, and the tab goes by its folder; a title that says something stays");
+  const ids = ["git", "msys", "ucrt", "told"];
+  const sp2 = spaces().find((s) => s.id === "sp2");
+  sp2.tabs.splice(0, sp2.tabs.length, ...sp2.tabs.filter((c) => !ids.includes(c.id.slice(3))));
+  panes().splice(0, panes().length, ...panes().filter((p) => !ids.includes(p.pane.slice(2))));
+  terminals().splice(0, terminals().length, ...terminals().filter((x) => !ids.includes(x.address.slice(2))));
+}
+
+// This computer's name is whole in the 160px rail on every system: where the rule beside it
+// would leave too little, the rule goes and the "+" stays at the line's end. Another
+// machine's long name may still be cut.
+{
+  const line = (system, width, fold = false) => {
+    if (system) globalThis.__platform = system; else delete globalThis.__platform;
+    layout().children[0].size.px = width;
+    if (fold) rail.folded[""] = true; else delete rail.folded[""];
+    const r = rail.render();
+    const node = byId(r, "machine-local"), name = byId(r, "fold-local").children[2].__node;
+    const kids = node.children.map((c) => c.__node);
+    return { text: text(name), room: name.props.max_w[0], rule: kids.some((k) => k.props.h?.[0] === 1), tally: kids.length === 3 && kids[1].props.h?.[0] !== 1, plus: Boolean(byId(r, "space-new-local")), end: Boolean(byId(r, "space-new-local").props.ml_auto) };
+  };
+  const linux = line("linux", 160), windows = line("windows", 160), mac = line(null, 160), wide = line("linux", 256), folded = line("linux", 160, true);
+  eq([linux.text, linux.room >= Math.ceil(textWidth("This computer", 12.5)), linux.rule, linux.plus, linux.end], ["This computer", true, false, true, true], "Linux at 160px: the whole name, no rule, the + at the end");
+  eq([windows.room, windows.rule], [linux.room, false], "the same on Windows");
+  eq([mac.text, mac.rule, mac.end], ["This Mac", true, false], "a Mac's shorter name keeps the rule");
+  eq([wide.rule, wide.end, wide.room], [true, false, 150], "at 256px the rule stays");
+  eq([folded.rule, folded.tally, folded.room], [false, true, 160 - 86], "folded, its tabs' line keeps its room and the name may be cut");
+  delete globalThis.__platform;
+  delete rail.folded[""];
+  layout().children[0].size.px = 256;
 }
 
 // The face for letters that act as pictures: the Mac's own there, and the one glyph brings

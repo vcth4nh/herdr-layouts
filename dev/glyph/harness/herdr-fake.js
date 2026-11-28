@@ -81,6 +81,13 @@ space("alpha/sp5", "acme.cpp-codex-rework", "alpha", null, "/home/me/acme.cpp", 
 space("bravo/sp6", "fieldnotes", "bravo", "main", "/home/me/fieldnotes", ACTIVE === "bravo/sp6", [[null, "claude", "idle", "Smoke test the release build", 1140, { active: true }]]);
 space("bravo/sp7", "kettle", "bravo", "refactor", "/home/me/kettle", ACTIVE === "bravo/sp7", [[null, "claude", "idle", "Review refactor impl", 1380, { active: true }]]);
 space("foxtrot/sp8", "lantern", "foxtrot", null, "/home/me/lantern", ACTIVE === "foxtrot/sp8", [[null, "claude", "idle", "PR 7", 300, { active: true }]]);
+// ACTIVE "golf/sp10": golf, a Windows machine, with its home project on show. Nobody named it,
+// and Herdr on another system calls another system's home by its folder's last part, "dana".
+const GOLF = ACTIVE === "golf/sp10";
+if (GOLF) space("golf/sp10", "dana", "golf", null, "C:\\Users\\dana", true, [
+  [null, "claude", "working", "Port the build script", 4, { active: true }],
+  [null, "shell", null, null, null],
+]);
 // ACTIVE "bravo/sp7": a project on show with one tab has, behind that tab, the empty page the
 // bar keeps standing by: a tab whose only pane is the mod, put away, which the lists don't count.
 if (ACTIVE === "bravo/sp7") {
@@ -122,7 +129,8 @@ const listed = (on, path) => {
 const MACHINES = [
   { name: "alpha", state: "connected", target: "alpha", via: false }, { name: "bravo", state: "connected", target: "bravo", via: false },
   { name: "charlie", state: "connected", target: "fly ssh console -a charlie -C", via: true }, { name: "delta-2", state: "needs_login", target: "delta-2", via: false },
-  { name: "echo", state: "unreachable", target: "echo", via: false }, { name: "foxtrot", state: "connected", target: "me@10.0.0.7:2222", via: false }];
+  { name: "echo", state: "unreachable", target: "echo", via: false }, { name: "foxtrot", state: "connected", target: "me@10.0.0.7:2222", via: false },
+  ...(GOLF ? [{ name: "golf", state: "connected", target: "dana@golf", via: false }] : [])];
 // How this computer's ssh gets to three of them, the host keys it has on record, and the
 // OpenSSH each one runs.
 const NET = {
@@ -173,7 +181,7 @@ export const panes = () => PANES;
 export const terminals = () => TERMS;
 export const agents = () => PANES.filter((p) => p.status).map((p) => ({ address: p.terminal, pane: p.pane, tab: p.tab, status: p.status, program: p.program }));
 // echo is out of reach, unless a test brings it back with globalThis.__ready.
-export const machines = () => [null, "alpha", "bravo", "charlie", "delta-2", "echo", "foxtrot"].map((name) => ({ name, layout: name === "echo" && !globalThis.__ready ? "unavailable" : "ready" }));
+export const machines = () => [null, "alpha", "bravo", "charlie", "delta-2", "echo", "foxtrot", ...(GOLF ? ["golf"] : [])].map((name) => ({ name, layout: name === "echo" && !globalThis.__ready ? "unavailable" : "ready" }));
 // An agent as the list of closed projects keeps it: what draws its logo, and how many tabs ran it.
 const ran = (p, n) => ({ key: p.key, name: p.name, icon: p.icon, tint: p.tint, tile: p.tile, color: p.color, n });
 // Shared values: what a test or the mod set, over what the app would hold.
@@ -186,6 +194,8 @@ export const SHARED = {
     { name: "tide tables", named: true, machine: "alpha", folder: "/home/me/surveys/tide-tables", hue: "ansi5", ran: [ran(P.codex, 2)], at: now - 3 * 3600000 },
     { name: "~", named: false, machine: "bravo", folder: "/home/me", hue: null, ran: [], at: now - 26 * 3600000 },
     { name: "old-lab", named: false, machine: "echo", folder: "/srv/old-lab", hue: "ansi2", ran: [ran(P.claude, 1)], at: now - 6 * 86400000 },
+    // With golf: alpha's home as this computer's Herdr noted it, by the folder's last part.
+    ...(GOLF ? [{ name: "me", named: false, machine: "alpha", folder: "/home/me", hue: null, ran: [ran(P.codex, 1)], at: now - 2 * 3600000 }] : []),
   ] }),
   "glyph.blank": { sp9: { name: "garden-planner", folder: "/Users/me/code/garden-planner" } },
   // Where the transfer window's right side was left.
@@ -236,9 +246,10 @@ const KEYS = [
 export const keys = () => globalThis.__keys ?? KEYS;
 export const theme = () => THEME;
 export const layout = () => LAYOUT;
-// A test may pretend another system with globalThis.__platform ("linux", "windows"), and a
-// window whose buttons the system does not draw with globalThis.__buttons.
-export const window = () => ({ platform: globalThis.__platform ?? "macos", titlebar: "none", buttons: Boolean(globalThis.__buttons), maximized: false, fullscreen: true, active: true });
+// A test may pretend another system with globalThis.__platform ("linux", "windows"), a
+// window whose buttons the system does not draw with globalThis.__buttons, and a maximized
+// one with globalThis.__maximized.
+export const window = () => ({ platform: globalThis.__platform ?? "macos", titlebar: "none", buttons: Boolean(globalThis.__buttons), maximized: Boolean(globalThis.__maximized), fullscreen: true, active: true });
 // A test may pretend Herdr's zoom with globalThis.__zoom.
 export const settings = () => ({ zoom: globalThis.__zoom ?? 1 });
 export const updates = () => ({ app: { version: "0.1.15", ready: "0.1.16", updates: true } });

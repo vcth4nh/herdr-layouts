@@ -62,3 +62,13 @@ one "LISTED=1 COPIES=direct DIRECT=1" transfer p3 256 transfer-direct-idle alpha
 one "LISTED=1 COPIES=direct DIRECT=1 PICK=0:Makefile,logs" transfer p3 256 transfer-direct alpha/sp4
 one "LISTED=1 COPIES=direct DIRECT=typed PICK=0:Makefile,logs" transfer p3 256 transfer-direct-typed alpha/sp4
 one "COPIES=1" bar p3 256 bar-copies sp2
+one "PING=1" rail p3 256 rail-winhome golf/sp10
+one "PLATFORM=linux PING=1" rail p3 160 rail-compact-linux sp2
+one "PLATFORM=linux" bar p3 256 bar-winhome golf/sp10
+one - pane p22 256 pane-winhome golf/sp10
+one "PLATFORM=linux" goto p3 256 goto-winhome golf/sp10
+one - history p3 256 history-winhome golf/sp10
+one "SURE=1 PLATFORM=linux" menu alpha/tb8 256 menu-sure-linux alpha/sp4
+one "ROOM=700 PLATFORM=linux" bar p9 256 bar-room-700 alpha/sp4
+one "ROOM=440 PLATFORM=linux" bar p9 256 bar-room-440 alpha/sp4
+one "ROOM=380 PLATFORM=linux" bar p9 256 bar-room-380 alpha/sp4

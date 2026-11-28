@@ -33,7 +33,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, run, layout, settings, spaces, panes, terminals, focused, machines, shared, setShared, notify, window as win, openOverlay, knownAgents, nextCommand, setBadge, checking } from "herdr";
-import { model, tabTip, find, tabMenu, openGoto, openWants, closeWants, wantsShown, renameTab, newTab, shell, keyFor, withKey, BLANK, SHUT, ARM, PAST, past, sketch, former, shelve, openHistory, ripe, ripeness } from "./data.js";
+import { model, tabTip, find, tabMenu, openGoto, openWants, closeWants, wantsShown, renameTab, newTab, shell, keyFor, withKey, BLANK, SHUT, ARM, PAST, past, sketch, former, shelve, openHistory, ripe, ripeness, repeat } from "./data.js";
 import { copies, settle, openTransfer, showTransfer, STARTING } from "./copy.js";
 import { ICON, INK, DISPLAY, alpha, mix, logo, inkOf, danger, orb, tile, iconButton, textWidth } from "./ui.js";
 
@@ -42,6 +42,7 @@ const stop = (_e, cx) => cx.stop_propagation();
 const TITLE = 12.5;     // the size tab titles are set in
 const TITLE_MAX = 240;  // the most room one title takes
 const TITLE_MIN = 32;   // with less than this for each, resting tabs go back to logos
+const LAUNCH = 32;      // how wide the launchers are as one button: see render()
 const GAP = 3;          // between two tabs
 const AWAY = 400;       // ms a held tab waits for a pointer that left the strip
 const LAND = 2000;      // ms a dropped tab's preview waits for the move to really happen
@@ -123,9 +124,9 @@ export class Bar {
     this.slipped = "";      // what the last keep() that went wrong said
     this.pressed = null;    // the bell or the tick under a held button: see want()
     this.learn(cx);
-    cx.timer.every(3000, (cx) => this.learn(cx));
-    cx.timer.every(LOOK, (cx) => this.look(cx));
-    cx.timer.every(NOTE, () => this.keep(Date.now()));
+    repeat(this, cx, 3000, (cx) => this.learn(cx));
+    repeat(this, cx, LOOK, (cx) => this.look(cx));
+    repeat(this, cx, NOTE, () => this.keep(Date.now()));
     // Keys bound to this layout (keys.json, "layout:glyph") arrive here, and so does what
     // the other parts ask of the bar.
     cx.spawn(async (cx) => {
@@ -576,18 +577,22 @@ export class Bar {
   }
 
   // A key that starts an agent: `key` is its key in Herdr's program table (claude, codex, ...).
+  // One that its machine does not have starts nothing: its tab would be a shell saying so. What
+  // was known of that may be old, so the machine is asked again before a notice says so.
   start(s, key, cx) {
     const machine = s?.machine ?? null, where = machine ?? "";
     const pick = (list) => (list ?? []).find((a) => a.key === key);
     const known = pick(this.known[where]) ?? pick(shared("new-menu.agents")?.[where]);
-    if (known) {
+    if (known && known.installed !== false) {
       newTab(s, known);
       return;
     }
     cx.spawn(async () => {
       try {
         const a = pick(await knownAgents({ on: machine }));
-        if (a) newTab(s, a);
+        const place = machine ?? (win()?.platform === "macos" ? "this Mac" : "this computer");
+        if (a?.installed === false) notify({ title: `${a.name} is not installed on ${place}`, body: "No tab was started", level: "warning" });
+        else if (a) newTab(s, a);
         else notify({ title: `No agent called "${key}"`, body: "keys.json binds a key to it", level: "warning" });
       } catch {}
     });
@@ -795,10 +800,21 @@ export class Bar {
     const widths = tabs.map((c) => (c.title ? Math.min(Math.ceil(textWidth(c.title, TITLE)) + 1, TITLE_MAX) : 0));
     const rest = (c) => (c.active ? 66 : 46);
     const taken = tabs.reduce((sum, c) => sum + 3 + (c.title ? rest(c) : c.active ? 61 : 32), 0);
-    const crowded = this.room !== null && fit(widths.filter(Boolean), this.room - startersWidth - taken) < TITLE_MIN;
+    // The room the tabs and the launchers have. It is measured in the window's pixels, which
+    // Herdr's zoom makes larger than the mod's own.
+    const room = this.room === null ? null : this.room / zoom;
+    const crowded = room !== null && fit(widths.filter(Boolean), room - startersWidth - taken) < TITLE_MIN;
+    // As room runs out, the resting tabs go back to logos (`crowded`), then the launchers
+    // become one button (`small`), then the shown tab gives up its title and keeps its logo
+    // and its × (`bare`). Only past that is the row cut. `least` is the least the tabs take
+    // with the shown tab's title, every gap included.
+    const least = tabs.reduce((sum, c, i) => sum + GAP + (c.active ? (c.title ? rest(c) + Math.min(widths[i], 56) : 61) : c.title && !crowded ? rest(c) : 32), 0);
+    const small = room !== null && least + startersWidth > room;
+    const bare = small && least + LAUNCH > room;
+    const titled = (c) => Boolean(c.title) && (c.active ? !bare : !crowded);
     const words = (label, ink) => div().flex_1().min_w(0).truncate().text_size(TITLE).text_color(ink).child(label);
     const chip = (c, i) => {
-      const label = c.title && (c.active || !crowded) ? c.title : "";
+      const label = titled(c) ? c.title : "";
       const held = Boolean(d?.moved) && d.from === i;
       // The tab being moved is drawn by lifted(), over the row: here it only keeps its place.
       const unseen = held && Boolean(d.widths);
@@ -862,7 +878,7 @@ export class Bar {
     // the tabs it passes go under it, not through it.
     const lifted = () => {
       const c = tabs[d.from];
-      const label = c.title && (c.active || !crowded) ? c.title : "";
+      const label = titled(c) ? c.title : "";
       const fill = mix(t.chrome, t.accent, 0.3);
       let home = 0;
       for (let j = 0; j < d.from; j++) home += d.widths[j] / zoom + GAP;
@@ -879,13 +895,18 @@ export class Bar {
     const round = (id, tip, onClick, child) => div().id(id).flex_none().size(26).rounded_full().flex().items_center().justify_center().cursor_pointer()
       .text_color(t.dim).hover((x) => x.bg(t.hover).text_color(t.foreground))
       .tooltip(tip).on_mouse_down("left", mine).on_click(onClick).child(child);
-    const starters = h_flex().flex_none().h(32).pl(9).pr(3).gap(1).items_center().rounded(16)
+    const more = () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 });
+    // Short of room, the launchers are one button: Herdr's full "new" menu, LAUNCH px wide.
+    const starters = small ? h_flex().flex_none().h(32).px(2).items_center().rounded(16)
+      .border_1().border_dashed().border_color(t.input)
+      .child(round("start-one", "New agent, terminal, project or worktree", more, svg(ICON("plus")).size(13)))
+      : h_flex().flex_none().h(32).pl(9).pr(3).gap(1).items_center().rounded(16)
       .border_1().border_dashed().border_color(t.input)
       .child(svg(ICON("plus")).size(11).flex_none().mr(3).text_color(t.dim))
       .children(can.map((a) => round(`start-${a.key}`, withKey(`New ${a.name} tab`, keyFor(`glyph.new-${a.key}`)), () => newTab(s, a), logo(a, 15, inkOf(t, a)))))
       // A plain terminal: the logo its tab will wear.
       .child(round("start-shell", withKey("New terminal tab", keyFor("glyph.new", "tab.new")), () => newTab(s), logo(plain, 15, inkOf(t, plain))))
-      .child(round("start-more", "More: other agents, a project, a worktree", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }), svg(ICON("more")).size(14)));
+      .child(round("start-more", "More: other agents, a project, a worktree", more, svg(ICON("more")).size(14)));
 
     // What wants you, anywhere: a count behind a bell (needs you) or a tick (finished). A
     // click lists those tabs (wants.js): see want().
@@ -963,7 +984,7 @@ export class Bar {
       // Where the system draws no window buttons (Linux, Windows), these are them.
       .when(Boolean(w?.buttons), (el) => el
         .child(iconButton(t, { id: "win-min", icon: "minus", tip: "Minimize", onClick: () => run("window.minimize") }))
-        .child(iconButton(t, { id: "win-max", icon: w.maximized ? "unzoom" : "zoom", tip: "Maximize", onClick: () => run("window.maximize") }))
+        .child(iconButton(t, { id: "win-max", icon: w.maximized ? "unzoom" : "zoom", tip: w.maximized ? "Restore" : "Maximize", onClick: () => run("window.maximize") }))
         .child(iconButton(t, { id: "win-close", icon: "x", tip: "Close", onClick: () => run("window.close") })));
   }
 }

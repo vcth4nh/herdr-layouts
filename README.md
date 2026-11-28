@@ -1,6 +1,6 @@
 # herdr-layouts
 
-Custom looks (layout + theme + mods) for the Herdr desktop app, built against herdr-app 0.1.16 and hc 0.1.21 on macOS. The app reads looks from `~/.config/herdr-app`. ⌘⇧L or Settings switches layouts; `main` is the stock one.
+Custom looks (layout + theme + mods) for the Herdr desktop app, built on macOS and last run with herdr-app 0.1.18 and hc 0.1.22, there, on Ubuntu 26.04 and on Windows 11. The app reads looks from `~/.config/herdr-app`. ⌘⇧L or Settings switches layouts; `main` is the stock one.
 
 ## The looks
 

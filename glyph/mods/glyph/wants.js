@@ -13,8 +13,8 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { theme, props, closeOverlay, notify } from "herdr";
-import { model, goTab, tabTip, since, duration, shownWants, goneWants, markRead } from "./data.js";
+import { theme, props, closeOverlay, notify, hc, checking } from "herdr";
+import { model, goTab, tabTip, since, duration, shownWants, goneWants, markRead, repeat } from "./data.js";
 import { ICON, orb, tile, iconButton } from "./ui.js";
 
 const MOST = 440; // the tallest the list gets before it scrolls
@@ -32,6 +32,7 @@ export class Wants {
     this.at = 0;      // and where it stood in the list
     this.done = false; // it went somewhere, or is gone: nothing more to do
     this.reading = false; // the tabs are being marked as read
+    this.times = new Map(); // "<terminal> <state>" -> since when, as herdr-core says: see date()
     shownWants(p.overlay, this.status);
     this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
@@ -42,9 +43,11 @@ export class Wants {
       this.handle.focus();
       this.scroll.scroll_to_item(this.at);
     });
-    cx.timer.every(LOOK, () => {
+    repeat(this, cx, LOOK, (cx) => {
       if (!this.done && !this.list().rows.length) this.leave();
+      else this.date(cx);
     });
+    this.date(cx);
   }
 
   // The tabs in the list's state, and the picked one. A picked tab that leaves the list
@@ -60,6 +63,31 @@ export class Wants {
     this.at = Math.max(0, at);
     this.pick = rows[this.at]?.id ?? null;
     return { rows, sel: rows[this.at] ?? null };
+  }
+
+  // Since when a row's tab has been in its state, when Herdr does not say: its own tab times
+  // start empty when the app starts. herdr-core keeps when a terminal's state last changed
+  // (`status_ms` in `hc get`), so the tab's leading agent is asked, once for each row. Under
+  // `herdr-app check` nothing is asked.
+  date(cx) {
+    if (checking()) return;
+    for (const c of this.list().rows) {
+      const address = c.lead?.terminal, key = `${address} ${c.status}`;
+      if (!address || since(c) || this.times.has(key)) continue;
+      this.times.set(key, null);
+      cx.spawn(async (cx) => {
+        try {
+          const r = await hc(["get", address, "--json"]);
+          const rec = JSON.parse(r.stdout);
+          const word = typeof rec?.status === "string" ? rec.status : rec?.status?.state;
+          // Herdr shows an agent in error as needing you.
+          const same = word === c.status || (c.status === "blocked" && word === "error");
+          if (r.code !== 0 || !same || typeof rec.status_ms !== "number") return;
+          this.times.set(key, rec.status_ms);
+          cx.notify();
+        } catch {}
+      });
+    }
   }
 
   leave() {
@@ -103,7 +131,7 @@ export class Wants {
     const row = (c) => {
       const on = c === sel;
       const s = c.space;
-      const at = since(c);
+      const at = since(c) ?? this.times.get(`${c.lead?.terminal} ${c.status}`);
       return h_flex().id(`want-${c.id}`).h(H).flex_none().pl(6).pr(10).gap(9).items_center().rounded(10).cursor_pointer()
         .when(on, (el) => el.bg(t.selected))
         .when(!on, (el) => el.hover((x) => x.bg(t.hover)))

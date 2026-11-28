@@ -205,5 +205,50 @@ const fresh = (status) => {
   Date.now = real;
 }
 
+// A tab that has needed you since before the app started: Herdr's own tab times start empty
+// then. herdr-core keeps when its agent's state last changed, which `hc get` gives as
+// `status_ms`: the row's time comes from there, asked once for that row.
+{
+  const tab = tabOf("alpha/tb8"), was = tab.changed_at;
+  tab.changed_at = null;
+  let answer = { status: { app: "codex", state: "blocked" }, status_ms: Date.now() - 7 * 60000 };
+  globalThis.__hc = (args) => (args[0] === "get" ? { code: 0, stdout: JSON.stringify(answer), stderr: "" } : null);
+  const gets = () => ASKS.filter((a) => a[0] === "hc" && a[1][0] === "get").map((a) => a[1].join(" "));
+  const time = (a) => text(byId(a.draw(), "want-alpha/tb8")).split(" | ").at(-1);
+  ASKS.length = 0;
+  let a = fresh("blocked");
+  const before = time(a);
+  await new Promise((r) => setTimeout(r, 5));
+  eq([before, gets()], ["", ["get alpha/t8 --json"]], "no time from Herdr: its agent is asked, the tab with a time of its own is not");
+  eq(time(a), "7m", "the row then has how long it has needed you");
+  fire(250); a.draw(); fire(250);
+  await new Promise((r) => setTimeout(r, 5));
+  eq(gets().length, 1, "asked once, however often the list looks and draws");
+  // An agent in error needs you too. One whose state has changed since, or that can't be
+  // asked, leaves the row without a time.
+  answer = { status: { state: "error" }, status_ms: Date.now() - 3 * 3600000 };
+  a = fresh("blocked");
+  await new Promise((r) => setTimeout(r, 5));
+  eq(time(a), "3h", "an agent in error: the time it has been in it");
+  answer = { status: { state: "working" }, status_ms: Date.now() - 60000 };
+  a = fresh("blocked");
+  await new Promise((r) => setTimeout(r, 5));
+  eq(time(a), "", "an agent no longer in that state: no time");
+  globalThis.__hc = () => ({ code: 3, stdout: "", stderr: "no such terminal" });
+  a = fresh("blocked");
+  await new Promise((r) => setTimeout(r, 5));
+  eq(time(a), "", "an agent that can't be asked: no time");
+  // Under `herdr-app check` nothing is asked.
+  globalThis.__checking = true;
+  ASKS.length = 0;
+  a = fresh("blocked");
+  eq(gets(), [], "nothing is asked under herdr-app check");
+  delete globalThis.__checking;
+  delete globalThis.__hc;
+  a.w.gone();
+  last = null;
+  tab.changed_at = was;
+}
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -3,7 +3,8 @@
 # for the fixed sample, and runs `herdr-app check --print-spec` on that copy.
 # Output: .local/harness/out/TAG.txt. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants or history; for menu, PANE
 # is the tab's id, and for wants the state listed (blocked or done). ACTIVE is the project on show (sp9: one showing its empty page; bravo/sp7:
-# one with a single tab, and the empty page that stands by behind it).
+# one with a single tab, and the empty page that stands by behind it; golf/sp10: the home project of golf, a Windows
+# machine, which Herdr calls "dana" after its folder).
 # Env hooks pretend a state the check can't reach by itself: ROOM, DRAG, ARMED, FOLD, TUCK, PING, HOVER,
 # SURE, COPIES, LISTED, PICK, CARRY, FIND, DIRECT, PLATFORM, LIFT, PAST.
 export S=$(cd "$(dirname "$0")/.." && pwd)

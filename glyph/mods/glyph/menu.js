@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay } from "herdr";
-import { model, renameTab, newTab, closeTab, keyFor } from "./data.js";
+import { model, renameTab, newTab, closeTab, menuRows, MENU } from "./data.js";
 import { ICON, alpha, danger } from "./ui.js";
 
 export class Menu {
@@ -26,10 +26,11 @@ export class Menu {
     const close = () => closeOverlay(p.overlay);
     if (!c) return div();
     const red = danger(t);
+    const [rename, add, shut] = menuRows();
     const list = [
-      { icon: "pen", label: "Rename", key: keyFor("glyph.rename", "tab.rename"), act: () => renameTab(c) },
-      { icon: "plus", label: "New tab", key: keyFor("glyph.new", "tab.new"), act: () => newTab(c.space) },
-      { icon: "x", label: this.sure ? "Again to close" : "Close", key: keyFor("glyph.close", "tab.close"), rule: true, twice: c.careful, act: () => closeTab(c.id) },
+      { ...rename, act: () => renameTab(c) },
+      { ...add, act: () => newTab(c.space) },
+      { ...shut, label: this.sure ? shut.sure : shut.label, twice: c.careful, act: () => closeTab(c.id) },
     ];
     // True when the menu stays open: the first of the two choices Close takes.
     const choose = (i) => {
@@ -51,10 +52,12 @@ export class Menu {
         .when(!hot, (el) => el.hover((s) => s.bg(t.hover)))
         .on_click((_e, cx) => { if (choose(i)) cx.notify(); })
         .child(svg(ICON(it.icon)).size(14).flex_none().text_color(hot ? red : t.muted))
-        .child(div().flex_1().child(it.label))
-        .child(div().text_size(11).text_color(t.dim).child(it.key));
+        // The popup is opened as wide as the longest row (tabMenu in data.js). Were it short,
+        // the words would give way, never the key.
+        .child(div().flex_1().min_w(0).truncate().child(it.label))
+        .child(div().flex_none().text_size(MENU.key).text_color(t.dim).child(it.key));
     };
-    return v_flex().id("menu").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
+    return v_flex().id("menu").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(MENU.text)
       .on_key_down((e, cx) => {
         if (e.key === "down") this.at = (this.at + 1) % list.length;
         else if (e.key === "up") this.at = (this.at + list.length - 1) % list.length;

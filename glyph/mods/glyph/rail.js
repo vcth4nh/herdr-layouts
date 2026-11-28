@@ -26,7 +26,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, run, layout, settings, window as win, openOverlay, agents, setAgentOrder, updates, checking, spaces, setShared } from "herdr";
-import { model, fleet, ping, reach, PING, ORDER, here as hereName, goTab, goSub, lineUp, tabTip, subTip, since, find, tabMenu, says, openHistory, keyFor, withKey, ripe, ripeness } from "./data.js";
+import { model, fleet, ping, reach, PING, ORDER, here as hereName, goTab, goSub, lineUp, tabTip, subTip, since, find, tabMenu, says, openHistory, keyFor, withKey, ripe, ripeness, repeat } from "./data.js";
 import { ICON, DISPLAY, alpha, orb, bead, tile, iconButton, bars, textWidth } from "./ui.js";
 
 const COMPACT = 160, WIDE = 256;
@@ -86,10 +86,10 @@ export class Rail {
     this.lift = null;  // what is being dragged, and where it would land, at the last look
     this.goes = null;
     this.refreshMachines(cx);
-    cx.timer.every(20000, (cx) => this.refreshMachines(cx));
-    cx.timer.every(PING.every, (cx) => this.probe(cx));
-    cx.timer.every(60000, (cx) => cx.notify()); // resting logos fade by the minute
-    cx.timer.every(120, (cx) => { if (ripe(this.ripe)) cx.notify(); }); // a tab's title waited long enough to show
+    repeat(this, cx, 20000, (cx) => this.refreshMachines(cx));
+    repeat(this, cx, PING.every, (cx) => this.probe(cx));
+    repeat(this, cx, 60000, (cx) => cx.notify()); // resting logos fade by the minute
+    repeat(this, cx, 120, (cx) => { if (ripe(this.ripe)) cx.notify(); }); // a tab's title waited long enough to show
   }
 
   refreshMachines(cx) {
@@ -411,9 +411,12 @@ export class Rail {
     const said = sig && wide ? sig.text : "";
     const heardTip = sig ? this.heardTip(g.name, sig) : "";
     // The name gets the room the rest of the line leaves: the chevron and the icon, the
-    // bars and the time, 8px of rule at least, and the button.
+    // bars and the time, 8px of rule at least, and the button. This computer's name is kept
+    // whole where the rule's room is enough for it: the rule goes, and the button stays at
+    // the line's end.
     const signs = sig ? 18 + (said ? 5 + Math.ceil(textWidth(said, 11)) : 0) : 0;
-    const room = Math.max(30, Math.min(150, width - 86 - signs));
+    const whole = local && !folded && Math.ceil(textWidth(name, 12.5)) > width - 86 - signs;
+    const room = Math.max(30, Math.min(150, width - (whole ? 71 : 86) - signs));
     // Folded, the line of its tabs gets what the name leaves: about this much.
     const rest = Math.max(8, width - 78 - signs - Math.min(room, Math.ceil(textWidth(name, 12.5))));
     const toggle = (_e, cx) => {
@@ -448,12 +451,12 @@ export class Rail {
         .when(Boolean(heardTip) && !this.quiet, (x) => x.tooltip(heardTip))
         .child(bars(t, sig.lit, sig.bad ? t.blocked : t.muted))
         .when(Boolean(said), (x) => x.child(div().flex_none().text_size(11).text_color(sig.bad ? t.blocked : t.dim).child(said)))))
-      .child(folded ? this.tally(t, `on-${g.name ?? "local"}`, g.spaces.flatMap((s) => s.tabs), { guess: rest, band: 18, tall: 4, now }).flex_1().min_w(0) : div().flex_1().h(1).bg(t.border))
+      .when(!whole, (el) => el.child(folded ? this.tally(t, `on-${g.name ?? "local"}`, g.spaces.flatMap((s) => s.tabs), { guess: rest, band: 18, tall: 4, now }).flex_1().min_w(0) : div().flex_1().h(1).bg(t.border)))
       .when(there, (el) => el.child(iconButton(t, {
         id: `space-new-${g.name ?? "local"}`, icon: "plus", size: 18, glyph: 11,
         tip: local ? "New project" : `New project on ${g.name}`,
         onClick: () => run("space.new", { machine: g.name ?? "" }),
-      })))
+      }).when(whole, (x) => x.ml_auto())))
       // Out of reach, the way to its settings is here.
       .when(!there, (el) => el.child(iconButton(t, {
         id: `machine-fix-${g.name}`, icon: "gear", size: 18, glyph: 12, color: login ? t.blocked : t.dim,

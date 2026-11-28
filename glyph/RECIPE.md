@@ -10,7 +10,7 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 
 **Shared pieces**
 
-- A project is a square tile with two letters ("notes-app" is NA, "kettle" is Ke). Each project gets one of six hues: `#94e2d5`, `#f9e2af`, `#b4befe`, `#cba6f7`, `#89dceb`, `#f5c2e7`. The tile is tinted at 15% with letters in the hue, and filled with `#11111b` letters when its project is on show. A project at home ("~") shows a house and is written "Home".
+- A project is a square tile with two letters ("notes-app" is NA, "kettle" is Ke). Each project gets one of six hues: `#94e2d5`, `#f9e2af`, `#b4befe`, `#cba6f7`, `#89dceb`, `#f5c2e7`. The tile is tinted at 15% with letters in the hue, and filled with `#11111b` letters when its project is on show. A project at its machine's home ("~"), on any system, shows a house and is written "Home". A project someone named keeps its name.
 - A tab is a round orb with its program's logo at 60% of the orb.
 - A dashed outline in `#45475a` is an empty place to start something.
 - Red (`#f38ba8`) is something one more press will close.
@@ -20,7 +20,7 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - It is 256px wide on chrome `#11111b`, and resizes from 120px to 420px.
 - A status line on top has a bead for every tab that has a state: a pill 5px tall, in the state's color. The beads share the width between the rail's 13px margins, 2px apart. "The status line" below has their order and what they do.
 - Under the bead of the tab on show is a 2px mark in the accent (`#cba6f7`), as wide as the bead and at most 14px.
-- Each machine with projects has a 26px line: a 10px chevron, a laptop or server icon, its name at 12.5px, a hairline, and a 18px "+". One machine alone gets no line.
+- Each machine with projects has a 26px line: a 10px chevron, a laptop or server icon, its name at 12.5px, a hairline, and a 18px "+". One machine alone gets no line. Where the hairline would leave this computer's name too little room, as in the 160px rail on Linux and Windows, the hairline goes and the name is whole.
 - Every machine but this computer has four bars after its name, each 2px wide and rising from 4px to 10px, as a phone shows its signal. After them comes the time that machine takes to answer, at 11px ("270ms").
 - Under it, each project is a 36px tile beside its name at 13px. The shown project also has a 3px bar at the rail's edge.
 - A project with tabs has a 10px chevron in the margin left of its tile, under its machine's.
@@ -148,7 +148,8 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - A title the terminal sets shows once it has stayed 0.5 s, so a shell's quick command (`ls`, `cd`, `clear`) never puts its name on the tab. A name you give a tab shows at once.
 - A sub-agent goes by the name it was started with (`hc run --name`), else its agent's own title, else its program.
 - Titles in the bar share the room: short ones stay whole, long ones are cut to a common width, at most 240px. With under 32px each, every tab but the shown one shows its logo only.
-- Double-click a tab, press F2, or right-click and choose Rename to name it. The dialog is Herdr's own, with the agent's title as its hint.
+- Shorter of room still, the launchers become one "+" that opens Herdr's full "new" menu, and then the shown tab gives up its title and keeps its logo and ×. Only past that is the row cut.
+- Double-click a tab's pill in the bar, press F2, or right-click a tab and choose Rename to name it. The dialog is Herdr's own, with the agent's title as its hint.
 - Right-click a tab for Rename, New tab and Close.
 - Drag a pill along the bar to move it. It lifts, the others slide aside in 140 ms, and it lands where it stands.
 
@@ -156,6 +157,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 
 - A logo in the dashed pill starts a tab running that agent. The terminal logo starts a plain shell. The dots open Herdr's full "new" menu.
 - ⌘T starts a shell, ⇧⌘C Claude Code, ⇧⌘O Codex.
+- A key for an agent that the project's machine does not have starts nothing. A notice says the agent is not installed on this computer, or on that machine by its name.
 
 **Closing**
 
@@ -266,6 +268,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 
 - `mods/glyph/`, whose `mod.json` is `{ "place": "none", "title": "Glyph" }`.
 - `main.js` picks a part from `props().role`: `rail.js`, `bar.js`, `pane.js`, `menu.js` (a popup the mod opens for a tab), `goto.js` (the Go-to list, a popup the bar opens), `wants.js` (the list of the tabs that need you or that finished, a popup the bell and the tick open), `history.js` (the list of closed projects, a popup the rail and the bar open) or `blank.js` (a project's empty page, as a tab's only pane).
+- A part's repeating timers end with its copy: `main.js` ends them when Herdr calls the copy's `close()`, as a popup closes or another layout is shown (`repeat()` in `data.js`). The transfer window's are its own.
 - `data.js` shapes Herdr's lists into machines, projects and tabs. `ui.js` draws the tile, the orb, the bead and the icon button.
 - `transfer.js` is the transfer window, opened as a Herdr window overlay with props `{ "role": "transfer" }`. `copy.js` reads folders, starts, lists and ends copies, and finds out whether one machine can log in to another.
 - `fonts/`: Nunito Sans SemiBold and Bold, for Linux and Windows, as they come from `github.com/googlefonts/NunitoSans`, with their license beside them (`OFL.txt`, the SIL Open Font License).
@@ -285,6 +288,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 
 - The rail runs `hc machine ls --json` every 20 s, to learn of machines without projects and of those that need a login. The transfer window does too while it is open, for how ssh reaches each machine.
 - Marking finished tabs as read runs `hc label <terminal> herdr.seen=<turn>` for each of their agents that finished, sub-agents included, and `hc get <terminal> --json` first for one whose turn Herdr's listing lacks.
+- The bell's and the tick's lists run `hc get <terminal> --json` on a row's agent when Herdr has no time for its tab, once for each row.
 - The rail runs `whoami` on every other machine in reach every 10 s, through Herdr's `exec`, and times it. It goes over the connection Herdr keeps to that machine.
 - The transfer window lists a folder by running `sh` on the machine that side shows, through Herdr's `exec`: a loop over the folder's names and `ls -lnA` for the sizes.
 - A copy is `scp -3 -r -o BatchMode=yes -o ConnectTimeout=20`, started on this computer with `hc run --bg --no-parent --no-notify --label glyph.copy=1`. The window reads its screen with `hc read`. When it ends the bar asks how with `hc get`, reads scp's last lines if it failed, and removes the terminal with `hc rm`.
@@ -323,7 +327,8 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - Herdr's UI font has one weight, so bold does nothing. Letters that must be bold use Avenir Next on a Mac, which every Mac has. Linux and Windows have no such face in common, so there the mod names Nunito Sans, which it brings in `fonts/`.
 - Herdr loads a mod's fonts when it starts and at the next change of look. By its manual, switching layouts switches the look. Until then a glyph that was just put in place draws those letters in Herdr's own font, in one weight.
 - Herdr can't say which system it is on while a mod loads, so the mod asks before every draw and names the Mac's face until it knows.
-- A mod can't measure text. The bar shares its room among titles with a table of Geist's letter widths (`ADVANCE` in `ui.js`), which runs a few pixels wide, never narrow.
+- A mod can't measure text. The bar shares its room among titles with a table of Geist's letter widths (`ADVANCE` in `ui.js`), which runs a few pixels wide, never narrow. The tab menu is opened as wide as its longest row by the same table, since a key spelled for Linux and Windows (`Ctrl+Shift+W`) is longer than a Mac's (`⌘W`).
+- The bar takes the measured room of its tabs to be in the window's pixels, and divides it by Herdr's zoom, as it does with its tabs' widths.
 - There is no z-order. The dragged tab is a copy drawn last, and the original keeps its place at zero opacity.
 - A slide is tied to its element's id. While a drag lasts every tab gets an id unique to that drag, so each drag starts its slides from rest.
 - An element hears a release only over itself. A dragged tab lands 400 ms after the pointer leaves the bar unless it comes back, and any later press drops a drag whose release was missed.
@@ -364,7 +369,7 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - A tab with no agent in it, such as a plain shell, has no state and no bead. Sub-agents have none either, and leave their tab's bead as it is. With no bead at all the rail has no status line on top, and a folded machine or project shows a hairline.
 - Only what is placed by hand can slide, so the beads are not laid out by Herdr: the rail gives each its left edge and its width. For that it has to know how wide the line is. On top that is the rail's width less the margins. A folded machine's line gets what its name and bars leave, which the rail estimates for the first frame and then measures.
 - What was measured holds for the rail's width it was measured at. After a resize the rail goes by the estimate again until Herdr has laid the line out.
-- The rail takes a measured width to be in the window's pixels and divides it by Herdr's zoom, as the bar does with its tabs' widths. This was only tried at zoom 1.
+- The rail takes a measured width to be in the window's pixels and divides it by Herdr's zoom, as the bar does with its tabs' widths. At zoom 1.2 a folded machine's line was as wide as its room.
 - A slide belongs to a bead's id, which names its line and its tab. A line that has just changed its width is drawn in place, with no slide.
 - There is no z-order, so the beads are drawn last to first: the ones that need you are on top.
 - Herdr styles the element under the pointer, not another one. To light a row for its bead, the rail keeps which tab the pointer is on, and is drawn again each time that changes. Slides, turning arcs and pulses go on through that.
@@ -395,7 +400,7 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - The time is longer than a network ping to the same machine. It is how long a program that does nothing takes to come back through Herdr's connection to that machine: the trip there and back, and some tens of milliseconds for Herdr to start the program there.
 - The time is written to the millisecond under 100 ms and to 10 ms above. Since two answers have to agree, the bars trail a change by 10 to 20 s.
 - A machine that is still being asked is not asked again, and an answer is given up on after 5 s.
-- The program is `whoami`, which macOS, Linux and Windows all have, and nothing is done with what it prints. A program a machine lacks can't start there, and that counts as no answer: `true`, which the rail ran before, is no program on Windows. A Windows machine was not tried.
+- The program is `whoami`, which macOS, Linux and Windows all have, and nothing is done with what it prints. A program a machine lacks can't start there, and that counts as no answer: `true`, which the rail ran before, is no program on Windows: a Windows machine refused it, and answered `whoami`.
 - Under `herdr-app check` the rail asks no machine anything.
 
 **The Dock badge**
@@ -421,6 +426,7 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - A click does not tell a mod where it was, so the list opens centered on where the press was, as far below the window's top as the Go-to list. Herdr moves a popup to fit the window, 8px clear of its edges, so near the right edge the list ends 8px from it.
 - That place is given in the window's pixels, which Herdr's zoom makes larger, so the bar multiplies by the zoom.
 - The list looks four times a second whether any tab is left in it, and closes once none is.
+- Herdr's own tab times start empty when the app starts. For a tab that has been in its state since before that, the list asks herdr-core when the tab's agent last changed state (`status_ms` in `hc get`), once for each row. A row whose agent can't be asked, or has changed state since, has no time.
 - It lists tabs, as the bell and the tick count them. A sub-agent that needs you is not listed, and neither is its tab for it ("Sub-agents" above).
 - Herdr has no command that marks an agent as read. Each Herdr writes a label on an agent's terminal, `herdr.seen`, with herdr-core's count of the times that agent stopped working (its turn) once someone has looked at it, and calls an agent that rests "done" while its turn is past that label (`docs/labels.md` in herdr-app's source). The read button writes that label as Herdr would, so the agents are read on every Herdr that shows them, a phone's too. It only raises a label, and leaves an agent that works or needs you alone.
 - An agent that finishes again after that is "done" once more: its turn has gone past the label.
@@ -439,6 +445,7 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - The list asks Herdr for a project with one tab. A project that had five comes back with one. The others are started as any tab is: by a logo in the bar's dashed pill, or by its key.
 - The agent is started the way its machine starts it now. One that was taken off the machine since is passed over for the next agent the project ran, else for a plain shell. On a machine that has not said yet what it can start, the project opens once it has.
 - A project nobody named is called after its folder again, as Herdr names any project. Its hue comes back because glyph gives a project made in a closed one's folder, on its machine, the hue that one had.
+- A folder is kept without the slash it ends in, but a root keeps its own (`/`, `C:\`): on Windows `C:` alone is that drive's current folder, and a project opened there would start somewhere else.
 - A row goes once the bar finds a project by that name, in that folder, on that machine, which takes a second or so.
 - Where a folder is gone, Herdr can't start a terminal in it and says so in a notice of its own, and the row stays. This is from Herdr's source, and was not tried.
 - A popup opened at the pointer stands where the pointer was, moved to fit the window. Opened from the rail's foot, the list is over the foot and the rows above it.
@@ -446,9 +453,10 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 **Keys**
 
 - Whoever installs the layout merges its section by hand into their own `~/.config/herdr-app/keys.json`, after the mod is in place: ⌘T and ⌘W go to the bar, and a bar that doesn't know a command ignores it.
+- Herdr starts an agent that its machine does not have all the same, in a shell that says it was not found. So a start key for an agent that the bar knows as missing asks the machine again before the notice: it may have been installed since.
 - A `keys.json` has no section for one system, so both sets are bound on every system.
   - On a Mac, the Ctrl+Shift keys go to glyph too. While the layout shows, a terminal's program no longer gets them. It still gets the same keys pressed without Shift.
-  - On Linux and Windows, `cmd` is the Super or Windows key. Most of those keys are the system's (Win+T, Win+W and Win+P on Windows), and the ones that get through do the same as on a Mac.
+  - On Linux and Windows, `cmd` is the Super or Windows key. Most of those keys are the system's (Win+T, Win+W and Win+P on Windows, and on Windows 11 Win+Shift+T, which opens its screen clipping), and the ones that get through do the same as on a Mac. Win+Y, Win+Shift+C and Win+Shift+O got through on Windows 11.
 - On Linux and Windows, Ctrl+Shift+C is the terminal's copy, which wins while a terminal has the keyboard, Ctrl+Shift+O splits a pane, and Ctrl+Shift+T is the new shell's. So each of Claude Code, Codex and the transfer window takes the next free letter of its name: A, D and R.
 - The list of closed projects takes ⌘Y, the key browsers show their history with on a Mac, and Ctrl+Shift+H, since theirs elsewhere is Ctrl+H. Herdr binds neither.
 - Herdr's `secondary` modifier, ⌘ on a Mac and Ctrl elsewhere, would have kept one key for each command. It would also have made ⌘W Ctrl+W, a key shells rely on. A hover shows the key spelled for its system: `keyFor` in `data.js` picks the one with ⌘ on a Mac and the one without elsewhere.
@@ -456,7 +464,8 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 **Titles**
 
 - A folder on a Windows machine is written with `\`, and home there is `C:\Users\<name>`. A path that starts as a Windows path does is cut at either slash, so a tab that goes by its folder shows the folder's name there too. Any other path is cut at `/` only, where a `\` can be part of a name.
-- A terminal nobody titled reports its address as its title, which counts as none. So does a title that only repeats the program's name.
+- A terminal nobody titled reports its address as its title, which counts as none. So does a title that only repeats the program's name, and one that is a folder. Git's bash on Windows, and MSYS's other shells, title theirs with a word for their kind and the folder (`MINGW64:/c/work`), which counts as a folder.
+- Herdr calls a project nobody named after its folder, and its own computer's home `~`. Another system's home it calls by the folder's last part: `dana` for a Windows machine's `C:\Users\dana` seen from a Mac or Linux, or for a Linux machine's `/home/dana` seen from Windows. glyph takes a project on another machine that nobody named, whose name is the last part of the home folder it is in, to be that home (`atHome()` in data.js). On this computer Herdr's own `~` is the only home: `/Users/Shared` is none.
 - Leading status glyphs and Codex's trailing " | project" are cut.
 - Shells title themselves after the command they run, which is why a tab's own title is held (`hold()` in data.js). One that changed back within the hold never shows, and a tab seen for the first time shows its title at once. Herdr draws a mod again when its lists change, and a held title coming to show changes nothing in them. So the bar and the rail check every 120 ms, on timers of their own, and draw again then.
 - An unnamed tab goes by its agent's title, not its number. That is why tabs have the mod's own right-click menu and rename hint. The project menu and ⇧F2, which renames the project, are Herdr's.
@@ -511,7 +520,10 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - The rail's default must stay labelled. A rail of logos alone did not say which agent was which.
 - Only the rail shows a machine's bars. The bar, the Go-to list and the transfer window name machines without them.
 - Not built: git ahead and behind counts, opening a closed project with every tab it had or with what its agents were doing, moving a project to another machine or a tab to another project, a custom toast, a menu on a sub-agent's row (the peek has keep and close), and in the transfer window moving (a copy that removes the original), renaming, deleting, typing a path, picking with the keyboard, carrying rows onto a folder's row or out of the window, and a direct copy by key or forwarded agent. Zoom still shows in Herdr's terminal right-click menu for a lone pane, since a layout can only replace that menu whole.
-- Built and checked on macOS, first with herdr-app 0.1.15 and since with 0.1.16. It needs 0.1.16 or later: the rail reads `checking`, which came with that version. The window buttons for Linux and Windows have never been drawn there, and their keys have never been pressed there.
+- Built on macOS, first with herdr-app 0.1.15 and since with 0.1.16, and run on Ubuntu 26.04 and on Windows 11 with 0.1.18. It needs 0.1.16 or later: the rail reads `checking`, which came with that version.
+- On Linux and Windows no real agent was run. The states there came from a script that reports them to Herdr as an agent does.
+- Drawn without a graphics card, as on a virtual display, motion costs. One working tab took the app from 7% to 176% of two cores, where Herdr's own layout took 98% with the same tabs.
+- A tab's hover words can stay drawn over the menu or the list that a press on it opened, until the pointer moves.
 - The mod runs under any theme, but the hues, the ink on filled tiles and the focus border were picked for a dark one.
 
 ## Done when
@@ -553,5 +565,8 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - Holding a picked row, moving to the other side and letting go there starts the same copy the arrow would. Let go on its own side, nothing is copied.
 - With two other machines on the sides, one of which can log in to the other by password, the head shows a bolt, the other machine's name and a password field. With a file picked and the field empty, the arrow wears a laptop and starts `scp -3` on this computer.
 - With the password typed, the arrow wears a bolt and starts scp on one of the two machines (`hc get` on the copy's address, `machine/t…`, shows it), its pill has a bolt, and the file lands on the other machine. A wrong password ends the copy with a notice that names the machine that refused it.
-- On Linux or Windows, project names and the letters on tiles are bold, in Nunito Sans, and the rail's first line reads "This computer".
+- On Linux or Windows, project names and the letters on tiles are bold, in Nunito Sans. With a second machine, the rail's first line reads "This computer", whole in the 160px rail too.
+- On Linux or Windows, right-clicking an agent's tab and choosing Close once leaves "Again to close" and "Ctrl+Shift+W" whole in the menu.
+- With another machine attached whose system is not this computer's, a project nobody named at that machine's home has the house and reads "Home".
+- In a window too narrow for the bar, the resting tabs are logos, then the launchers are one "+", then the shown tab has no title. No title is cut mid-word while a smaller form would fit.
 - On Linux or Windows, Ctrl+Shift+T starts a shell and Ctrl+Shift+K opens the Go-to list. The search button's hover reads "Go to a tab  Ctrl+Shift+K".

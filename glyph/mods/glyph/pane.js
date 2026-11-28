@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, panes, spaces, props, run } from "herdr";
-import { tilde, way, closeTab, ARM } from "./data.js";
+import { tilde, way, called, closeTab, ARM } from "./data.js";
 import { ICON, INK, logo, iconButton, danger } from "./ui.js";
 
 export class PaneHead {
@@ -30,7 +30,7 @@ export class PaneHead {
     // Where it is, when that says more than the bar does: nothing at the project's own
     // folder, the way down inside it ("docs/api", on Windows "docs\\api"), else the folder's
     // name. The top folder is "/".
-    const { parts, slash } = way(p.cwd), at = parts.lastIndexOf(sp?.name);
+    const { parts, slash } = way(p.cwd), at = sp ? parts.lastIndexOf(called(sp, panes())) : -1;
     const folder = at >= 0 ? parts.slice(at + 1).join(slash) : parts.length ? parts[parts.length - 1] : p.cwd ? "/" : "";
     const tone = p.focused ? t.muted : t.dim;
     // Alone in its tab there is nothing to zoom past, and closing it closes the tab.

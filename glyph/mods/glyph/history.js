@@ -14,7 +14,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { theme, props, shared, closeOverlay, knownAgents, checking } from "herdr";
-import { model, here, past, reopen, forget, tilde, duration, shell, shadeOf, shownHistory, goneHistory } from "./data.js";
+import { model, here, past, reopen, forget, tilde, bare, duration, shell, shadeOf, shownHistory, goneHistory } from "./data.js";
 import { ICON, DISPLAY, logo, inkOf, tile, iconButton } from "./ui.js";
 
 const MOST = 440; // the tallest the list gets before it scrolls
@@ -157,7 +157,7 @@ export class History {
             .when(Boolean(e.machine), (el) => el
               .child(svg(ICON("server")).size(11).flex_none().text_color(t.muted))
               .child(div().flex_none().max_w(130).truncate().text_color(t.muted).child(e.machine)))
-            .child(div().flex_1().min_w(0).truncate().child(tilde(e.folder) || "~"))))
+            .child(div().flex_1().min_w(0).truncate().child(tilde(bare(e.folder)) || "~"))))
         // What it ran: its agents' logos, the first one what a press starts.
         .child(faint(h_flex().flex_none().gap(5).items_center()).children(ran.map((p) => logo(p, 15, inkOf(t, p)))))
         .child(h_flex().flex_none().w(26).justify_end().text_size(11).text_color(t.dim).child(duration(now - e.at)))

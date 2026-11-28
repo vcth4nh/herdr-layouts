@@ -27,6 +27,7 @@ import { History } from "./history.js";
 import { Blank } from "./blank.js";
 import { Transfer } from "./transfer.js";
 import { face } from "./ui.js";
+import { endRepeats } from "./data.js";
 
 export default class Glyph extends View {
   init(_props, cx) {
@@ -42,8 +43,10 @@ export default class Glyph extends View {
   }
 
   // The app's last call to a copy that goes: an overlay closed, however it was, or the
-  // layout's own place for it gone (another layout shown, the mod loaded again).
+  // layout's own place for it gone (another layout shown, the mod loaded again). Its
+  // repeating timers end with it (repeat in data.js).
   async close() {
     this.part.gone?.();
+    endRepeats(this.part);
   }
 }

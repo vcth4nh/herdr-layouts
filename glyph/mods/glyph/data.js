@@ -4,7 +4,7 @@
 // Below that, what the parts do alike: go to a tab, start one, close one, rename one.
 
 import { spaces, panes, terminals, machines, shared, setShared, run, hc, exec, openOverlay, closeOverlay, keys, settings, window as win } from "herdr";
-import { SHELL } from "./ui.js";
+import { SHELL, textWidth } from "./ui.js";
 
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 const rank = (s) => RANK[s] ?? 0;
@@ -40,14 +40,51 @@ export function arrange(names, said) {
 // in bar.js); Herdr's own, which a mod can't read, has a name and a folder only.
 export const PAST = "glyph.history";
 const PAST_MOST = 30; // how many closed projects are kept
+// Another machine's home noted by its folder's last part (atHome), as glyph noted it before it
+// knew, is listed as that home.
 export const past = () => {
   const all = shared(PAST);
-  return Array.isArray(all) ? all : [];
+  return Array.isArray(all) ? all.map((e) => (e?.name !== "~" && atHome(e, e?.folder) ? { ...e, name: "~" } : e)) : [];
 };
-// A folder as it is compared: without the slash a path may end in.
-const bare = (p) => (p ?? "").replace(/(.)[\\/]+$/, "$1");
+// A folder as it is kept and compared: without the slash a path may end in. A root keeps
+// its own ("/", "C:\"): on Windows "C:" alone is that drive's current folder, not its root.
+export const bare = (p) => {
+  const s = p ?? "", cut = s.replace(/[\\/]+$/, "");
+  if (/^[A-Za-z]:$/.test(cut)) return cut + (s[2] ?? "\\");
+  return cut || s.slice(0, 1);
+};
 // Whether two of them are one place: a closed project and another, or one that is open.
 const same = (a, b) => (a.machine ?? null) === (b.machine ?? null) && a.name === b.name && bare(a.folder) === bare(b.folder);
+
+// Whether a project is its machine's home folder. Herdr calls a project nobody named after the
+// folder its first terminal is in, else the one it was made in (`at`): "~" for its own
+// computer's home, but another machine's home by the folder's last part when that machine is
+// another system or its home another folder ("dana" for C:\Users\dana or /home/dana). On this
+// computer Herdr's own "~" is the only home: /Users/Shared is none. A project someone named is
+// never home.
+export function atHome(s, at) {
+  if (!s || s.named) return false;
+  if (s.name === "~") return true;
+  const p = bare(at);
+  return Boolean(s.machine) && tilde(p) === "~" && p.split(/[\\/]/).pop() === s.name;
+}
+// What glyph calls a project of Herdr's list: "~" for a home (atHome), else its name. `ps` is
+// Herdr's panes(), for where its first terminal is.
+export function called(s, ps) {
+  const first = (s.tabs ?? []).map((c) => ps.find((p) => p.tab === c.id && p.terminal)).find(Boolean);
+  return atHome(s, first?.cwd || s.folder) ? "~" : s.name;
+}
+
+// When a copy goes, Herdr ends its tasks and logs the timers still running as stranded. So a
+// part starts its repeating timers here, and main.js ends them first, from the copy's close():
+// an overlay closed, another layout shown. A save that loads the mod again calls no close(),
+// so Herdr's log still names them then.
+export function repeat(part, cx, ms, fn) {
+  (part.repeats ??= []).push(cx.timer.every(ms, fn));
+}
+export function endRepeats(part) {
+  for (const task of part?.repeats?.splice(0) ?? []) task?.cancel?.();
+}
 
 // Whether every machine's projects are in Herdr's list. While a machine is out of reach its
 // projects are only missing, so what is kept for a project (its hue, its fold in the rail)
@@ -57,7 +94,8 @@ const settled = () => machines().every((k) => k.layout === "ready");
 const NAMES = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
 const HUE = { ansi6: "#94e2d5", ansi3: "#f9e2af", ansi4: "#b4befe", ansi5: "#cba6f7", ansi2: "#89dceb", ansi1: "#f5c2e7" };
 
-function hues(sp) {
+// `homes`: the ids of the projects that are a home (atHome), which have no hue of their own.
+function hues(sp, homes) {
   const all = shared("space.colors") ?? {};
   const ids = new Set(sp.map((s) => s.id));
   // Forget closed projects' hues, once every machine's projects are in: a project that is
@@ -65,7 +103,7 @@ function hues(sp) {
   const kept = settled() ? Object.fromEntries(Object.entries(all).filter(([id]) => ids.has(id))) : { ...all };
   let changed = Object.keys(kept).length !== Object.keys(all).length;
   for (const s of sp) {
-    if (kept[s.id] || s.name === "~") continue;
+    if (kept[s.id] || homes.has(s.id)) continue;
     // A project made where a closed one was, on its machine, gets the hue that one had:
     // one opened again from the list of closed projects comes back as it looked.
     const had = past().find((e) => e.hue && (e.machine ?? null) === (s.machine ?? null) && bare(e.folder) === bare(s.folder))?.hue;
@@ -150,12 +188,14 @@ const echoes = (program, w) => [program?.name, program?.key].some((p) => p && p.
 // What a terminal's own title tells that its logo and its project's tile don't, or "".
 // Some agents end theirs with " | <project>" or " | <the folder they are in>" (`names`).
 // Words that only repeat the program, a folder or a user@host tell nothing, and a terminal
-// nobody titled is called by its address ("t7", "alpha/t7").
+// nobody titled is called by its address ("t7", "alpha/t7"). Git's bash on Windows, and
+// MSYS's others, title theirs with a word for their kind and the folder ("MINGW64:/c/work").
 function telling(whole, address, program, names) {
   const tail = names.map((n) => ` | ${n}`.toLowerCase()).find((x) => whole.toLowerCase().endsWith(x));
   const said = tail ? whole.slice(0, -tail.length).trim() : whole;
   const unset = said === address || said === address.split("/").pop();
-  return said && !unset && !echoes(program, said) && !/^[~/]|^[A-Za-z]:\\/.test(said) && !said.includes("@") ? said : "";
+  const folder = /^[~/]|^[A-Za-z]:\\|^[A-Z][A-Z0-9_]*:[~/]/.test(said);
+  return said && !unset && !echoes(program, said) && !folder && !said.includes("@") ? said : "";
 }
 
 // A tab's own title shows once it has stayed STEADY ms. A shell titles itself after the
@@ -205,7 +245,8 @@ export function duration(ms) {
 export function model(machineInfo = []) {
   const sp = spaces(), ps = panes(), terms = terminals();
   const now = Date.now(), alive = new Set(); // the tabs there are, for the titles held (hold)
-  const hue = hues(sp);
+  const said = new Map(sp.map((s) => [s.id, called(s, ps)]));
+  const hue = hues(sp, new Set(sp.filter((s) => said.get(s.id) === "~").map((s) => s.id)));
   const kept = shared(BLANK) ?? {};
   const termBy = new Map(), kids = new Map(), byTab = new Map(), paned = new Set();
   for (const x of terms) {
@@ -273,14 +314,16 @@ export function model(machineInfo = []) {
       title, own, given: c.named ? c.name : "",
       // What a list calls it: its title, else the folder it is in when that is not simply
       // the project's, else its program.
-      label: title || (folder && folder !== s.name ? folder : "") || lead?.program?.name || `Tab ${c.index}`,
+      label: title || (folder && folder !== said.get(s.id) ? folder : "") || lead?.program?.name || `Tab ${c.index}`,
       changedAt: c.changed_at ?? null, workingSince: c.working_since ?? null,
     };
   };
 
   const list = sp.map((s) => {
-    // `label` is the name as written out: a lone "~" reads as Home, like its tile's house.
-    const m = { id: s.id, index: s.index, name: s.name, label: s.name === "~" ? "Home" : s.name, machine: s.machine ?? null, branch: s.branch ?? null, folder: s.folder ?? "", active: s.active, hue: hue.of(s.id), shade: hue.name(s.id), named: Boolean(s.named), tabs: [] };
+    // `name` is "~" for a home on any system (atHome). `label` is the name as written out:
+    // a lone "~" reads as Home, like its tile's house.
+    const name = said.get(s.id);
+    const m = { id: s.id, index: s.index, name, label: name === "~" ? "Home" : name, machine: s.machine ?? null, branch: s.branch ?? null, folder: s.folder ?? "", active: s.active, hue: hue.of(s.id), shade: hue.name(s.id), named: Boolean(s.named), tabs: [] };
     const all = (s.tabs ?? []).map((c) => ({ ...tab(s, c), space: m }));
     // `tabs` is what the lists show; an empty page is not one of them.
     m.tabs = all.filter((c) => !c.blank);
@@ -289,8 +332,8 @@ export function model(machineInfo = []) {
     // With no terminal left Herdr calls the project after the folder it was made in.
     const was = m.empty ? kept[s.id] : null;
     if (was?.name) {
-      m.name = was.name;
-      m.label = was.name === "~" ? "Home" : was.name;
+      m.name = atHome({ name: was.name, named: m.named, machine: m.machine }, was.folder) ? "~" : was.name;
+      m.label = m.name === "~" ? "Home" : m.name;
     }
     return m;
   });
@@ -400,9 +443,23 @@ export const withKey = (tip, key) => (key ? `${tip}  ${key}` : tip);
 // sentences. Short facts within a part are joined with commas.
 export const says = (...parts) => parts.filter(Boolean).map((p) => String(p).replace(/[.\s]+$/, "")).join(". ");
 
-// A tab's right-click menu (menu.js).
+// The rows of a tab's right-click menu (menu.js): what each says, and the key that does the
+// same, spelled for the system. Close says `sure` once it was chosen, on a tab that takes two.
+export function menuRows() {
+  return [
+    { icon: "pen", label: "Rename", key: keyFor("glyph.rename", "tab.rename") },
+    { icon: "plus", label: "New tab", key: keyFor("glyph.new", "tab.new") },
+    { icon: "x", label: "Close", sure: "Again to close", key: keyFor("glyph.close", "tab.close"), rule: true },
+  ];
+}
+// A row's words at their sizes, and the rest of its width: the menu's and the row's padding,
+// the icon, the two gaps and the popup's border (menu.js).
+export const MENU = { text: 12.8, key: 11, rest: 62, least: 200 };
+// The menu opens 200px wide, or as wide as its longest row needs in either state of Close:
+// "Ctrl+Shift+W" is longer than "⌘W".
 export function tabMenu(c) {
-  openOverlay({ mod: "glyph", kind: "popup", width: 200, props: { role: "menu", tab: c.id } });
+  const need = Math.max(...menuRows().flatMap((r) => [r.label, r.sure ?? r.label].map((w) => textWidth(w, MENU.text) + textWidth(r.key, MENU.key))));
+  openOverlay({ mod: "glyph", kind: "popup", width: Math.max(MENU.least, Math.ceil(MENU.rest + need)), props: { role: "menu", tab: c.id } });
 }
 
 // The list you type in to go to a tab (goto.js), where Herdr's own picker opens: under the
@@ -470,7 +527,7 @@ export function shelve(list, closed, open) {
 // knownAgents(), or a plain terminal. Its entry goes once the project is there (shelve).
 export function reopen(e, agent) {
   const args = { machine: e.machine ?? "" };
-  if (e.folder) args.folder = e.folder;
+  if (e.folder) args.folder = bare(e.folder);
   if (e.named) args.name = e.name;
   if (agent) args.argv = agent.run;
   run("space.new", args);

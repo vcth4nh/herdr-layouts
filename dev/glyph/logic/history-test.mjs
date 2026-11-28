@@ -6,7 +6,7 @@
 import { History } from "./history.mjs";
 import { Bar } from "./bar.mjs";
 import { Rail } from "./rail.mjs";
-import { model, sketch, shelve, past, PAST } from "./data.mjs";
+import { model, sketch, shelve, past, PAST, bare } from "./data.mjs";
 import { byId, walk } from "./kit-stub.mjs";
 import { spaces, panes, CALLS, SHARED } from "./herdr-fake.mjs";
 
@@ -242,6 +242,54 @@ const fresh = async (wait = true) => {
   h.click("past-1");
   eq(runs(), [["space.new", { machine: "alpha", folder: "/home/me/surveys/tide-tables", name: "tide tables" }]], "with none of them left, a plain terminal");
   delete globalThis.__agents;
+}
+
+// Another system's home, which Herdr calls by its folder's last part ("dana" for a Windows
+// machine's C:\Users\dana), is Home on the list as "~" is. A drive's root stays a root: on
+// Windows "C:" alone is that drive's current folder.
+{
+  world();
+  const at = Date.now() - 5 * 60000;
+  SHARED[PAST] = [
+    { name: "dana", named: false, machine: "foxtrot", folder: "C:\\Users\\dana", hue: null, ran: [], at },
+    { name: "dana", named: true, machine: "foxtrot", folder: "C:\\Users\\dana", hue: "ansi4", ran: [], at },
+    { name: "C:", named: false, machine: null, folder: "C:\\", hue: "ansi2", ran: [], at },
+    { name: "C:", named: false, machine: null, folder: "C:", hue: "ansi2", ran: [], at }, // as glyph noted it before
+  ];
+  eq(["/", "//", "C:\\", "C:/", "C:", "C:\\\\", "/home/me/", "C:\\Users\\me\\", ""].map(bare), ["/", "/", "C:\\", "C:/", "C:\\", "C:\\", "/home/me", "C:\\Users\\me", ""], "a folder loses the slash it ends in, but a root keeps its own");
+  const a = await fresh();
+  eq(a.rows().map((n) => text(n)), ["Home | foxtrot | ~ | 5m", "Da | dana | foxtrot | ~ | 5m", "C | C: | C:\\ | 5m", "C | C: | C:\\ | 5m"], "another system's home is Home, a named one keeps its name, and a root is written as the root");
+  eq(pictures(a.rows()[0]).includes("home.svg"), true, "with a house on its tile");
+  eq(a.type("home").named(), ["Home"], "typing Home finds it");
+  // What a click asks of Herdr: the home without a name, the roots at the root.
+  world();
+  SHARED[PAST] = [
+    { name: "dana", named: false, machine: "foxtrot", folder: "C:\\Users\\dana", hue: null, ran: [], at },
+    { name: "C:", named: false, machine: null, folder: "C:\\", hue: "ansi2", ran: [], at },
+    { name: "C:", named: false, machine: null, folder: "C:", hue: "ansi2", ran: [], at },
+  ];
+  const asked = [];
+  for (const i of [0, 1, 2]) {
+    const d = await fresh();
+    d.click(`past-${i}`);
+    asked.push(...runs().map(([, args]) => args));
+  }
+  eq(asked, [{ machine: "foxtrot", folder: "C:\\Users\\dana" }, { machine: "", folder: "C:\\" }, { machine: "", folder: "C:\\" }], "opened again: the home as Herdr names it, and a root at the root, an old note's too");
+
+  // Noted, closed and opened again by the bar.
+  world();
+  const bar = new Bar(cx);
+  open("foxtrot/sp41", "dana", "foxtrot", "C:\\Users\\dana", "shell");
+  open("sp40", "C:", null, "C:\\", "shell");
+  bar.keep(bar.born + 1000);
+  eq([bar.notes["foxtrot/sp41"].name, bar.notes["foxtrot/sp41"].hue, bar.notes.sp40.folder], ["~", null, "C:\\"], "an open home is noted as ~ without a hue, and a root as the root");
+  close("foxtrot/sp41"); close("sp40");
+  bar.keep(bar.born + 2000);
+  eq(past().slice(0, 2).map((e) => [e.name, e.folder]), [["~", "C:\\Users\\dana"], ["C:", "C:\\"]], "closed, both are listed");
+  open("foxtrot/sp42", "dana", "foxtrot", "C:\\Users\\dana", "shell");
+  open("sp43", "C:", null, "C:\\", "shell");
+  bar.keep(bar.born + 3000);
+  eq(past().map((e) => e.name), ["paper-kites", "tide tables", "~", "old-lab"], "opened again where they were, their rows go");
 }
 
 // Typing, moving, forgetting, leaving.

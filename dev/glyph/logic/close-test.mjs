@@ -717,6 +717,45 @@ for (const key of ["close", "close-pane"]) {
   for (const ch of byId(a.root(), "start-shell").children) if (ch?.__node?.kind === "svg") pic = ch.__node;
   eq([pic?.arg, pic?.props.text_color?.[0]], ["icons/shell.svg", "#4ec95f"], "terminal starter: the shell tab's logo and color");
 }
+// 13b. A start key for an agent its machine does not have starts nothing: a notice names the
+// agent and where it is missing. What the bar knew is asked again first: one installed since
+// starts.
+{
+  const P = (key, name, installed) => ({ key, name, icon: `icons/${key}.svg`, tint: false, tile: null, color: null, shell: false, agent: true, run: [key], installed });
+  let claude = false;
+  globalThis.__agents = () => [P("claude", "Claude Code", claude), P("codex", "Codex", true)];
+  const said = () => CALLS.filter((c) => c[0] === "notify").map((c) => [c[1].title, c[1].body, c[1].level]);
+  world("sp2", 0);
+  let a = await bar();
+  await a.key("new-claude"); await tick();
+  eq([runs(), said()], [[], [["Claude Code is not installed on this Mac", "No tab was started", "warning"]]], "not on this computer: no tab, and a notice that says so");
+  CALLS.length = 0;
+  await a.key("new-codex"); await tick();
+  eq([runs(), said()], [[["tab.new", { space: "sp2", argv: ["codex"] }]], []], "an agent it has starts as before");
+  globalThis.__platform = "linux";
+  CALLS.length = 0;
+  await a.key("new-claude"); await tick();
+  eq(said()[0]?.[0], "Claude Code is not installed on this computer", "on Linux and Windows, this computer is called that");
+  delete globalThis.__platform;
+  world("alpha/sp4", 0);
+  a = await bar();
+  await a.key("new-claude"); await tick();
+  eq([runs(), said()[0]?.[0]], [[], "Claude Code is not installed on alpha"], "on another machine, the notice names it");
+  claude = true;
+  CALLS.length = 0;
+  await a.key("new-claude"); await tick();
+  eq([runs(), said()], [[["tab.new", { space: "alpha/sp4", argv: ["claude"] }]], []], "installed since the bar last asked: it starts");
+  // Herdr's own "new" menu keeps what each machine can start too: an agent it calls not
+  // installed is asked about the same way.
+  claude = false;
+  world("sp2", 0);
+  SHARED["new-menu.agents"] = { "": [P("claude", "Claude Code", false)] };
+  a = await bar();
+  a.b.known = {};
+  await a.key("new-claude"); await tick();
+  eq([runs(), said().length], [[], 1], "known only from Herdr's menu as not installed: no tab, a notice");
+  delete globalThis.__agents;
+}
 
 // 14. The Dock icon wears the number of tabs that need you, wherever they are.
 {
@@ -772,6 +811,35 @@ for (const key of ["close", "close-pane"]) {
   c.b.gone();
   delete globalThis.__checking;
   eq(BADGES, [], "under herdr-app check nothing is put on the icon or taken off");
+}
+
+// 15. A copy that goes ends its repeating timers, which Herdr would otherwise log as stranded.
+// main.js ends them as Herdr calls its close(), for every part but the transfer window, whose
+// timers are its own.
+{
+  const { default: Glyph } = await import("./main.mjs");
+  world("sp2", 0);
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  const started = [];
+  const task = (ms, every) => { const t = { ms, every, cancelled: 0, cancel() { this.cancelled += 1; } }; started.push(t); return t; };
+  const cy = { ...cx, timer: { every: (ms) => task(ms, true), after: (ms) => task(ms, false) }, focus_handle: () => ({ focus() {} }) };
+  const roles = [{ role: "rail" }, { role: "bar" }, { pane: "p3", terminal: "t3" }, { role: "menu", tab: "tb3", overlay: "ov1" }, { role: "goto", overlay: "ov1" }, { role: "wants", status: "blocked", overlay: "ov1" }, { role: "history", overlay: "ov1" }, { role: "blank" }];
+  const seen = [];
+  BADGES.length = 0;
+  for (const p of roles) {
+    globalThis.__props = p;
+    started.length = 0;
+    const copy = new Glyph();
+    copy.init({}, cy);
+    copy.render(cy);
+    const repeating = started.filter((t) => t.every);
+    await copy.close();
+    seen.push([p.role ?? "pane", repeating.map((t) => t.ms), repeating.every((t) => t.cancelled === 1)]);
+  }
+  delete globalThis.__props;
+  eq(seen, [["rail", [20000, 10000, 60000, 120], true], ["bar", [3000, 120, 1000], true], ["pane", [], true], ["menu", [], true], ["goto", [], true], ["wants", [250], true], ["history", [], true], ["blank", [], true]],
+    "every part's repeating timers end once, when its copy goes");
+  eq(BADGES.at(-1), null, "and the bar still takes the badge off as it goes");
 }
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
