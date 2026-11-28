@@ -10,7 +10,8 @@
 // let go is where it lands. The dashed pill starts things: a logo is "a new tab running that",
 // the prompt is a plain terminal, the dots are the full + menu. Right: what wants you
 // (click for a list of those tabs, wants.js), the Files and Changes panels, the window that
-// copies files between machines (transfer.js), search.
+// copies files between machines (transfer.js), the cup that keeps this computer awake
+// (click for how, awake.js), search.
 //
 // The bar is also where a tab is closed, whoever asks (its x, the close key, a menu, a
 // pane's header): see ask() and shut(). Closing what isn't a plain shell takes two presses.
@@ -23,18 +24,21 @@
 // A last tab that ends by itself (its shell exits) leaves the same page: while the project
 // on show has a single tab, one stands by behind it, out of sight. See stand().
 // Keys bound to this layout in keys.json ("layout:glyph") arrive as commands:
-//   rename, close, close-pane, new, new-<program key> (new-claude, new-codex, ...), transfer, goto, history.
-// transfer, goto and history close what they opened when asked again. transfer-show, which a copy's
-// notice sends when clicked, only opens.
+//   rename, close, close-pane, new, new-<program key> (new-claude, new-codex, ...), transfer, goto, history, awake.
+// transfer, goto, history and awake close what they opened when asked again. transfer-show, which a copy's
+// notice sends when clicked, only opens. awake-on, awake-agent and awake-off set how this computer
+// is kept awake, with no popup: no key is bound to them, but `herdr-app do` and a key of your own can send them.
 // The bar also says how each copy the transfer window started has ended: see mind().
 // And it keeps the number of tabs that need you on Herdr's Dock icon (macOS): see flag().
 // And it keeps the list of the projects that were closed (history.js): see keep().
+// And it keeps this computer awake while it is asked to (awake.js): see wake().
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, run, layout, settings, spaces, panes, terminals, focused, machines, shared, setShared, notify, window as win, openOverlay, knownAgents, nextCommand, setBadge, checking } from "herdr";
 import { model, tabTip, find, tabMenu, openGoto, openWants, closeWants, wantsShown, renameTab, newTab, shell, keyFor, withKey, BLANK, SHUT, ARM, PAST, past, sketch, former, shelve, openHistory, ripe, ripeness, repeat } from "./data.js";
 import { copies, settle, openTransfer, showTransfer, STARTING } from "./copy.js";
+import { MODES, mode, setAwake, awake, pulse, awakeTip, quiet, openAwake, closeAwake, awakeShown } from "./awake.js";
 import { ICON, INK, DISPLAY, alpha, mix, logo, inkOf, danger, orb, tile, iconButton, textWidth } from "./ui.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -57,6 +61,7 @@ const ASK = 2000;       // ms before hc is asked again how a copy ended
 const AGAIN = 2000;     // ms after the bar starts that the Dock icon is told its number once more: see flag()
 const USED = 1000;      // ms a tab stays on show before it counts as used: see use()
 const KEPT = 100;       // how many used tabs the bar remembers
+const WAKE = 1000;      // ms between looks at whether this computer is to be kept awake: see wake()
 
 // The room each title gets when `room` is shared out: those that need less keep their
 // own width, the rest get this much each. Infinity: all of them fit as they are.
@@ -122,11 +127,14 @@ export class Bar {
     this.told = false;      // the Dock icon was told once more, a moment after the start
     this.notes = null;      // project -> what it would be listed as if it closed now: see keep()
     this.slipped = "";      // what the last keep() that went wrong said
-    this.pressed = null;    // the bell or the tick under a held button: see want()
+    this.pressed = null;    // the bell, the tick or the cup under a held button: see want() and cup()
+    this.woke = "";         // what the cup showed when the bar was last drawn: see wake()
+    this.dozed = "";        // what the last wake() that went wrong said
     this.learn(cx);
     repeat(this, cx, 3000, (cx) => this.learn(cx));
     repeat(this, cx, LOOK, (cx) => this.look(cx));
     repeat(this, cx, NOTE, () => this.keep(Date.now()));
+    repeat(this, cx, WAKE, (cx) => this.wake(cx));
     // Keys bound to this layout (keys.json, "layout:glyph") arrive here, and so does what
     // the other parts ask of the bar.
     cx.spawn(async (cx) => {
@@ -161,6 +169,8 @@ export class Bar {
     else if (name === "transfer-show") showTransfer();
     else if (name === "goto") openGoto();
     else if (name === "history") openHistory(true);
+    else if (name === "awake") openAwake();
+    else if (name.startsWith("awake-")) setAwake(MODES.find((k) => k === name.slice(6)));
     else if (name === "new") newTab(s);
     else if (name.startsWith("new-")) this.start(s, name.slice(4), cx);
   }
@@ -390,6 +400,24 @@ export class Bar {
     }
   }
 
+  // Keeps this computer awake while it is asked to (awake.js): a look of the heartbeat every
+  // WAKE, on a timer of its own, since look() rests while nothing is drawn and an agent that
+  // starts working here has to be noticed all the same. The cup is drawn again when what it
+  // shows has changed. A look that goes wrong must not end the looking: a notice says what
+  // went wrong, once for each thing said.
+  wake(cx) {
+    try {
+      const m = mode() === "agent" ? model() : null;
+      pulse(m, Date.now(), cx);
+      if (JSON.stringify(awake(m)) !== this.woke) cx.notify();
+      this.dozed = "";
+    } catch (e) {
+      const said = String(e?.message ?? e);
+      if (said !== this.dozed) notify({ title: "Glyph could not keep this computer awake", body: said, level: "error" });
+      this.dozed = said;
+    }
+  }
+
   // Asks an empty page to close, once: again only if it is still there much later.
   sweep(b) {
     const now = Date.now();
@@ -574,6 +602,16 @@ export class Bar {
     if (p?.k !== k) return;
     if (p.was) closeWants();
     else openWants(k, p.x);
+  }
+
+  // A click on the cup opens the popup that sets how this computer is kept awake under it, and
+  // a click on it while the popup shows closes the popup, as for the bell (want()).
+  cup() {
+    const p = this.pressed;
+    this.pressed = null;
+    if (p?.k !== "awake") return;
+    if (p.was) closeAwake();
+    else openAwake(p.x);
   }
 
   // A key that starts an agent: `key` is its key in Herdr's program table (claude, codex, ...).
@@ -949,6 +987,20 @@ export class Bar {
       }))
       .when(lost > 0, (el) => el.child(div().absolute().top(3).right(3).size(6).rounded_full().bg(t.blocked)));
 
+    // The cup: bright while this computer is being kept awake. A dot says that it follows the
+    // agents, blue while one works here and grey while none does. A peach dot says it can't be
+    // kept awake. A click opens the popup that sets how: see cup().
+    const a = awake(m);
+    this.woke = JSON.stringify(a);
+    const dot = a.failed ? t.blocked : a.mode === "agent" ? (a.held ? t.working : quiet(t)) : null;
+    const cup = div().relative().flex_none()
+      .child(iconButton(t, {
+        id: "awake", icon: "cup", tip: awakeTip(a), color: a.held ? t.foreground : null,
+        onPress: (e) => { this.pressed = { k: "awake", x: e.position.x, was: awakeShown() }; },
+        onClick: () => this.cup(),
+      }))
+      .when(Boolean(dot), (el) => el.child(div().absolute().top(3).right(3).size(6).rounded_full().bg(dot)));
+
     const n = m.counts;
     return h_flex().id("strip").size_full().min_w(0).pl(lights).pr(10).gap(6).items_center().bg(t.chrome)
       // A held tab is let go wherever on the strip the button comes up; see leave()
@@ -980,6 +1032,7 @@ export class Bar {
       .child(side("files", "files", "Files"))
       .child(side("changes", "diff", "Changes"))
       .child(transfer)
+      .child(cup)
       .child(iconButton(t, { id: "search", icon: "search", tip: withKey("Go to a tab", keyFor("glyph.goto")), onClick: () => openGoto() }))
       // Where the system draws no window buttons (Linux, Windows), these are them.
       .when(Boolean(w?.buttons), (el) => el

@@ -41,6 +41,9 @@ ICONS = {
     "pen": stroke('<path d="M4 20l1.2-4.4L16.6 4.2a1.7 1.7 0 0 1 2.4 0l.8.8a1.7 1.7 0 0 1 0 2.4L8.4 18.8 4 20z"/><path d="M14.5 6.3l3.2 3.2"/>', 2),
     # What was closed: a clock whose rim turns back.
     "history": stroke('<path d="M3.6 12a8.4 8.4 0 1 0 2.5-6L3.6 8.4"/><path d="M3.6 4v4.4H8"/><path d="M12 7.6V12l3.2 1.9"/>', 2),
+    # Keeping this computer awake: a cup with steam rising from it.
+    "cup": stroke('<path d="M4 10h12.5v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16.5 11.5h1a2.5 2.5 0 0 1 0 5h-1.2"/>'
+                  '<path d="M8.25 2.5c-.6.7-.6 1.4 0 2.1s.6 1.4 0 2.1M12.25 2.5c-.6.7-.6 1.4 0 2.1s.6 1.4 0 2.1"/>'),
     "more": stroke('<path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/>', 2.8),
     # An open folder: its front leaf tipped forward.
     "folder-open": stroke('<path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/>'),

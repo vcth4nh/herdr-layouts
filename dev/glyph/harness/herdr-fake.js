@@ -374,6 +374,8 @@ export const SHARED = {
     ...(GOLF ? [{ name: "me", named: false, machine: "alpha", folder: "/home/me", hue: null, ran: [ran(P.codex, 1)], at: now - 2 * 3600000 }] : []),
   ] }),
   "glyph.blank": { sp9: { name: "garden-planner", folder: "/Users/me/code/garden-planner" } },
+  // How this computer is kept awake: unset (off), unless a check says (check.sh's AWAKE).
+  ...(globalThis.__awake ? { "glyph.awake": globalThis.__awake } : {}),
   // Where the transfer window's right side was left.
   // As on a Windows computer (check.sh's PLATFORM=windows): one of this computer's folders that
   // is not under home.
@@ -416,9 +418,9 @@ export const nextCommand = () => new Promise((resolve) => { globalThis.__deliver
 const KEYS = [
   ["global", "cmd-shift-n", "space.new"], ["global", "cmd-t", "tab.new"], ["global", "cmd-w", "tab.close"], ["global", "f2", "tab.rename"],
   ["layout:glyph", "cmd-p", "glyph.goto"], ["layout:glyph", "cmd-shift-c", "glyph.new-claude"], ["layout:glyph", "cmd-shift-o", "glyph.new-codex"],
-  ["layout:glyph", "cmd-shift-t", "glyph.transfer"], ["layout:glyph", "cmd-shift-w", "glyph.close-pane"], ["layout:glyph", "cmd-t", "glyph.new"],
+  ["layout:glyph", "cmd-shift-s", "glyph.awake"], ["layout:glyph", "cmd-shift-t", "glyph.transfer"], ["layout:glyph", "cmd-shift-w", "glyph.close-pane"], ["layout:glyph", "cmd-t", "glyph.new"],
   ["layout:glyph", "cmd-w", "glyph.close"], ["layout:glyph", "cmd-y", "glyph.history"], ["layout:glyph", "ctrl-shift-a", "glyph.new-claude"], ["layout:glyph", "ctrl-shift-d", "glyph.new-codex"],
-  ["layout:glyph", "ctrl-shift-h", "glyph.history"], ["layout:glyph", "ctrl-shift-k", "glyph.goto"], ["layout:glyph", "ctrl-shift-r", "glyph.transfer"], ["layout:glyph", "ctrl-shift-t", "glyph.new"],
+  ["layout:glyph", "ctrl-shift-h", "glyph.history"], ["layout:glyph", "ctrl-shift-k", "glyph.goto"], ["layout:glyph", "ctrl-shift-r", "glyph.transfer"], ["layout:glyph", "ctrl-shift-s", "glyph.awake"], ["layout:glyph", "ctrl-shift-t", "glyph.new"],
   ["layout:glyph", "ctrl-shift-w", "glyph.close"], ["layout:glyph", "ctrl-shift-x", "glyph.close-pane"], ["layout:glyph", "f2", "glyph.rename"],
 ].map(([section, keys, action]) => ({ section, keys, action }));
 export const keys = () => globalThis.__keys ?? KEYS;
@@ -462,7 +464,7 @@ export const pathOf = (script) => {
 // machine: globalThis.__ping = (machine) => true for an answer at once, false for none.
 export const exec = async (command, args = [], options = {}) => {
   ASKS.push(["exec", command, args, options]);
-  // A test may answer for any program itself: globalThis.__exec = (command, args, options) => a result, or nothing.
+  // A test may answer for any program itself: globalThis.__exec = (command, args, options) => a result, a promise of one, or nothing.
   const own = await globalThis.__exec?.(command, args, options);
   if (own) return own;
   if (command === "whoami") {

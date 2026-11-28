@@ -1,6 +1,6 @@
 # Glyph
 
-An icon-first window for watching coding agents. A dark rail on the left lists every machine, project and tab. A strip on top holds the shown project's tabs. A floating window copies files from one machine to another, and a panel beside the panes shows the folder of the pane you are in. A list has the projects you closed, to open one again. A program is its logo, a state is a color and a motion, and a button is an icon. Words are kept for names and for what tells two agents apart. The colors are Catppuccin Mocha.
+An icon-first window for watching coding agents. A dark rail on the left lists every machine, project and tab. A strip on top holds the shown project's tabs. A floating window copies files from one machine to another, and a panel beside the panes shows the folder of the pane you are in. A list has the projects you closed, to open one again. A cup in the bar keeps this computer awake while its agents work, or all the time. A program is its logo, a state is a color and a motion, and a button is an icon. Words are kept for names and for what tells two agents apart. The colors are Catppuccin Mocha.
 
 ![Glyph](preview.png)
 
@@ -37,8 +37,9 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - The shown project's 22px tile and name at 13.5px, and its machine if it is another one.
 - Its tabs as 32px pills: a 24px orb and a title at 12.5px. The shown tab is raised and has an ×.
 - A dashed pill of launchers: a plus, up to four installed agents' logos, the terminal logo, and three dots.
-- On the right: a peach bell with the number of tabs that are blocked and a green tick with the number that are done, each only while there is such a tab ("Agent states" below), then Files, Changes, the transfer button (two opposed arrows) and search.
+- On the right: a peach bell with the number of tabs that are blocked and a green tick with the number that are done, each only while there is such a tab ("Agent states" below), then Files, Changes, the transfer button (two opposed arrows), a cup with steam rising from it, and search.
 - While files are being copied a blue arc turns around the transfer button. A peach dot on it says a copy failed.
+- The cup is bright while glyph keeps this computer awake, and dim otherwise. A 6px dot at its top right says it follows the agents: blue while one works on this computer, grey (`#6c7086`) while none does. A peach dot says this computer can't be kept awake.
 - Where the system draws no window buttons (Linux, Windows), minimize, maximize and close come last.
 
 **Panes**
@@ -97,6 +98,14 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - At the row's end are the logos of the agents its tabs ran, at 15px, or the terminal logo when it ran none. Then comes how long ago it closed ("9m", "3h", "6d"), then an ×.
 - The picked row is raised (`#313244`). A project whose machine is out of reach is drawn at 45%.
 - The list is at most 440px tall, then it scrolls. Before any project was closed it reads "No closed projects yet".
+
+**Keeping this computer awake**
+
+- A popup 300px wide that hangs from under the bar, centered under the cup as far as the window's edge allows.
+- Its 30px head reads "Keep computer awake" at 12px. At its right end is the state now: a 6px dot, then the way set and whether it keeps this computer awake now ("Agent, active", "Off, inactive"). The dot is blue while the agents keep it awake, `#cdd6f4` while it is kept awake all the time, peach when it can't be, and grey otherwise.
+- Under a hairline, a 44px row for each way: On, Agent and Off at 13px, each over what it does at 11.5px. On a Mac those read "Keep this Mac awake", "Awake while an agent works on this Mac" and "Let it sleep as usual". On Linux and Windows they say "this computer".
+- The way set has a 6px dot left of its name. The picked row is raised (`#313244`).
+- When this computer can't be kept awake, a line in peach at 11.5px under the rows says why: the program and the first line it said ("caffeinate: program not found").
 
 **Transfer window**
 
@@ -217,6 +226,17 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - The × at a row's end takes the row off the list. Esc closes the list.
 - The list keeps the last 30 projects, and each of them once. Two that were on the same machine, in the same folder and under the same name count as one, so a project closed twice is listed as it was the second time.
 - Hover a row for what a press on it starts.
+
+**Keeping this computer awake**
+
+- There are three ways. Off, the default, lets this computer sleep as it would without glyph. On keeps it awake. Agent keeps it awake while an agent on it works: one in any pane of a tab in one of this computer's projects, or a sub-agent of one. Agents on other machines don't count, and no other machine is kept awake.
+- Click the cup for the popup. Click the cup again, click beside the popup or press Esc to close it. ⇧⌘S opens the popup under the window's top edge, where the Go-to list opens, and closes it when it is on show.
+- Click a way, or pick it with ↑ and ↓ and press Enter, to set it, and the popup closes. It opens with the way set picked. The way is kept across restarts: Herdr started again takes it up within two seconds, with nothing asked.
+- Kept awake, this computer does not sleep while it is idle, and that is all ("Keeping this computer awake" under "Watch out").
+- With Agent set, the cup brightens and its dot turns blue within about a second of an agent starting work here, and the cup dims about as soon once none works.
+- Off, another layout or quitting Herdr lets this computer sleep again within two minutes.
+- Hover the cup for what it does now and its key ("Keeping this Mac awake while 2 agents work  ⇧⌘S").
+- When this computer can't be kept awake, the cup gets its peach dot, and the popup and the hover say why. It is tried again a minute later, and at once when a way is set, the one set too.
 
 **Folding**
 
@@ -383,18 +403,18 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 **Mod**
 
 - `mods/glyph/`, whose `mod.json` is `{ "place": "none", "title": "Glyph" }`.
-- `main.js` picks a part from `props().role`: `rail.js`, `bar.js`, `pane.js`, `files.js` (the Files panel), `menu.js` (a popup the mod opens for a tab), `filemenu.js` (the right-click menu of the Files panel and of the transfer window, and the scripts its rows run), `goto.js` (the Go-to list, a popup the bar opens), `wants.js` (the list of the tabs that need you or that finished, a popup the bell and the tick open), `history.js` (the list of closed projects, a popup the rail and the bar open) or `blank.js` (a project's empty page, as a tab's only pane).
-- A part's repeating timers end with its copy: `main.js` ends them when Herdr calls the copy's `close()`, as a popup closes or another layout is shown (`repeat()` in `data.js`). The transfer window's are its own.
+- `main.js` picks a part from `props().role`: `rail.js`, `bar.js`, `pane.js`, `files.js` (the Files panel), `menu.js` (a popup the mod opens for a tab), `filemenu.js` (the right-click menu of the Files panel and of the transfer window, and the scripts its rows run), `goto.js` (the Go-to list, a popup the bar opens), `wants.js` (the list of the tabs that need you or that finished, a popup the bell and the tick open), `history.js` (the list of closed projects, a popup the rail and the bar open), `awake.js` (the popup the cup in the bar opens, and the heartbeat the bar runs to keep this computer awake) or `blank.js` (a project's empty page, as a tab's only pane).
+- A part's repeating timers end with its copy: `main.js` ends them when Herdr calls the copy's `close()`, as a popup closes or another layout is shown (`repeat()` in `data.js`). The transfer window's are its own, and the popup of `awake.js` ends its two itself as it goes.
 - `data.js` shapes Herdr's lists into machines, projects and tabs. `ui.js` draws the tile, the orb, the bead and the icon button.
 - `transfer.js` is the transfer window, opened as a Herdr window overlay with props `{ "role": "transfer" }`. `copy.js` reads folders, starts, lists and ends copies, and finds out whether one machine can log in to another. `find.js` matches names against what is typed in a find box, and ranks them.
 - `fonts/`: Nunito Sans SemiBold and Bold, for Linux and Windows, as they come from `github.com/googlefonts/NunitoSans`, with their license beside them (`OFL.txt`, the SIL Open Font License).
-- `icons/`: 43 SVGs on a 24px grid with round strokes, drawn in `currentColor`. Program logos are Herdr's own, from `icons/` in Herdr's home (`~/.config/herdr-app`).
+- `icons/`: 44 SVGs on a 24px grid with round strokes, drawn in `currentColor`. Program logos are Herdr's own, from `icons/` in Herdr's home (`~/.config/herdr-app`).
 
 **From Herdr**
 
 - Reads: `spaces`, `panes`, `terminals`, `agents`, `machines`, `focused`, `layout`, `window`, `settings`, `keys`, `updates`, `theme`, `props`, `knownAgents`, `checking`.
 - Calls: `run`, `hc`, `exec`, `readTextFile`, `watchFolder`, `openOverlay`, `closeOverlay`, `nextCommand`, `notify`, `shared`, `setShared`, `setAgentOrder`, `setBadge`, and the clipboard (`cx.write_to_clipboard`).
-- Shared values: `space.colors` (the hues, shared with Herdr's Spaces list), `glyph.machines` (the order of the machines, as the rail's drag left them), `new-menu.agents` (read: the agents each machine can start, as Herdr's `new-menu` mod keeps them, for the launchers and the start keys before `knownAgents` has answered), `glyph.blank` (the name and folder an empty project's page shows, noted while its last tab is still there), `glyph.shut` (a close asked of the bar), `glyph.copies` (the copies under way and the ones that failed), `glyph.side` (where the transfer window's right side was left), `glyph.routes` (what was last learned of the direct way between two machines), `glyph.history` (the projects that were closed, the last one first).
+- Shared values: `space.colors` (the hues, shared with Herdr's Spaces list), `glyph.machines` (the order of the machines, as the rail's drag left them), `new-menu.agents` (read: the agents each machine can start, as Herdr's `new-menu` mod keeps them, for the launchers and the start keys before `knownAgents` has answered), `glyph.blank` (the name and folder an empty project's page shows, noted while its last tab is still there), `glyph.shut` (a close asked of the bar), `glyph.copies` (the copies under way and the ones that failed), `glyph.side` (where the transfer window's right side was left), `glyph.routes` (what was last learned of the direct way between two machines), `glyph.history` (the projects that were closed, the last one first), `glyph.awake` (how this computer is kept awake: `off`, `agent` or `on`, and off when unset).
 - Kept in the rail's `localStorage`: `seen` (since when each tab has rested), `folded` (the folded machines) and `tucked` (the folded projects). Kept in the bar's: `notes` (what each open project would be listed as if it closed now). Each place the layout puts the mod is a copy with a `localStorage` of its own.
 - Commands: `tab.select`, `tab.new`, `tab.close`, `tab.settle`, `tab.move`, `tab.next`, `tab.prev`, `space.select`, `space.new`, `space.move`, `pane.focus`, `pane.split`, `pane.zoom`, `pane.close`, `terminal.peek`, `overlay.close`, `mod.open`, `layout.resize`, `layout.select`, `layout.show`, `layout.hide`, `app.settings`, `window.minimize`, `window.maximize`, `window.close`.
 - Herdr's own mods, opened as they are: `menu` (the project menu), `prompt` (rename), `new-menu`, `machine-add`, `changes`.
@@ -406,6 +426,10 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - Marking finished tabs as read runs `hc label <terminal> herdr.seen=<turn>` for each of their agents that finished, sub-agents included, and `hc get <terminal> --json` first for one whose turn Herdr's listing lacks.
 - The bell's and the tick's lists run `hc get <terminal> --json` on a row's agent when Herdr has no time for its tab, once for each row.
 - The rail runs `whoami` on every other machine in reach every 10 s, through Herdr's `exec`, and times it. It goes over the connection Herdr keeps to that machine.
+- While this computer is to be kept awake, the bar runs a program on it through Herdr's `exec` that holds it awake for 120 s and then ends, and the next one 60 s after that one started:
+  - On a Mac, `caffeinate -i -t 120`.
+  - On Linux, `gnome-session-inhibit --inhibit suspend --reason "Glyph keeps this computer awake" sleep 120`, and when that one does not hold, `systemd-inhibit --what=idle --who=Herdr "--why=Glyph keeps this computer awake" sleep 120`.
+  - On Windows, `powershell -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand` with a script that calls `SetThreadExecutionState` with `ES_CONTINUOUS | ES_SYSTEM_REQUIRED` and sleeps 120 s. The script is written out in `awake.js`.
 - The transfer window lists a folder by running `sh` on the machine that side shows, through Herdr's `exec`: a loop over the folder's names and `ls -lnA` for the sizes. It lists a folder's row the same way when rows or files are let go on it, and a path typed in a side's path field, which may be a file's.
 - A copy is `scp -3 -r -o BatchMode=yes -o ConnectTimeout=20`, started on this computer with `hc run --bg --no-parent --no-notify --label glyph.copy=1`. Between two folders of a Windows computer it is `cp -R`, run the same way by that computer's `sh`. The window reads its screen with `hc read`. When it ends the bar asks how with `hc get`, reads scp's last lines if it failed, and removes the terminal with `hc rm`.
 - With two other machines on the sides, the window finds out whether one can log in to the other:
@@ -427,7 +451,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 
 **Keys**
 
-`keys.json` holds a `layout:glyph` section. Each action is a command the bar waits for with `nextCommand()`: `rename`, `new`, `new-<key>` for any agent key in Herdr's program table, `close`, `close-pane`, `transfer`, `goto`, `history`.
+`keys.json` holds a `layout:glyph` section. Each action is a command the bar waits for with `nextCommand()`: `rename`, `new`, `new-<key>` for any agent key in Herdr's program table, `close`, `close-pane`, `transfer`, `goto`, `history`, `awake`.
 
 Each command has a key for macOS and one for Linux and Windows. Where glyph takes one of Herdr's own keys, it is for the command that does that job in glyph.
 
@@ -442,8 +466,12 @@ Each command has a key for macOS and one for Linux and Windows. Where glyph take
 | `transfer` | ⇧⌘T | Ctrl+Shift+R | |
 | `goto` | ⌘P | Ctrl+Shift+K | `mod.open:picker` |
 | `history` | ⌘Y | Ctrl+Shift+H | |
+| `awake` | ⇧⌘S | Ctrl+Shift+S | |
 
-One more command has no key: `transfer-show`, which a copy's notice sends when it is clicked. It opens the transfer window and leaves an open one alone.
+Four more commands have no key:
+
+- `transfer-show`, which a copy's notice sends when it is clicked. It opens the transfer window and leaves an open one alone.
+- `awake-on`, `awake-agent` and `awake-off`. Each sets that way of keeping this computer awake without the popup, for `herdr-app do` or a key you bind yourself.
 
 ## Watch out
 
@@ -575,6 +603,31 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - Where a folder is gone, Herdr can't start a terminal in it and says so in a notice of its own, and the row stays. This is from Herdr's source, and was not tried.
 - A popup opened at the pointer stands where the pointer was, moved to fit the window. Opened from the rail's foot, the list is over the foot and the rows above it.
 
+**Keeping this computer awake**
+
+- A mod can't end a program it started with Herdr's `exec`, so glyph starts nothing that could outlive the wish. Each hold ends by itself after 120 s. While this computer is to be kept awake, the bar starts the next hold 60 s after the last one started, so two overlap and no gap is left. Once it is not to be kept awake, nothing more starts, and the last hold runs out.
+- Only the bar starts holds, so this computer is kept awake only while glyph is the layout on show. A bar that goes, when Herdr quits, another layout is shown or Herdr loads the mod again, starts no more, and a hold it started runs out its time on its own, as one did on Windows after the app closed. Where Herdr runs as a systemd unit on Linux, stopping the unit ends a hold at once, as it ends every process in the unit. Another layout taking the window was not tried.
+- Herdr loads the mod again with its module state fresh, so the new bar knows nothing of the holds before it and starts one at its first look. Each load adds a hold, and each runs out. So for up to two minutes after a load, a hold of the copy before it can still keep this computer awake while the new cup wears the peach dot.
+- The bar looks once a second on a timer of its own, so an agent that starts work here is noticed while Herdr draws nothing.
+- The Agent way counts each agent by itself, not by its tab's state: a pane's agent while it is working, and a sub-agent while its row shows it working. So a tab where one agent works and another needs you keeps this computer awake, though the tab shows as needing you.
+- Claude Code keeps a Mac awake by itself while it works: its own `caffeinate -i -t 300` was among the system's assertions (seen 2026-11-27). The Agent way matters most for the agents that don't.
+- Herdr's `exec` ends a program after 30 s unless it is told otherwise, so each hold is given 135 s, 15 s past its own end. A hold whose end is never heard counts for 120 s all the same.
+- A hold keeps the system from sleeping while it is idle, and is meant to do nothing more: a sleep someone asks for, and a laptop's closed lid, are left to the system. On a Mac and on Windows the display still sleeps when it would.
+- What each system runs:
+  - On a Mac, `caffeinate`, which every Mac has, with `-i` for idle sleep.
+  - On Windows, PowerShell. The state it asks for lasts as long as the thread that asked for it, so the script sleeps through the hold. The script is given encoded, so no quoting stands between it and the program. Herdr starts it with no window.
+  - On Linux, two programs, because GNOME's own idle suspend and logind go by different locks. `gnome-session-inhibit` asks GNOME's session not to suspend, and GNOME's power daemon goes by the session's inhibitors for its idle suspend. Outside a GNOME session it ends at once with an error and runs nothing. `systemd-inhibit` takes logind's idle lock, which polkit grants anyone. What KDE or another desktop does with that lock was not looked at.
+- No lock on sleep is asked of logind. On an Ubuntu 26.04 VM polkit refused one to a program outside a desktop session, asking for an admin password. One that is granted makes logind refuse a suspend someone asks for, unless they give an admin password to skip it (systemd 259's source), and a hold must never stand in the way of that. gnome-session keeps logind's sleep lock for its own inhibitors as `block-weak`, which by that source does not refuse the person's own suspend.
+- A program that does not hold hands over to the next one in the system's list at once, and nothing shows: the cup stays as it was. The one that held stays in use. Only when the last one has not held has this computer failed to be kept awake, and the reason shown is that program's. The next try, a minute later, starts from the first program again, and so does setting a way.
+- A program has not held when it can't start, ends with an error, or ends within 5 s. A hold that runs 5 s clears a failure.
+- A reason is cut to 120 letters, ending in "…", since a refusal can be a paragraph on one line: polkit's stood over four lines of the popup.
+- With Agent set, a failure stays on show while no agent works here, until a way is set: nothing is tried while this computer is not to be kept awake.
+- Where it was run, on 2026-11-27 with herdr-app 0.1.18: on a Mac, on a Windows 11 VM with someone logged in at its desktop, and on an Ubuntu 26.04 VM with GNOME 50 and systemd 259, where Herdr ran with nobody logged in to the desktop. There `gnome-session-inhibit` ended at once and handed over to `systemd-inhibit`, whose idle lock held beat after beat.
+- Never seen on Linux: a hold started from a person's logged-in desktop, where `gnome-session-inhibit` would hold, and so whether GNOME's idle suspend then stays away. A suspend asked for with a hold on. Never seen on Windows: that the request keeps the computer from sleeping, since that VM never sleeps on mains power, and a hold that fails.
+- Nothing starts while Herdr has not said which system it is on, or under `herdr-app check`.
+- The popup closes at a second press on the cup as the bell's list does, and opens where the press was in the same way, Herdr's zoom included ("The bell's and the tick's lists" above).
+- The popup looks twice a second whether the state has changed, so its head follows a hold that starts or fails and an agent that stops.
+
 **Keys**
 
 - Whoever installs the layout merges its section by hand into their own `~/.config/herdr-app/keys.json`, after the mod is in place: ⌘T and ⌘W go to the bar, and a bar that doesn't know a command ignores it.
@@ -584,6 +637,7 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
   - On Linux and Windows, `cmd` is the Super or Windows key. Most of those keys are the system's (Win+T, Win+W and Win+P on Windows, and on Windows 11 Win+Shift+T, which opens its screen clipping), and the ones that get through do the same as on a Mac. Win+Y, Win+Shift+C and Win+Shift+O got through on Windows 11.
 - On Linux and Windows, Ctrl+Shift+C is the terminal's copy, which wins while a terminal has the keyboard, Ctrl+Shift+O splits a pane, and Ctrl+Shift+T is the new shell's. So each of Claude Code, Codex and the transfer window takes the next free letter of its name: A, D and R.
 - The list of closed projects takes ⌘Y, the key browsers show their history with on a Mac, and Ctrl+Shift+H, since theirs elsewhere is Ctrl+H. Herdr binds neither.
+- The cup's popup takes ⇧⌘S and Ctrl+Shift+S, which Herdr binds on no system.
 - Herdr's `secondary` modifier, ⌘ on a Mac and Ctrl elsewhere, would have kept one key for each command. It would also have made ⌘W Ctrl+W, a key shells rely on. A hover shows the key spelled for its system: `keyFor` in `data.js` picks the one with ⌘ on a Mac and the one without elsewhere.
 
 **Titles**
@@ -721,7 +775,7 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - The rail's default must stay labelled. A rail of logos alone did not say which agent was which.
 - Only the rail shows a machine's bars. The bar, the Go-to list and the transfer window name machines without them.
 - Not built in the Files panel: moving files by dragging them in the tree, undo, permissions, opening a file in an editor, a key for its menu, finding by a folder's name, the rows of a deleted folder, and a watch on another machine's folders.
-- Not built: git ahead and behind counts, opening a closed project with every tab it had or with what its agents were doing, moving a project to another machine or a tab to another project, a custom toast, a menu on a sub-agent's row (the peek has keep and close), and in the transfer window moving (a copy that removes the original), renaming several rows at once, picking with the keyboard, carrying rows out of the window, a direct copy by key or forwarded agent, finding in the folders inside a folder, completing a path as it is typed, a path written `machine:path`, a folder on no drive (`\\server\share`), a Windows machine's drives as places (another drive is reached by its path), and reading a Windows machine's folders without an `sh`. Zoom still shows in Herdr's terminal right-click menu for a lone pane, since a layout can only replace that menu whole.
+- Not built: git ahead and behind counts, opening a closed project with every tab it had or with what its agents were doing, moving a project to another machine or a tab to another project, keeping another machine or the display awake, a custom toast, a menu on a sub-agent's row (the peek has keep and close), and in the transfer window moving (a copy that removes the original), renaming several rows at once, picking with the keyboard, carrying rows out of the window, a direct copy by key or forwarded agent, finding in the folders inside a folder, completing a path as it is typed, a path written `machine:path`, a folder on no drive (`\\server\share`), a Windows machine's drives as places (another drive is reached by its path), and reading a Windows machine's folders without an `sh`. Zoom still shows in Herdr's terminal right-click menu for a lone pane, since a layout can only replace that menu whole.
 - Built and checked on macOS, first with herdr-app 0.1.15, then 0.1.16, and since with 0.1.18. It needs 0.1.18 or later: the transfer window follows a held row with pointer events that came with that version, and the Files panel's rows are dragged as paths, which came with 0.1.17. The rail reads `checking`, which came with 0.1.16. It also ran on Linux (Ubuntu 26.04 under X11, and under GNOME on Wayland for the window buttons alone) and on Windows 11, with 0.1.18. The Files panel, built last, has run there, and on macOS only as far as `dev/glyph/VERIFIED.md` says: its picking and both right-click menus were played there by stand-ins, with no real click, key or drag.
 - On Linux and Windows no real agent was run. The states there came from a script that reports them to Herdr as an agent does.
 - Drawn without a graphics card, as on a virtual display, motion costs. One working tab took the app from 7% to 176% of two cores, where Herdr's own layout took 98% with the same tabs.
@@ -758,6 +812,9 @@ One more command has no key: `transfer-show`, which a copy's notice sends when i
 - Closing a project puts a row for it on top of the list the clock in the rail's foot opens: its tile, its name, its folder and the logo of the agent it ran.
 - Clicking that row opens the project again. `herdr-app ls` lists it on its machine, in that folder, with one tab, its tile has the hue it had, and its row is gone from the list.
 - ⌘Y opens the same list under the window's top edge, and ⌘Y again closes it.
+- Clicking the cup opens a popup under it with On, Agent and Off, and a dot on the way set. Clicking the cup again closes it. ⇧⌘S opens it under the window's top edge, and ⇧⌘S again closes it.
+- With On set, the cup is bright, and within a few seconds the system lists a hold of glyph's, and one or two at any time after that. On a Mac `pmset -g assertions` lists a `PreventUserIdleSystemSleep` assertion by `caffeinate`, and on Windows `powercfg /requests` lists `powershell` under SYSTEM. On Linux `systemd-inhibit --list` lists an `idle` lock by Herdr, or in a GNOME session a `sleep` lock by gnome-session. Two minutes after Off is set none of glyph's is listed, and the cup is dim.
+- With Agent set, the cup is bright with a blue dot while an agent works on this computer, and dim with a grey dot once none does. An agent at work on another machine changes nothing.
 - ⌘P opens the Go-to list on the shown tab. An agent's tab nobody named is listed by its agent's title, never by its number. Typing narrows the list, and Enter shows the picked tab.
 - In that list every project's tabs stand in under its name, beside a line in the color of its tile that ends at its last tab. The line of the project on show is the brightest.
 - The transfer button opens a window with a folder of one machine on each side. Picking a file and pressing the arrow copies it to the other side: a pill turns in the window's head, with scp's percent, speed and time left, and an arc around the bar's button, and a notice says "Copied" with its name once the file is in the other folder.

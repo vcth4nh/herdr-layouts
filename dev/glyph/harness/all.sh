@@ -124,3 +124,13 @@ one "SUBJECT=many SURE=1 HOW=trash" filemenu p3 256 filemenu-many-trash sp2
 one "SUBJECT=many SURE=1 HOW=unlink" filemenu p3 256 filemenu-many-link sp2
 one "SUBJECT=many SURE=1 HOW=gone" filemenu p3 256 filemenu-many-gone sp2
 one "SUBJECT=many SURE=1 HOW=wait" filemenu p3 256 filemenu-many-wait sp2
+one "AWAKE=on HELD=1" bar p3 256 bar-awake-on sp2
+one "AWAKE=agent HELD=1" bar p3 256 bar-awake-agent sp2
+one "AWAKE=agent" bar p3 256 bar-awake-idle sp2
+one "AWAKE=on FAILED=1" bar p3 256 bar-awake-failed sp2
+one "AWAKE=agent HELD=1" awake p3 256 awake sp2
+one "AWAKE=agent" awake p3 256 awake-idle sp2
+one "AWAKE=on HELD=1" awake p3 256 awake-on sp2
+one - awake p3 256 awake-off sp2
+one "AWAKE=on FAILED=1" awake p3 256 awake-failed sp2
+one "PLATFORM=linux AWAKE=agent HELD=1" awake p3 256 awake-linux sp2

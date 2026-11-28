@@ -1,7 +1,7 @@
 #!/bin/sh
 # preview-states.sh: like preview.sh, for the states a still fleet doesn't show: a folded
 # machine, folded projects, a project, a machine and a tab dragged in the rail, a machine that does not answer, a tab and a pane waiting for their second close press, the tab menu asking
-# again, a project's empty page, the list of closed projects, the lists the bell and the tick open, and the transfer window (read, with rows picked, its arrow
+# again, a project's empty page, the list of closed projects, the lists the bell and the tick open, the cup that keeps this computer awake in each of its states and the popup it opens, and the transfer window (read, with rows picked, its arrow
 # pressed once, picked rows carried over the other side and over a folder's row there, files
 # from outside the app dragged over a folder's row, with a word in a side's find box, with
 # a side's path field open and after a path there could not be read, with a side on a folder
@@ -57,6 +57,16 @@ python3 tools/spec2html.py $P/history-empty.html --only body --body $O/history-e
 # The lists the bell and the tick in the bar open: the tabs that need you, and those that finished.
 python3 tools/spec2html.py $P/wants.html --only body --body $O/wants.txt --w 380 --h 56; shot wants 380,56
 python3 tools/spec2html.py $P/wants-done.html --only body --body $O/wants-done.txt --w 380 --h 86; shot wants-done 380,86
+# The cup in the bar, at the bar's end: on and held, following the agents while one works and while none does
+# (the bar's own pictures have it off), and when it can't keep this computer awake.
+for n in on agent idle failed; do
+  python3 tools/spec2html.py $P/bar-awake-$n.html --rail $O/rail.txt --bar $O/bar-awake-$n.txt --pane $O/pane.txt --rail-width 256; shot bar-awake-$n 1710,1073
+  python3 ../../tools/crop.py $P/bar-awake-$n.png $P/bar-awake-$n-end.png 3000 0 420 84 2
+done
+python3 ../../tools/crop.py $P/states.png $P/bar-awake-off-end.png 3000 0 420 84 2
+# The popup the cup opens: following the agents while one works and while none does, on, off, when it can't, and on Linux.
+for n in awake awake-idle awake-on awake-off awake-linux; do python3 tools/spec2html.py $P/$n.html --only body --body $O/$n.txt --w 300 --h 179; shot $n 300,179; done
+python3 tools/spec2html.py $P/awake-failed.html --only body --body $O/awake-failed.txt --w 300 --h 203; shot awake-failed 300,203
 for n in transfer transfer-picked transfer-sure transfer-carry transfer-carry-into transfer-outside transfer-find transfer-address transfer-address-bad transfer-big transfer-cut transfer-windows transfer-direct-idle transfer-direct transfer-direct-typed; do shot $n 880,560; done
 shot copies 1710,1073
 # The Files panel. A code view's text is not in the tree: the file on show is drawn from the

@@ -3,12 +3,12 @@
 # for the fixed sample, and runs `herdr-app check --print-spec` on that copy.
 # Output: .local/harness/out/TAG.txt, put there whole once the check has ended. The copy is made
 # in a folder of its own under .local/harness/run/, which goes when the run ends, however it
-# ends: two runs at once never meet. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants, history, files or filemenu; for menu, PANE
+# ends: two runs at once never meet. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants, history, awake, files or filemenu; for menu, PANE
 # is the tab's id, and for wants the state listed (blocked or done). ACTIVE is the project on show (sp9: one showing its empty page; bravo/sp7:
 # one with a single tab, and the empty page that stands by behind it; golf/sp10: the home project of golf, a Windows
 # machine, which Herdr calls "dana" after its folder).
 # Env hooks pretend a state the check can't reach by itself: ROOM, DRAG, ARMED, FOLD, TUCK, PING, HOVER,
-# SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST,
+# SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST, AWAKE, HELD, FAILED,
 # for the Files panel TOP, OPEN, SHOW, WIDE, MENU, NAMING and BUSY (MENU, NAMING and BUSY for the
 # transfer window too, by side), and for the menu SUBJECT and HOW.
 export S=$(cd "$(dirname "$0")/.." && pwd)
@@ -48,6 +48,8 @@ fake = fake.replace("__THEME__", json.dumps(theme)).replace("__LAYOUT__", json.d
 if os.environ.get("PLATFORM"): fake = "globalThis.__platform = %s;\nglobalThis.__buttons = true;\n" % json.dumps(os.environ["PLATFORM"]) + fake
 # PAST=none: no project was closed yet (the sample has four that were).
 if os.environ.get("PAST") == "none": fake = "globalThis.__nopast = true;\n" + fake
+# AWAKE=on, agent or off: how this computer is to be kept awake (shared glyph.awake; unset is off).
+if os.environ.get("AWAKE"): fake = "globalThis.__awake = %s;\n" % json.dumps(os.environ["AWAKE"]) + fake
 # The Files panel's menu is opened with the number of a panel's menu, which a stand-in panel answers (below).
 if role == "filemenu": fake = 'globalThis.__props = { role: "filemenu", panel: "harness", menu: 1, overlay: "ov1" };\n' + fake
 open(d + "/herdr-fake.js", "w").write(fake)
@@ -271,6 +273,14 @@ for f in glob.glob(d + "/*.js"):
         head = "    const h = this.held;\n    if (h && (JSON"
         assert s.count(head) == 1
         s = s.replace(head, "    if (!this.held) { this.hold(%s, %s, { position: { y: 0 } }); Object.assign(this.held, { moved: true, over: %s }); }\n%s" % (json.dumps(kind), json.dumps(local(i)), json.dumps(local(over)), head))
+    # HELD=1: a hold that started well is running, keeping this computer awake. FAILED=1: the
+    # last hold did not hold, as when caffeinate can't start (awake.js).
+    if (os.environ.get("HELD") or os.environ.get("FAILED")) and f.endswith("/awake.js"):
+        head = "const beat = { holds: new Set(), next: 0, failed: null, using: 0, round: 0 };"
+        assert s.count(head) == 1
+        held = "[{ at: Date.now(), ok: true, round: 0 }]" if os.environ.get("HELD") else ""
+        failed = json.dumps("caffeinate: program not found") if os.environ.get("FAILED") else "null"
+        s = s.replace(head, "const beat = { holds: new Set(%s), next: 0, failed: %s, using: 0, round: 0 };" % (held, failed))
     # DRAG=from:to[:nowidths]: pretend a tab is held and has been moved (bar.js only).
     if os.environ.get("DRAG") and f.endswith("/bar.js"):
         parts = os.environ["DRAG"].split(":"); F, T = int(parts[0]), int(parts[1])
