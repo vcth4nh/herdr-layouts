@@ -98,7 +98,7 @@ function control(el, o) {
       o.onPress?.(e, cx);
     })
     .on_click(o.onClick)
-    .when(Boolean(o.onMenu), (x) => x.on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); o.onMenu(); }));
+    .when(Boolean(o.onMenu), (x) => x.on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); o.onMenu(cx); }));
 }
 
 // A tab on one of the rail's lines: a bead in its state's color, as wide as it is given.

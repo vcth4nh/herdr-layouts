@@ -1570,13 +1570,15 @@ export class Transfer {
       // first, and the folder's own name is cut only past 120px.
       const shown = all.length > 4 ? [{ ...all[all.length - 4], label: "…" }, ...all.slice(-3)] : all;
       const keep = (c) => (c.home ? 20 : Math.min(Math.ceil(textWidth(c.label, 12)) + 8, 120));
+      // A right-click on a part opens the box's menu: its hover words go meanwhile, as those
+      // of the box beside it do (way()).
       return h_flex().flex_shrink(1).h(20).min_w(0).gap(1).items_center().overflow_x_hidden().text_size(12)
         .children(shown.flatMap((c, k) => {
           const last = k === shown.length - 1;
           const part = h_flex().id(`c${i}-${k}`).flex_shrink(last ? 1 : 4).min_w(last ? keep(c) : 0).h(20).px(4).items_center().rounded(5).cursor_pointer()
             .text_color(last ? t.foreground : t.muted)
             .hover((x) => x.bg(t.hover).text_color(t.foreground))
-            .tooltip(last ? "Read this folder again" : c.home ? "Home" : tilde(c.path))
+            .when(!this.menu, (el) => el.tooltip(last ? "Read this folder again" : c.home ? "Home" : tilde(c.path)))
             .on_mouse_down("left", own(i))
             .on_click((_e, cx) => (last ? this.load(i, cx) : this.go(i, s.on, c.path, cx)))
             // Home is a house here too, as on its tile.
@@ -1746,9 +1748,11 @@ export class Transfer {
               : div().flex_1().min_w(0).truncate().text_size(12.5).text_color(letters).child(e.name));
         if (e.size !== null && !renaming) el = el.child(div().flex_none().pr(5).text_size(11).text_color(t.dim).child(bytes(e.size)));
         if (e.dir && !renaming && !busy) {
+          // A right-click on it is its row's, and opens the row's menu: its hover words go
+          // meanwhile, as the way down's do.
           el = el.child(div().id(`in${i}-${e.name}`).flex_none().size(20).rounded(6).flex().items_center().justify_center()
             .text_color(t.dim).hover((x) => x.bg(t.input).text_color(t.foreground))
-            .tooltip("Open")
+            .when(!this.menu, (x) => x.tooltip("Open"))
             .on_mouse_down("left", (ev, cx) => {
               own(i)(ev, cx);
               this.handle.focus();
@@ -1763,10 +1767,15 @@ export class Transfer {
       const fresh = naming && naming.verb !== "rename" ? h_flex().id(`naming${i}`).h(26).flex_none().pl(7).pr(3).gap(7).items_center()
         .child(svg(ICON(naming.kind === "d" ? "folder" : "file")).size(14).flex_none().text_color(t.accent))
         .child(field()) : null;
-      return v_flex().id(`list${i}`).flex_1().min_h(0).p(4).gap(1).rounded(10).border_1()
+      // The list is a card whose border, round corners and fill stay put around a column of
+      // rows that scrolls inside it. gpui-kit scrolls an `overflow_y_scrollbar` element whole,
+      // its own border with it, inside a box of the room it was given (`Scrollable` in its
+      // scroll.rs): a list that scrolled itself had its bottom edge out of sight below its last
+      // rows, and its top edge once scrolled to its end. The column is 2px clear of the card's
+      // edge above and below, so a row half out of sight is cut inside the round corners.
+      return v_flex().id(`list${i}`).flex_1().min_h(0).py(2).rounded(10).border_1()
         .bg(aimed ? mix(t.background, ink, 0.1) : t.background)
         .border_color(aimed ? alpha(ink, "ff") : taking ? alpha(armed ? red : t.accent, "99") : menu?.kind === "top" ? t.accent : t.border)
-        .overflow_y_scrollbar().track_scroll(s.scroll)
         // The button coming up between the rows is heard here too, as Herdr's own lists hear it.
         .on_mouse_up("left", (_e, cx) => this.up(i, null, cx))
         // A right-click beside the rows: the menu of the folder on show, and what is picked on
@@ -1782,26 +1791,27 @@ export class Transfer {
           }
           this.menuAt(i, { kind: "top", from: "list", at: ev?.position }, cx);
         })
-        .when(Boolean(fresh), (el) => el.child(fresh))
-        .children(v.rows.map(row))
-        .when(s.loading && !s.entries.length, (el) => el.child(h_flex().flex_none().h(40).justify_center()
-          .child(svg(ICON("ring")).size(16).flex_none().text_color(t.working).spin(1300))))
-        .when(Boolean(s.error), (el) => el.child(note(t.blocked, s.error)))
-        .when(v.finding && !v.rows.length && s.entries.length > 0, (el) => el.child(note(t.dim, "Nothing by that name")))
-        // Not every row is on show: how many are, of how many there are. A folder of more
-        // entries than are read has a + on that.
-        .when(v.rows.length > 0 && (v.rows.length < v.total || s.more), (el) => el.child(note(t.dim, `${v.rows.length} of ${v.total}${s.more ? "+" : ""} shown`)))
-        .when(!s.loading && !s.error && !s.entries.length, (el) => el.child(note(t.dim, "Empty")))
-        // The empty part under the rows: a press there lets go of what is picked, and gives
-        // the window the keyboard back, as a press on a row does.
-        .child(div().id(`blank${i}`).flex_1().min_h(0).on_mouse_down("left", (ev, cx) => {
-          cx.stop_propagation();
-          this.pressing();
-          this.down = true;
-          this.last = i;
-          this.handle.focus();
-          this.blank(i, ev, cx);
-        }));
+        .child(v_flex().id(`rows${i}`).flex_1().min_h(0).px(4).py(2).gap(1).overflow_y_scrollbar().track_scroll(s.scroll)
+          .when(Boolean(fresh), (el) => el.child(fresh))
+          .children(v.rows.map(row))
+          .when(s.loading && !s.entries.length, (el) => el.child(h_flex().flex_none().h(40).justify_center()
+            .child(svg(ICON("ring")).size(16).flex_none().text_color(t.working).spin(1300))))
+          .when(Boolean(s.error), (el) => el.child(note(t.blocked, s.error)))
+          .when(v.finding && !v.rows.length && s.entries.length > 0, (el) => el.child(note(t.dim, "Nothing by that name")))
+          // Not every row is on show: how many are, of how many there are. A folder of more
+          // entries than are read has a + on that.
+          .when(v.rows.length > 0 && (v.rows.length < v.total || s.more), (el) => el.child(note(t.dim, `${v.rows.length} of ${v.total}${s.more ? "+" : ""} shown`)))
+          .when(!s.loading && !s.error && !s.entries.length, (el) => el.child(note(t.dim, "Empty")))
+          // The empty part under the rows: a press there lets go of what is picked, and gives
+          // the window the keyboard back, as a press on a row does.
+          .child(div().id(`blank${i}`).flex_1().min_h(0).on_mouse_down("left", (ev, cx) => {
+            cx.stop_propagation();
+            this.pressing();
+            this.down = true;
+            this.last = i;
+            this.handle.focus();
+            this.blank(i, ev, cx);
+          })));
     };
 
     const side = (i) => v_flex().id(`side${i}`).flex_1().min_w(0).h_full().gap(6)

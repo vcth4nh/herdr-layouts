@@ -1354,6 +1354,12 @@ eq(panelOf(f.token), null, "a panel that goes leaves the menus' list");
   eq(M.sourcesIn(["scp", "-3", "-r", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "--", "/Users/me/a b.txt", "alpha:/home/me/c\\[1\\] \\{x\\}.txt", "me@[fe80::1]:/srv/x\\*", "C:\\Users\\me\\d.txt", "bravo:/in/"]), ["/Users/me/a b.txt", "/home/me/c[1] {x}.txt", "/srv/x*", "C:/Users/me/d.txt"], "scp's sources: this computer's as written, another machine's unescaped, the folder it goes to left out");
   eq(M.sourcesIn(["sh", "-c", "cp -R -- 'C:/w/a b.txt' 'C:/w/it'\"'\"'s' 'C:/x/'"]), ["C:/w/a b.txt", "C:/w/it's"], "a Windows computer's own cp: its sources in sh's quotes");
   eq([M.sourcesIn(["sleep", "9"]), M.sourcesIn(null)], [null, null], "anything else: not known");
+  // On a Windows computer the scp it starts has its pattern letters in brackets, in a path of
+  // its own too; a direct copy's scp, started on another machine, has them after a "\".
+  globalThis.__platform = "windows";
+  eq(M.sourcesIn(["scp", "-3", "-r", "--", "C:/w/a[[]1].txt", "alpha:src/s[*] [[][[]]x] [?].txt", "C:/w/in/"]), ["C:/w/a[1].txt", "src/s* [[]x] ?.txt"], "a Windows computer's scp: its sources out of their brackets");
+  eq(M.sourcesIn(["scp", "-r", "-F", "none", "--", "me@10.0.0.6:/home/me/a\\[1\\]", "/home/me/"]), ["/home/me/a[1]"], "a direct copy's, as anywhere");
+  delete globalThis.__platform;
   const live = [{ id: "t5", from: null, to: "alpha", dir: "/home/me/in", name: "a b.txt", n: 2 }, { id: "t6", from: "alpha", to: null, dir: "/Users/me/drop", name: "big", n: 1 }, { id: "t7", from: null, to: "bravo", dir: "/x", name: "f", n: 1, failed: "scp: no" }, { id: "t8", from: "bravo", to: null, dir: "/Users/me/w", name: "lost.txt", n: 1 }];
   const ARGV = { t5: ["scp", "-3", "--", "/Users/me/src/a b.txt", "/Users/me/src/tree", "alpha:/home/me/in/"], t6: ["scp", "-3", "--", "alpha:/home/me/big", "/Users/me/drop/"] };
   ASKS.length = 0;

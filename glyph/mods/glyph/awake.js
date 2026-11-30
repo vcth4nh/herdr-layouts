@@ -21,7 +21,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, shared, setShared, panes, exec, checking, openOverlay, closeOverlay, settings, window as win } from "herdr";
-import { model, here, keyFor, withKey } from "./data.js";
+import { model, here, keyFor, withKey, ask, unasked } from "./data.js";
 
 export const AWAKE = "glyph.awake";
 export const MODES = ["on", "agent", "off"]; // in the popup's order
@@ -221,16 +221,18 @@ export const quiet = (t) => t.idle;
 // pixels), as the bell's list does (openWants in data.js), and Herdr moves it to fit the
 // window. Without `x` (the key) it opens under the window's top edge, as the Go-to list does.
 // Asked for again while it shows, it closes. `waking` is the popup on show, which it tells of
-// itself as it comes and goes, and `woke` when it last went: see awakeShown().
+// itself as it comes and goes, and `woke` when it last went: see awakeShown(). `cx`: the call
+// of the cup's click, which the popup opens under (ask() in data.js).
 let waking = null, woke = 0;
-export function openAwake(x) {
+export function openAwake(x, cx) {
   if (waking) {
     closeOverlay(waking);
     return;
   }
   const zoom = settings()?.zoom || 1;
   const at = x == null ? { at: "top", offset: 40 } : { at: { x: Math.max(0, x - (W / 2) * zoom), y: 40 * zoom } };
-  openOverlay({ mod: "glyph", kind: "popup", ...at, width: W, props: { role: "awake" } });
+  const id = openOverlay({ mod: "glyph", kind: "popup", ...at, width: W, props: { role: "awake" } });
+  if (cx) ask("awake", id, cx);
 }
 export function closeAwake() {
   if (waking) closeOverlay(waking);
@@ -246,6 +248,7 @@ export function shownAwake(id) {
 }
 // `self`: the popup closed itself (a way was set, Esc), which no press on the cup did.
 export function goneAwake(id, self) {
+  unasked(id);
   if (waking !== id) return;
   if (!self) woke = Date.now();
   waking = null;

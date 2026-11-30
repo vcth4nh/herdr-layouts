@@ -179,6 +179,14 @@ const fresh = (status) => {
   const SPEC = { mod: "glyph", kind: "popup", at: { x: 710, y: 40 }, width: 380, height: 0.8, props: { role: "wants", status: "blocked" } };
   click("blocked");
   eq([CALLS, stopped], [[["openOverlay", SPEC]], 1], "the bell opens its list, centered under the press and under the bar, and the press goes no further");
+  // While its list is on show the bell has no hover words, which Herdr would leave over the
+  // list's corner; they come back once the list has gone.
+  const tips = () => { const r = bar.render(); return ["blocked", "done"].map((k) => byId(r, `wants-${k}`).props.tooltip?.[0] ?? null); };
+  eq(tips(), [null, "1 finished: list them"], "the bell's list open: the bell has no hover words, the tick keeps its own");
+  globalThis.__props = { role: "wants", status: "blocked", overlay: "ov1" };
+  new Wants(cx).gone();
+  globalThis.__props = undefined;
+  eq(tips(), ["2 need you: list them", "1 finished: list them"], "the list gone: the bell has them again");
   globalThis.__zoom = 2;
   eq(click("done", 1200), ["open done 820,80"], "at a zoom, in the window's pixels");
   delete globalThis.__zoom;

@@ -1,4 +1,5 @@
 import { Bar } from "./bar.mjs";
+import { Menu } from "./menu.mjs";
 import { byId, walk } from "./kit-stub.mjs";
 import { spaces, terminals, CALLS } from "./herdr-fake.mjs";
 import { ripe } from "./data.mjs";
@@ -178,6 +179,24 @@ const reorder = (from, to) => { const t = tabsNow(); t.splice(to, 0, ...t.splice
   a.press(1, 150, 2);
   const p = CALLS.find((c) => c[0] === "openOverlay")[1].props;
   eq([p.value, p.hint], ["acme.cpp", 'empty: its agent\'s own title, "Fuzz the config loader"'], "named tab's dialog");
+}
+// 12b. While a tab's menu is open the tab has no hover words, on its pill or its close button,
+// which Herdr would leave over the menu. The bar is drawn again as the menu opens and once it
+// has gone (the menu's copy says so as it goes).
+{
+  const a = fresh();
+  const i = tabsNow().findIndex((c) => c.active), id = tabsNow()[i].id;
+  const words = () => { a.render(); return [a.chip(i).props.tooltip?.[0] ?? null, byId(a.root(), `close-${id}`).props.tooltip?.[0] ?? null, a.chip(i ? 0 : 1).props.tooltip?.[0] ?? null]; };
+  const before = words();
+  let drawn = 0;
+  const cxm = { ...cx, notify() { drawn += 1; }, spawn(fn) { return Promise.resolve().then(() => fn(cxm)); } };
+  a.chip(i).handlers["on_mouse_down:right"]({}, cxm);
+  eq([before.every(Boolean), words().map(Boolean), drawn], [true, [false, false, true], 1], "a tab's menu open: no hover words on its pill or its close button, and the bar drawn again at once");
+  globalThis.__props = { role: "menu", tab: id, overlay: "ov1" };
+  new Menu({ ...cx, focus_handle: () => ({ focus() {} }) }).gone();
+  delete globalThis.__props;
+  await new Promise((r) => setTimeout(r, 10));
+  eq([words(), drawn], [before, 2], "the menu gone: they are back, and the bar is drawn again");
 }
 // 13. Widths unknown: the tab under the pointer is where it lands, marked, no offsets.
 {

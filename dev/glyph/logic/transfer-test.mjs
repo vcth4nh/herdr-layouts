@@ -189,11 +189,13 @@ const rows = (root, i) => under(byId(root, `list${i}`)).filter((id) => id.starts
   eq([0, 999, 1000, 1536, 18734, 148229120, 2473901162].map(bytes), ["0B", "999B", "1.0K", "1.5K", "18K", "141M", "2.3G"], "sizes");
   // A Windows end: its paths with their drive, which Windows' scp takes as its own and an
   // scp elsewhere as the folder on that machine.
+  globalThis.__platform = "windows";
   eq(scpArgs({ from: null, paths: ["C:/Users/me/a b.txt", "C:/Users/me/sub dir"], to: "alpha", dir: "/home/me/in" }, fleet),
     [...head, "--", "C:/Users/me/a b.txt", "C:/Users/me/sub dir", "alpha:/home/me/in/"], "from a Windows computer: its paths with their drive, as they are");
   eq(scpArgs({ from: "alpha", paths: ["/home/me/x [1].txt"], to: null, dir: "C:/Users/me/in" }, fleet),
-    [...head, "--", "alpha:/home/me/x \\[1\\].txt", "C:/Users/me/in/"], "to a Windows computer");
+    [...head, "--", "alpha:/home/me/x [[]1].txt", "C:/Users/me/in/"], "to a Windows computer: the source's [ in brackets, as its scp takes it (below)");
   const cp = scpArgs({ from: null, paths: ["C:/Users/me/a b.txt", "C:/Users/me/sub dir", "C:/Users/me/it's c[1] {x}.txt"], to: null, dir: "C:/work" }, fleet);
+  delete globalThis.__platform;
   eq(cp.slice(0, 2), ["sh", "-c"], "between two folders of a Windows computer: its sh's cp, not scp, which hands that copy to cmd without quotes");
   eq([cp.length, /\\\\/.test(cp[2])], [3, false], "with the paths in the script, where Git's sh takes nothing as a pattern, and no two backslashes in a row");
   eq(execFileSync("sh", ["-c", cp[2].replace(/^cp -R --/, "printf '[%s]'")]).toString(), "[C:/Users/me/a b.txt][C:/Users/me/sub dir][C:/Users/me/it's c[1] {x}.txt][C:/work/]", "sh reads each path whole, a ' in a name too");
@@ -202,6 +204,19 @@ const rows = (root, i) => under(byId(root, `list${i}`)).filter((id) => id.starts
   eq(scpArgs({ from: null, paths: ["/Users/me/a b.txt"], to: "india", dir: "C:/Users/me/in" }, win), [...head, "--", "/Users/me/a b.txt", "india:C:/Users/me/in/"], "to a Windows machine reached from here: its folder with its drive");
   eq(scpArgs({ from: "india", paths: ["C:/Users/me/a [1] b.txt"], to: null, dir: "/tmp" }, win), [...head, "--", "india:C:/Users/me/a \\[1\\] b.txt", "/tmp/"], "from one: its pattern letters escaped, as any source on another machine");
   eq(scpArgs({ from: "india", paths: ["C:/Users/me/x"], to: "alpha", dir: "/home/me" }, win).slice(-2), ["india:C:/Users/me/x", "alpha:/home/me/"], "from one to another machine, through here");
+  // This computer a Windows one: its scp matches a path of its own as a pattern too, and takes
+  // a "\" for a "/", so a letter it matches by goes in brackets (as measured there, with a twin
+  // file beside each name).
+  globalThis.__platform = "windows";
+  eq(scpArgs({ from: null, paths: ["C:/w/a[1].txt", "C:/w/g[[]1].txt", "C:/w/b{x,y} c] d[.txt"], to: "alpha", dir: "/home/me/in" }, fleet),
+    [...head, "--", "C:/w/a[[]1].txt", "C:/w/g[[][[]]1].txt", "C:/w/b{x,y} c] d[[].txt", "alpha:/home/me/in/"], "from a Windows computer: each [ of its paths in brackets, ], { and } as they are");
+  eq(scpArgs({ from: null, paths: ["C:/w/x[1]/f.txt"], to: "alpha", dir: "/home/me" }, fleet).at(-2), "C:/w/x[[]1]/f.txt", "a folder with brackets on the way to a file");
+  eq(scpArgs({ from: "alpha", paths: ["/home/me/x"], to: null, dir: "C:/w/dir[1]" }, fleet).at(-1), "C:/w/dir[[]1]/", "the folder of this computer they go to");
+  eq(scpArgs({ from: "alpha", paths: ["src/r[1].txt", "src/s*.txt", "src/u?.txt", "src/e{f}.txt", "src/k{a,b}.txt", "src/c].txt"], to: null, dir: "C:/w" }, fleet).slice(8, -1),
+    ["alpha:src/r[[]1].txt", "alpha:src/s[*].txt", "alpha:src/u[?].txt", "alpha:src/e{f}.txt", "alpha:src/k{a,b}.txt", "alpha:src/c].txt"], "a source on another machine: [, * and ? in brackets and no \\, ], { and } as they are");
+  eq(refuses({ from: "alpha", paths: ["/home/me/ok.txt", "/home/me/a\\b.txt"], to: null, dir: "C:/w" }), "scp on Windows takes a \\ in a path for a /, so it can't copy a\\b.txt", "a source on another machine whose path holds a \\: refused, in words");
+  eq(scpArgs({ from: "alpha", paths: ["/home/me/x"], to: "bravo", dir: "/srv/q[1] {y}*?" }, fleet).at(-1), "me@bravo.example:/srv/q[1] {y}*?/", "the folder on another machine they go to: as it is written");
+  delete globalThis.__platform;
 }
 
 // The window. It opens with the left side where you are and the right where it was left.
@@ -214,6 +229,13 @@ const at = () => w.sides.map((s) => [s.on, s.path]);
 eq(at(), [[null, API], ["alpha", SHOP]], "left: the shown project's folder; right: where it was left");
 eq(rows(root, 0), ["fixtures", "src", "tests", ".venv", "import.py", "README.md", "stock-2026-11.parquet", "suppliers.csv", ".env"], "left rows: folders, then files, whatever their case; dot names last");
 eq([text(byId(root, "e0-suppliers.csv")), text(byId(root, "e0-fixtures"))], ["suppliers.csv 891K", "fixtures"], "a file shows its size, a folder its chevron");
+// The list is a card that stays put around a column of rows that scrolls: a list that scrolled
+// itself took its border with it, out of sight past its last rows.
+{
+  const card = byId(root, "list0"), column = byId(root, "rows0");
+  eq([["border_1", "rounded", "bg", "overflow_y_scrollbar"].map((k) => k in card.props), ["border_1", "rounded", "bg", "overflow_y_scrollbar", "track_scroll"].map((k) => k in column.props), card.children.map((c) => c.__node.id)],
+    [[true, true, true, false], [false, false, false, true, true], ["rows0"]], "the list's border, corners and fill on a card that does not scroll, and inside it the column that does");
+}
 ok(Boolean(byId(root, "in0-fixtures")) && !byId(root, "in0-README.md"), "only folders open");
 eq(under(byId(root, "side0")).filter((i) => i.startsWith("m0-")), ["m0-local", "m0-alpha", "m0-bravo", "m0-charlie", "m0-delta-2", "m0-echo", "m0-foxtrot"], "every machine: this computer, then the others by name");
 eq([Boolean(byId(root, "m0-local").props.bg), Boolean(byId(root, "m0-alpha").props.bg), Boolean(byId(root, "m1-alpha").props.bg)], [true, false, true], "each side's machine is raised");
@@ -286,7 +308,7 @@ eq([[...w.sides[0].picked], icons(byId(root, "send"))], [["import.py", "fixtures
 eq([tipOf(root, "send"), planned()], [null, [2, "alpha", "/home/me/acme-shop-backend", 0]], "two items would go to the other side, and the arrow needs no words for it");
 {
   const list = byId(root, "list1");
-  eq([rows(root, 1), list.children.filter((c) => c?.__node?.props.border_dashed).length, list.props.border_color[0]],
+  eq([rows(root, 1), byId(root, "rows1").children.filter((c) => c?.__node?.props.border_dashed).length, list.props.border_color[0]],
     [["build", "config", "logs", "src", "Makefile", "README.md", "suppliers.csv", "trace-retry.log"], 0, "#cba6f799"],
     "the other side shows its own rows and no dashed ones for what would land, with the accent border of the side that would take them");
 }
@@ -1089,7 +1111,7 @@ timers.splice(0).forEach((fn) => fn(cx));
   timers.splice(0).forEach((fn) => fn(cx));
   const [L, R] = w.sides;
   // The one-line notes at a list's foot.
-  const notes = (root, i) => byId(root, `list${i}`).children.map((c) => c.__node).filter((n) => !n.id && n.children.some((x) => typeof x === "string")).map((n) => n.children.join(""));
+  const notes = (root, i) => byId(root, `rows${i}`).children.map((c) => c.__node).filter((n) => !n.id && n.children.some((x) => typeof x === "string")).map((n) => n.children.join(""));
   // The count at the end of a side's way down, and its hover words, or null.
   const cutOf = (root, i) => { const n = byId(root, `cut${i}`); return n ? [n.children.join(""), n.props.tooltip?.[0] ?? null] : null; };
   // How often a side's rows were worked out: sift() is where the matcher runs.
@@ -1870,8 +1892,13 @@ globalThis.__hc = null;
   rightOn("path0");
   eq([[...L.picked], w.menu?.kind, w.menu?.from], [two, "top", "way"], "a right press on the way down: the menu of the folder on show, and what is picked stays");
   eq(byId(R0(), "type0").props.tooltip, undefined, "while a menu is open, the box beside the way down has no hover words, which Herdr would leave over the menu");
+  // A part of the way down, and a folder's open button, whose right-click is its row's, open a
+  // menu at a right-click too.
+  const tips = () => { const root = R0(); return [...ways(root, 0), "in0-deep"].map((id) => tipOf(root, id)); };
+  eq([tips().length > 2, tips().filter(Boolean)], [true, []], "nor has any part of the way down, or a folder's open button");
   w.dismiss();
   eq(byId(R0(), "type0").props.tooltip?.[0], "Type a path", "and has them again once it is closed");
+  eq([tips().every(Boolean), tips().slice(-2)], [true, ["Read this folder again", "Open"]], "and so have they");
   // New file, with a folder on the way: a field on top of the list, with the keyboard.
   rightOn("list0");
   openMenu();
@@ -1880,7 +1907,7 @@ globalThis.__hc = null;
   pane.focus();
   await choose("file");
   let root = R0();
-  eq([Boolean(byId(root, "naming0")), byId(root, "list0").children[0]?.__node?.id, FOCUS.owner === w.namer, w.keyboard?.kind, L.scroll.asked.at(-1)], [true, "naming0", true, "name", 0], "New file: a field in a row of its own on top of the list, scrolled to, with the keyboard");
+  eq([Boolean(byId(root, "naming0")), byId(root, "rows0").children[0]?.__node?.id, FOCUS.owner === w.namer, w.keyboard?.kind, L.scroll.asked.at(-1)], [true, "naming0", true, "name", 0], "New file: a field in a row of its own on top of the list, scrolled to, with the keyboard");
   eq(waits.slice(-2), [120, 400], "it takes the keyboard again a moment later, should the popup's going give it away after");
   t300?.();
   eq(FOCUS.owner === w.namer, true, "the window's own second hold on the keyboard leaves the field alone");

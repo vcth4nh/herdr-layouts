@@ -1022,12 +1022,16 @@ delete globalThis.__powershell;
   let root = f.render(cx);
   eq(["tests", "tests/test_import.py", "README.md", "import.py"].map((r) => byId(root, id(r)).props.border_color?.[0]), [T.accent, T.accent, T.accent, undefined], "every row it is about keeps the accent outline");
   eq(tipOf(root, "files-type"), null, "while a menu is open, the box beside the way down has no hover words, which Herdr would leave over the menu");
+  // Its parts open the menu of the folder on show at a right-click too.
+  const parts = (root) => { const all = []; walk(root, (n) => { if (/^files-c\d+$/.test(n.id ?? "")) all.push(n.props.tooltip?.[0] ?? null); }); return all; };
+  eq([parts(root).length > 1, parts(root).filter(Boolean)], [true, []], "nor has any part of the way down");
   await settled();
   eq([m.items.map((x) => x.what), ASKS.filter((a) => a[1] === "sh" && String(a[2][1]).includes('printf "%s\\0" "$k"')).length], [["d", "f", "f"], 1], "each thing looked at, by one script for all");
   eq(deleteWords(m), { ready: true, how: "trash", label: "Again to move all 3 to the Trash" }, "the red row's words, as the transfer window's for several");
   // Delete, chosen twice: the rows are busy until the script answers.
   f.dismiss();
   eq(tipOf(f.render(cx), "files-type"), "Type a path", "and has them again once it is closed");
+  eq([parts(f.render(cx)).every(Boolean), parts(f.render(cx)).at(-1)], [true, "Read this folder again"], "and so have the parts of the way down");
   CALLS.length = 0;
   let answer;
   removing = new Promise((r) => { answer = r; });

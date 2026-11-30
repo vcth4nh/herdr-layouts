@@ -36,7 +36,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, run, layout, settings, spaces, panes, terminals, focused, machines, shared, setShared, notify, window as win, openOverlay, knownAgents, nextCommand, setBadge, checking } from "herdr";
-import { model, tabTip, find, tabMenu, openGoto, openWants, closeWants, wantsShown, renameTab, newTab, shell, keyFor, withKey, BLANK, SHUT, ARM, PAST, past, sketch, former, shelve, openHistory, ripe, ripeness, repeat } from "./data.js";
+import { model, tabTip, find, tabMenu, asking, openGoto, openWants, closeWants, wantsShown, renameTab, newTab, shell, keyFor, withKey, BLANK, SHUT, ARM, PAST, past, sketch, former, shelve, openHistory, ripe, ripeness, repeat } from "./data.js";
 import { copies, settle, openTransfer, showTransfer, STARTING } from "./copy.js";
 import { MODES, mode, setAwake, awake, pulse, awakeTip, quiet, openAwake, closeAwake, awakeShown } from "./awake.js";
 import { ICON, INK, DISPLAY, alpha, mix, logo, inkOf, danger, orb, tile, iconButton, textWidth } from "./ui.js";
@@ -596,22 +596,22 @@ export class Bar {
   // while its list shows closes the list. Herdr closes a popup at any press beside it, so
   // whether the list was on show is noted at the press (wantsShown() in data.js), and the
   // click only opens a list that was not.
-  want(k) {
+  want(k, cx) {
     const p = this.pressed;
     this.pressed = null;
     if (p?.k !== k) return;
     if (p.was) closeWants();
-    else openWants(k, p.x);
+    else openWants(k, p.x, cx);
   }
 
   // A click on the cup opens the popup that sets how this computer is kept awake under it, and
   // a click on it while the popup shows closes the popup, as for the bell (want()).
-  cup() {
+  cup(cx) {
     const p = this.pressed;
     this.pressed = null;
     if (p?.k !== "awake") return;
     if (p.was) closeAwake();
-    else openAwake(p.x);
+    else openAwake(p.x, cx);
   }
 
   // A key that starts an agent: `key` is its key in Herdr's program table (claude, codex, ...).
@@ -859,6 +859,8 @@ export class Bar {
       const ink = c.active || held ? t.foreground : c.status === "blocked" ? t.blocked : t.muted;
       // A first close press landed here: the next one closes it.
       const hot = armed?.tab === c.id;
+      // Its menu is open: no hover words meanwhile, on it or its close button (ask() in data.js).
+      const asked = asking(`tab:${c.id}`);
       // Without the widths nothing can step aside: a mark on the tab it would land by.
       const mark = Boolean(d?.moved) && !d.widths && d.to === i && d.from !== i;
       // A slide belongs to an element's id. For as long as a drag lasts every tab has an
@@ -875,7 +877,7 @@ export class Bar {
         .when(held, (el) => el.bg(alpha(t.accent, "40")))
         .when(unseen, (el) => el.opacity(0))
         .when(!c.active && !d?.moved, (el) => el.hover((x) => x.bg(t.hover)))
-        .when(!d?.moved, (el) => el.tooltip(tabTip(c, now)))
+        .when(!d?.moved && !asked, (el) => el.tooltip(tabTip(c, now)))
         // While a tab is being moved, the others are drawn where they would be if the
         // button came up now, and slide there.
         .when(sliding, (el) => el.relative().left(unseen ? 0 : aside(i)).transition("left", { duration: 140, easing: "ease-out" }))
@@ -895,14 +897,14 @@ export class Bar {
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
           this.forget(cx);
-          tabMenu(c);
+          tabMenu(c, cx);
         })
         .child(orb(t, { program: c.program, status: c.status, subs: c.subs, backdrop: c.active ? (hot ? mix(t.chrome, red, 0.22) : t.raised) : t.chrome }))
         .when(Boolean(label), (el) => el.child(words(label, ink)))
         .when(c.active, (el) => el.child(div().id(`close-${c.id}`).flex_none().size(18).rounded_full().flex().items_center().justify_center()
           .when(!hot, (x) => x.text_color(t.dim).hover((y) => y.bg(t.input).text_color(t.foreground)))
           .when(hot, (x) => x.bg(red).text_color(INK).loop("opacity", { from: 0.6, to: 1, period: 700 }))
-          .tooltip(hot ? "Again to close" : withKey("Close tab", keyFor("glyph.close", "tab.close")))
+          .when(!asked, (x) => x.tooltip(hot ? "Again to close" : withKey("Close tab", keyFor("glyph.close", "tab.close"))))
           .on_mouse_down("left", mine)
           .on_click((_e, cx) => {
             cx.stop_propagation();
@@ -951,12 +953,13 @@ export class Bar {
     const wants = (k, icon, tip) => h_flex().id(`wants-${k}`).h(26).flex_none().pl(8).pr(10).gap(5).items_center().rounded_full().cursor_pointer()
       .bg(alpha(t[k], "24")).text_color(t[k]).text_size(12.5).font_family(DISPLAY).font_bold()
       .hover((x) => x.bg(alpha(t[k], "40")))
-      .tooltip(tip)
+      // No hover words while its list is open, which hangs under it (ask() in data.js).
+      .when(!asking(`wants:${k}`), (x) => x.tooltip(tip))
       .on_mouse_down("left", (e, cx) => {
         cx.stop_propagation();
         this.pressed = { k, x: e.position.x, was: wantsShown(k) };
       })
-      .on_click(() => this.want(k))
+      .on_click((_e, cx) => this.want(k, cx))
       .child(div().flex().flex_none().when(k === "blocked", (el) => el.loop("opacity", { from: 0.5, to: 1, period: 900 }))
         .child(svg(ICON(icon)).size(13)))
       .child(String(m.counts[k]));
@@ -989,15 +992,16 @@ export class Bar {
 
     // The cup: bright while this computer is being kept awake. A dot says that it follows the
     // agents, blue while one works here and grey while none does. A peach dot says it can't be
-    // kept awake. A click opens the popup that sets how: see cup().
+    // kept awake. A click opens the popup that sets how: see cup(). Its hover words go while
+    // that popup is open, which hangs under it (ask() in data.js).
     const a = awake(m);
     this.woke = JSON.stringify(a);
     const dot = a.failed ? t.blocked : a.mode === "agent" ? (a.held ? t.working : quiet(t)) : null;
     const cup = div().relative().flex_none()
       .child(iconButton(t, {
-        id: "awake", icon: "cup", tip: awakeTip(a), color: a.held ? t.foreground : null,
+        id: "awake", icon: "cup", tip: asking("awake") ? "" : awakeTip(a), color: a.held ? t.foreground : null,
         onPress: (e) => { this.pressed = { k: "awake", x: e.position.x, was: awakeShown() }; },
-        onClick: () => this.cup(),
+        onClick: (_e, cx) => this.cup(cx),
       }))
       .when(Boolean(dot), (el) => el.child(div().absolute().top(3).right(3).size(6).rounded_full().bg(dot)));
 

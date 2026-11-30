@@ -777,7 +777,8 @@ const SOURCES = new Map();
 // The sources in a copy's arguments, as copy.js writes them (scpArgs, directArgs): after "--",
 // all but the last. One of another machine is `[user@]host:path`, its pattern letters escaped;
 // one of this machine starts with "/" or a drive. A Windows computer's own cp has them in its
-// script, each in sh's quotes.
+// script, each in sh's quotes. The scp a Windows computer starts itself ("-3" after "scp") has
+// its pattern letters in brackets instead ("[[]"), in a path of its own too.
 export function sourcesIn(argv) {
   if (!Array.isArray(argv)) return null;
   if (argv[0] === "sh" && argv[1] === "-c" && /^cp -R -- /.test(argv[2] ?? "")) {
@@ -786,10 +787,12 @@ export function sourcesIn(argv) {
   }
   const at = argv.indexOf("--");
   if (at < 0) return null;
+  const windows = win()?.platform === "windows" && argv[1] === "-3";
+  const bare = (p) => (windows ? p.replace(/\[([[*?])\]/g, "$1") : p);
   return argv.slice(at + 1, -1).map((a) => {
-    if (a.startsWith("/") || /^[A-Za-z]:[\\/]/.test(a)) return plain(a);
+    if (a.startsWith("/") || /^[A-Za-z]:[\\/]/.test(a)) return plain(bare(a));
     const m = /^(?:[^@/]*@)?(?:\[[^\]]*\]|[^:/[]+):([\s\S]*)$/.exec(a);
-    return m ? plain(m[1].replace(/\\([\s\S])/g, "$1")) : a;
+    return m ? plain(windows ? bare(m[1]) : m[1].replace(/\\([\s\S])/g, "$1")) : a;
   });
 }
 async function sourcesOf(c) {

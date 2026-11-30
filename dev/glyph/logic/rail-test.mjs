@@ -145,6 +145,27 @@ root = rail.render();
 CALLS.length = 0;
 byId(root, "tab-alpha/tb8").handlers["on_mouse_down:right"]({}, cx);
 eq(CALLS, [["openOverlay", { mod: "glyph", kind: "popup", width: 200, props: { role: "menu", tab: "alpha/tb8" } }]], "row menu");
+// While a tab's menu is open the tab has no hover words, on its row, its bead or its logo in the
+// narrow rail, which Herdr would leave over the menu. The rail is drawn again as the menu opens
+// and once it has gone (the menu's copy says so as it goes).
+{
+  let drawn = 0;
+  const cxm = { ...cx, notify() { drawn += 1; }, spawn(fn) { return Promise.resolve().then(() => fn(cxm)); } };
+  const tips = () => { const r = rail.render(); return ["tab-tb2", "bead-fleet-tb2", "tab-tb3"].map((id) => byId(r, id).props.tooltip?.[0] ?? null); };
+  const gone = async () => { globalThis.__props = { role: "menu", tab: "tb2", overlay: "ov1" }; new Menu(cxm).gone(); delete globalThis.__props; await tick(); };
+  const before = tips();
+  byId(rail.render(), "tab-tb2").handlers["on_mouse_down:right"]({}, cxm);
+  eq([before.every(Boolean), tips().map(Boolean), drawn], [true, [false, false, true], 1], "a tab's menu open: no hover words on its row or its bead, and the rail drawn again at once");
+  await gone();
+  eq([tips(), drawn], [before, 2], "the menu gone: they are back, and the rail is drawn again");
+  layout().children[0].size.px = 160;
+  byId(rail.render(), "tab-tb2").handlers["on_mouse_down:right"]({}, cxm);
+  eq([tips().map(Boolean), drawn], [[false, false, true], 3], "the same from its logo in the narrow rail");
+  await gone();
+  eq([tips(), drawn], [before, 4], "and back");
+  layout().children[0].size.px = 256;
+}
+root = rail.render();
 
 // Sub-agents: what a tab's agent started with `hc run` is a smaller row under the tab's,
 // each after the one that started it. One that has ended gets no row.
@@ -255,8 +276,9 @@ const HOVER = "#232334", RAISED = "#313244", ACCENT = "#cba6f7";
   eq([runs(), stopped], [[["pane.focus", { pane: "p10" }]], 1], "a click on a bead goes to its tab");
   CALLS.length = 0;
   bead("fleet", "tb2").node.handlers["on_mouse_down:right"]({}, cxn);
-  eq([CALLS, stopped], [[["openOverlay", { mod: "glyph", kind: "popup", width: 200, props: { role: "menu", tab: "tb2" } }]], 2], "a right-click on a bead opens its tab's menu");
+  eq([CALLS, stopped, drawn], [[["openOverlay", { mod: "glyph", kind: "popup", width: 200, props: { role: "menu", tab: "tb2" } }]], 2, 1], "a right-click on a bead opens its tab's menu, and draws the rail again without the tab's hover words");
   CALLS.length = 0;
+  drawn = 0;
 
   // The pointer on a bead: the bead rises, and its tab's row is drawn as under the pointer.
   const tall = (tab, key = "fleet") => bead(key, tab).pill.props.h[0];
@@ -392,7 +414,7 @@ eq([runs(), SHARED["glyph.shut"]?.id], [[["glyph.shut", undefined]], "alpha/tb8"
   const opened = (system) => {
     if (system) globalThis.__platform = system; else delete globalThis.__platform;
     CALLS.length = 0;
-    tabMenu(tab);
+    tabMenu(tab, cx);
     const width = CALLS.find((c) => c[0] === "openOverlay")[1].width;
     const rows = menuRows().flatMap((r) => [r.label, r.sure ?? r.label].map((w) => [w, r.key]));
     return { width, need: Math.max(...rows.map(([w, k]) => MENU.rest + textWidth(w, MENU.text) + textWidth(k, MENU.key))), rows };

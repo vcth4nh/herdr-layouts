@@ -453,6 +453,16 @@ await tick(); // what it asked of the machines as it started has answered
   const SPEC = { mod: "glyph", kind: "popup", at: { x: 750, y: 40 }, width: 300, props: { role: "awake" } };
   click();
   eq([CALLS, stopped], [[["openOverlay", SPEC]], 1], "the cup opens the popup, centered under the press and under the bar, and the press goes no further");
+  // While its popup is on show the cup has no hover words, which Herdr would leave over the
+  // popup's corner; they come back once the popup has gone.
+  const words = () => byId(bar.render(), "awake").props.tooltip?.[0] ?? null;
+  eq(words(), null, "the popup open: the cup has no hover words");
+  const was = globalThis.__props;
+  globalThis.__props = { role: "awake", overlay: "ov1" };
+  new Awake(cx).gone();
+  globalThis.__props = was;
+  clock += 500;
+  eq(words(), "Keep this Mac awake  ⇧⌘S", "the popup gone: the cup has them again");
   globalThis.__zoom = 2;
   eq(click(1200), ['open awake {"x":900,"y":80}'], "at a zoom, in the window's pixels");
   delete globalThis.__zoom;
@@ -469,10 +479,14 @@ await tick(); // what it asked of the machines as it started has answered
   byId(bar.render(), "wants-blocked").handlers["on_mouse_down:left"]({ position: { x: 900, y: 20 } }, cx);
   c.handlers.on_click({}, cx);
   eq(CALLS, [], "a click with no press of its own opens nothing");
-  // The key: under the window's top edge, and closed when asked again.
+  // The key: under the window's top edge, and closed when asked again. The popup the cup
+  // opened just now has gone first.
+  globalThis.__props = { role: "awake", overlay: "ov1" };
+  new Awake(cx).gone();
   CALLS.length = 0;
   bar.command("awake", cx);
   eq(CALLS, [["openOverlay", { mod: "glyph", kind: "popup", at: "top", offset: 40, width: 300, props: { role: "awake" } }]], "the key opens it under the window's top edge");
+  eq(words(), "Keep this Mac awake  ⇧⌘S", "opened by the key, away from the cup: the cup keeps its words");
   const again = new Awake(cx);
   CALLS.length = 0;
   bar.command("awake", cx);

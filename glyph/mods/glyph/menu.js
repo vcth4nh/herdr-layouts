@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay } from "herdr";
-import { model, renameTab, newTab, closeTab, menuRows, MENU } from "./data.js";
+import { model, renameTab, newTab, closeTab, menuRows, MENU, unasked } from "./data.js";
 import { ICON, alpha, danger } from "./ui.js";
 
 export class Menu {
@@ -17,6 +17,12 @@ export class Menu {
     this.sure = false; // Close was chosen once, on a tab that takes two
     this.handle = cx.focus_handle();
     this.handle.focus();
+  }
+
+  // It is closed, however it was: the tab's hover words come back where it was opened from
+  // (ask() in data.js).
+  gone() {
+    unasked(props()?.overlay);
   }
 
   render() {

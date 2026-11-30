@@ -456,10 +456,37 @@ export function menuRows() {
 // the icon, the two gaps and the popup's border (menu.js).
 export const MENU = { text: 12.8, key: 11, rest: 62, least: 200 };
 // The menu opens 200px wide, or as wide as its longest row needs in either state of Close:
-// "Ctrl+Shift+W" is longer than "⌘W".
-export function tabMenu(c) {
+// "Ctrl+Shift+W" is longer than "⌘W". `cx`: the call of the copy that opens it (see ask()).
+export function tabMenu(c, cx) {
   const need = Math.max(...menuRows().flatMap((r) => [r.label, r.sure ?? r.label].map((w) => textWidth(w, MENU.text) + textWidth(r.key, MENU.key))));
-  openOverlay({ mod: "glyph", kind: "popup", width: Math.max(MENU.least, Math.ceil(MENU.rest + need)), props: { role: "menu", tab: c.id } });
+  ask(`tab:${c.id}`, openOverlay({ mod: "glyph", kind: "popup", width: Math.max(MENU.least, Math.ceil(MENU.rest + need)), props: { role: "menu", tab: c.id } }), cx);
+}
+
+// What a popup that a click opened is about, while it shows: a tab, for its menu (`tab:<id>`),
+// the list of the tabs in one state (`wants:<state>`), the list of closed projects
+// (`history`), or how this computer is kept awake (`awake`, awake.js). Herdr keeps a tooltip
+// drawn until the pointer moves, over a popup that a click under it opened too, unless its
+// element is drawn without it: so the copy that opened the popup draws what it is about
+// without its hover words meanwhile (asking()). A module variable draws nothing, so that copy
+// is drawn again as the popup opens, and again from a task of its own once the popup has gone,
+// which the popup's copy says as it goes (unasked()).
+let asked = null;
+export const asking = (about) => asked?.about === about;
+export function ask(about, overlay, cx) {
+  asked?.done();
+  let done;
+  const gone = new Promise((r) => { done = r; });
+  asked = { about, overlay, done };
+  cx.notify();
+  cx.spawn(async (cx) => {
+    await gone;
+    cx.notify();
+  });
+}
+export function unasked(id) {
+  if (asked?.overlay !== id) return;
+  asked.done();
+  asked = null;
 }
 
 // The list you type in to go to a tab (goto.js), where Herdr's own picker opens: under the
@@ -541,16 +568,21 @@ export function forget(e) {
 // The list of closed projects (history.js). The rail's button opens it where the pointer
 // is, as a menu opens, and its key (`top`) where the Go-to list opens. Asked for again
 // while it shows, it closes. `recalling` is the overlay of the list on show, which the list
-// itself tells of as it comes and goes, as the Go-to list does.
+// itself tells of as it comes and goes, as the Go-to list does. `cx`: the call of the rail's
+// click, whose button the list opens over (see ask()).
 let recalling = null;
-export function openHistory(top) {
+export function openHistory(top, cx) {
   if (recalling) closeOverlay(recalling);
-  else openOverlay({ mod: "glyph", kind: "popup", ...(top ? { at: "top", offset: 40 } : {}), width: 440, height: 0.8, props: { role: "history" } });
+  else {
+    const id = openOverlay({ mod: "glyph", kind: "popup", ...(top ? { at: "top", offset: 40 } : {}), width: 440, height: 0.8, props: { role: "history" } });
+    if (cx) ask("history", id, cx);
+  }
 }
 export function shownHistory(id) {
   recalling = id ?? null;
 }
 export function goneHistory(id) {
+  unasked(id);
   if (recalling === id) recalling = null;
 }
 
@@ -572,13 +604,14 @@ export function renameTab(c) {
 // open. It hangs under the bar, centered on `x`, where the pill was pressed (the window's
 // pixels), and Herdr moves it to fit the window. `wanting` is the list on show,
 // { id, status }, which the list itself tells of as it comes and goes, as the Go-to list
-// does. `wanted` is the one that went last, and when: see wantsShown().
+// does. `wanted` is the one that went last, and when: see wantsShown(). `cx`: the call of the
+// bar's click (see ask()).
 const WANTS_W = 380;
 let wanting = null, wanted = null;
-export function openWants(status, x) {
+export function openWants(status, x, cx) {
   if (wanting) closeOverlay(wanting.id);
   const zoom = settings()?.zoom || 1;
-  openOverlay({ mod: "glyph", kind: "popup", at: { x: Math.max(0, x - (WANTS_W / 2) * zoom), y: 40 * zoom }, width: WANTS_W, height: 0.8, props: { role: "wants", status } });
+  ask(`wants:${status}`, openOverlay({ mod: "glyph", kind: "popup", at: { x: Math.max(0, x - (WANTS_W / 2) * zoom), y: 40 * zoom }, width: WANTS_W, height: 0.8, props: { role: "wants", status } }), cx);
 }
 export function closeWants() {
   if (wanting) closeOverlay(wanting.id);
@@ -594,6 +627,7 @@ export function shownWants(id, status) {
 }
 // `self`: the list closed itself (a row was picked, Esc), which no press on a pill did.
 export function goneWants(id, self) {
+  unasked(id);
   if (wanting?.id !== id) return;
   if (!self) wanted = { status: wanting.status, at: Date.now() };
   wanting = null;

@@ -1854,13 +1854,15 @@ export class Files {
       const way = [first, ...rest.map((seg, k) => ({ label: seg, path: `${from}/${rest.slice(0, k + 1).join("/")}` }))];
       const shown = way.length > 4 ? [{ ...way[way.length - 4], label: "…" }, ...way.slice(-3)] : way;
       const keep = (c) => (c.home ? 20 : Math.min(Math.ceil(textWidth(c.label, 12)) + 8, 120));
+      // A right-click on a part opens the box's menu: its hover words go meanwhile, as those
+      // of the box beside it do (box()).
       return h_flex().flex_shrink(1).h(22).min_w(0).gap(1).items_center().overflow_x_hidden().text_size(12)
         .children(shown.flatMap((c, k) => {
           const last = k === shown.length - 1;
           const part = h_flex().id(`files-c${k}`).flex_shrink(last ? 1 : 4).min_w(last ? keep(c) : 0).h(22).px(4).items_center().rounded(5).cursor_pointer()
             .text_color(last ? t.foreground : t.muted)
             .hover((x) => x.bg(t.hover).text_color(t.foreground))
-            .tooltip(last ? "Read this folder again" : c.home ? "Home" : tilde(c.path))
+            .when(!this.menu, (el) => el.tooltip(last ? "Read this folder again" : c.home ? "Home" : tilde(c.path)))
             .on_click((_e, cx) => (last ? this.refresh(cx, true) : this.goTo(top.on, c.path, true, cx)))
             .child(c.home ? svg(ICON("home")).size(12).flex_none() : div().min_w(0).truncate().line_height("22px").child(c.label));
           return k ? [svg(ICON("chevron-right")).size(9).flex_none().text_color(t.dim), part] : [part];

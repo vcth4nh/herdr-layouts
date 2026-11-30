@@ -67,7 +67,9 @@ export const through = (c) => c.from !== null && c.to !== null && !c.direct;
 export const wayOf = (c) => `${nameOf(c.from)} → ${nameOf(c.to)}${c.direct ? ", direct" : through(c) ? ", through this computer" : ""}`;
 const lines = (out) => (out ?? "").split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
 const lastLine = (out) => lines(out).pop() ?? "";
-// The letters a source on another machine is matched by, as a pattern, over there.
+// The letters a source on another machine is matched by, as a pattern, over there. scp on a
+// Mac or on Linux takes each one after a "\". Windows' scp takes a "\" for a "/", so there a
+// letter is put in brackets instead, and only those it matches by (scpArgs).
 const PATTERN = /[\\*?[\]{}]/g;
 
 // A file's size as a list shows it.
@@ -226,6 +228,12 @@ export async function listing(on, path) {
 // folder `dir` of machine `to` (null: this computer). `machines` is fleet().
 // A source on another machine is matched as a pattern there, so its special letters are
 // escaped. scp of OpenSSH 9 or later takes every other path as it is written.
+// Not so on a Windows computer: its scp (9.5 and 10.4 alike) matches a path of its own as a
+// pattern too, source or target, and takes a "\" for a "/". There each "[" of a path of this
+// computer is written "[[]", and each "[", "*" and "?" of a source on another machine "[[]",
+// "[*]" and "[?]": it takes "]", "{" and "}" as they are. A source whose path holds a "\"
+// can't be written for it at all, so the job is refused. The folder on another machine that
+// the files go to is written as it is, there too.
 // A path on a Windows computer or machine is written with its drive ("C:/Users/me"), which
 // Windows' scp does not take for a machine's name. From one folder of a Windows computer to
 // another, scp hands the copy to cmd's `copy` and `xcopy` without quotes, so a name with a
@@ -245,7 +253,11 @@ export function scpArgs(job, machines) {
   }
   if (ports.size > 1) throw new Error("The two machines listen for ssh on different ports");
   const port = [...ports][0];
-  const at = (k, path, source) => (k === null ? path : `${host[k]}:${source ? path.replace(PATTERN, "\\$&") : path}`);
+  const windows = win()?.platform === "windows";
+  const bad = windows && job.from !== null ? job.paths.find((p) => p.includes("\\")) : null;
+  if (bad) throw new Error(`scp on Windows takes a \\ in a path for a /, so it can't copy ${base(bad)}`);
+  const far = (path) => (windows ? path.replace(/[[*?]/g, "[$&]") : path.replace(PATTERN, "\\$&"));
+  const at = (k, path, source) => (k === null ? (windows ? path.replace(/\[/g, "[[]") : path) : `${host[k]}:${source ? far(path) : path}`);
   return [
     "scp", "-3", "-r", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", ...(port ? ["-P", port] : []), "--",
     ...job.paths.map((p) => at(job.from, p, true)),

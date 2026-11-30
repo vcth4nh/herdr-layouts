@@ -26,7 +26,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, run, layout, settings, window as win, openOverlay, agents, setAgentOrder, updates, checking, spaces, setShared } from "herdr";
-import { model, fleet, ping, reach, PING, ORDER, here as hereName, goTab, goSub, lineUp, tabTip, subTip, since, find, tabMenu, says, openHistory, keyFor, withKey, ripe, ripeness, repeat } from "./data.js";
+import { model, fleet, ping, reach, PING, ORDER, here as hereName, goTab, goSub, lineUp, tabTip, subTip, since, find, tabMenu, asking, says, openHistory, keyFor, withKey, ripe, ripeness, repeat } from "./data.js";
 import { ICON, DISPLAY, alpha, orb, bead, tile, iconButton, bars, textWidth } from "./ui.js";
 
 const COMPACT = 160, WIDE = 256;
@@ -350,7 +350,7 @@ export class Rail {
     // A bead's column is as tall as the line and reaches half a gap to each side, so a
     // press anywhere on the line lands on a bead.
     const beads = list.map((c, i) => slide(h_flex().id(`bead-${key}-${c.id}`).absolute().top(0).left(cells[i].x - gap / 2).w(cells[i].w + gap).h(o.band).px(gap / 2).items_center().cursor_pointer())
-      .when(!this.quiet, (el) => el.tooltip(tabTip(c, o.now, this.seen)))
+      .when(!this.quiet && !asking(`tab:${c.id}`), (el) => el.tooltip(tabTip(c, o.now, this.seen)))
       .on_hover((on, cx) => this.aim(c.id, on, cx))
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -358,7 +358,7 @@ export class Rail {
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        tabMenu(c);
+        tabMenu(c, cx);
       })
       // Every working bead of a line moves the same way, whatever its width rounds to.
       .child(bead(t, { id: `pill-${key}-${c.id}`, status: c.status, width: cells[i].w, glint: slim >= 4, tall: o.tall, fade: this.fade(c, o.now), lit: this.point === c.id })));
@@ -505,7 +505,8 @@ export class Rail {
       .when(!c.shown, (el) => el.hover((x) => x.bg(t.hover)))
       // With the pointer on its bead, the row is drawn as under the pointer too.
       .when(lit, (el) => el.bg(t.hover))
-      .when(!this.quiet, (el) => el.tooltip(tabTip(c, now, this.seen)))
+      // No hover words while its menu is open, here or on its bead (ask() in data.js).
+      .when(!this.quiet && !asking(`tab:${c.id}`), (el) => el.tooltip(tabTip(c, now, this.seen)))
       .when(this.quiet, (el) => el.cursor_grabbing())
       .on_hover((on, cx) => this.aim(c.id, on, cx))
       .on_click(() => { if (!this.dragged()) goTab(c); })
@@ -516,7 +517,7 @@ export class Rail {
       .on_mouse_move((_e, cx) => { if (this.toward("tab", s.machine ?? "", s.id, c.id)) cx.notify(); })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        tabMenu(c);
+        tabMenu(c, cx);
       })
       .child(orb(t, { size: 20, program: c.program, status: c.status, current: c.shown, subs: c.subs, fade, backdrop: c.shown ? t.raised : lit ? t.hover : t.chrome }))
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(ink).child(c.label));
@@ -599,9 +600,9 @@ export class Rail {
         const mk = this.marked(c);
         return orb(t, {
           id: `tab-${c.id}`, program: c.program, status: c.status, current: c.shown, subs: c.subs,
-          fade: this.fade(c, now), tip: this.quiet ? "" : tabTip(c, now, this.seen), lit: this.point === c.id,
+          fade: this.fade(c, now), tip: this.quiet || asking(`tab:${c.id}`) ? "" : tabTip(c, now, this.seen), lit: this.point === c.id,
           onClick: () => { if (!this.dragged()) goTab(c); },
-          onMenu: () => tabMenu(c),
+          onMenu: (cx) => tabMenu(c, cx),
           onHover: (on, cx) => this.aim(c.id, on, cx),
           onPress: (e, cx) => this.hold("tab", c.id, e),
         })
@@ -652,7 +653,7 @@ export class Rail {
         .when(ready, (el) => el.child(div().absolute().top(4).right(4).size(6).rounded_full().bg(t.accent))))
       .child(iconButton(t, { id: "add-machine", icon: "server-plus", tip: "Add a machine", onClick: () => run("mod.open", { name: "machine-add" }) }))
       .child(iconButton(t, { id: "space-new", icon: "plus", tip: "New project", onClick: () => run("space.new") }))
-      .child(iconButton(t, { id: "history", icon: "history", tip: withKey("Closed projects", keyFor("glyph.history")), onClick: () => openHistory() }))
+      .child(iconButton(t, { id: "history", icon: "history", tip: asking("history") ? "" : withKey("Closed projects", keyFor("glyph.history")), onClick: (_e, cx) => openHistory(false, cx) }))
       .child(iconButton(t, {
         id: "names", icon: wide ? "collapse" : "expand", tip: wide ? "Logos only" : "Show names",
         onClick: () => run("layout.resize", { id: "sidebar", px: wide ? COMPACT : WIDE }),
