@@ -917,6 +917,24 @@ const head = (pane) => {
   CALLS.length = 0;
   byId(r, "close-p-split").handlers.on_click({}, cx);
   eq(runs(), [["pane.close", { pane: "p-split" }]], "a shell pane in a split closes at once, alone");
+  panes().splice(panes().findIndex((p) => p.pane === "p-split"), 1);
+}
+// A sub-agent that Herdr's peek kept goes back under its agent at one click: t6-2, which
+// tb6's Claude started, kept beside a pane of another tab, then in a tab of its own.
+{
+  const k = terminals().find((x) => x.address === "t6-2");
+  const kept = { pane: "p-kept", terminal: "t6-2", tab: "alpha/tb8", title: "", cwd: "/Users/me", branch: null, status: "error", app: null, program: k.program, focused: false, zoomed: false };
+  panes().push(kept);
+  let r = head("p-kept").draw();
+  CALLS.length = 0; delete SHARED["glyph.shut"];
+  byId(r, "close-p-kept").handlers.on_click({}, cx);
+  eq(runs(), [["terminal.park", { terminal: "t6-2" }]], "kept in a split: one click puts it back, and nothing else is closed");
+  kept.tab = "kept";
+  r = head("p-kept").draw();
+  CALLS.length = 0;
+  byId(r, "close-p-kept").handlers.on_click({}, cx);
+  eq([runs(), SHARED["glyph.shut"]?.id], [[["glyph.shut", undefined]], "kept"], "alone in its tab: one click asks the bar for the tab, which puts it back");
+  panes().splice(panes().indexOf(kept), 1);
 }
 
 // Folders on a Windows machine: written with "\\", home at C:\Users\<name>.

@@ -168,6 +168,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 
 - Click a rail row, a bar pill or a bead of a status line to show that tab. Click a project's name in the rail to show the project.
 - Click a sub-agent's row for Herdr's peek at its terminal, over the shown tab. ⌘W or the peek's × closes the peek, and the sub-agent keeps running.
+- Keep in the peek gives the sub-agent a tab of its own, which then shows at once, as any tab does ("Sub-agents" under "Watch out").
 - Click the bell or the tick in the bar for a list of the tabs in that state ("The bell and the tick" below).
 - Click the project's name in the bar, or search, or press ⌘P, for the Go-to list. It opens on the shown tab.
 - Type in it to narrow the list: every word typed must be in a tab's label, its agent's title, its project, its machine or its program. ↑ and ↓ move, and Enter or a click shows the picked tab. A click on a project's line shows that project. Esc or ⌘P again closes the list.
@@ -205,6 +206,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 
 - A plain shell closes at one press. Anything else takes two within 3 s: the first turns the tab red. This goes for ⌘W, a tab's ×, a pane header's ×, ⇧⌘W, Close in the tab menu, whose row turns red in place, and Ctrl+D on the picked row of the Go-to list, which turns red too.
 - A pane alone in its tab closes the tab.
+- Closing a sub-agent you kept from the peek takes one press. Its tab goes, and the sub-agent is back on its row under the agent that started it, still running. Anything else in that tab closes.
 - While Herdr's peek is on show, ⌘W and ⇧⌘W close the peek and nothing else. The sub-agent or the copy it showed keeps running, and the tab under it is not asked to close.
 - After the shown tab closes, or ends by itself, the tab of its project you used last before it is shown. A tab you open counts as used at once, however soon you open the next. Any other tab counts once it has been on show for a second, so one passed on the way to another does not. When no other tab of the project was used since the layout came on show, the tab after it is shown, or the one before it for the last. Closing a tab that isn't shown moves nothing.
 - Closing a project's last tab leaves the project on show as its empty page. A tab started there starts in the folder the last tab was in.
@@ -416,7 +418,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - Calls: `run`, `hc`, `exec`, `readTextFile`, `watchFolder`, `openOverlay`, `closeOverlay`, `nextCommand`, `notify`, `shared`, `setShared`, `setAgentOrder`, `setBadge`, and the clipboard (`cx.write_to_clipboard`).
 - Shared values: `space.colors` (the hues, shared with Herdr's Spaces list), `glyph.machines` (the order of the machines, as the rail's drag left them), `new-menu.agents` (read: the agents each machine can start, as Herdr's `new-menu` mod keeps them, for the launchers and the start keys before `knownAgents` has answered), `glyph.blank` (the name and folder an empty project's page shows, noted while its last tab is still there), `glyph.shut` (a close asked of the bar), `glyph.copies` (the copies under way and the ones that failed), `glyph.side` (where the transfer window's right side was left), `glyph.routes` (what was last learned of the direct way between two machines), `glyph.history` (the projects that were closed, the last one first), `glyph.awake` (how this computer is kept awake: `off`, `agent` or `on`, and off when unset).
 - Kept in the rail's `localStorage`: `seen` (since when each tab has rested), `folded` (the folded machines) and `tucked` (the folded projects). Kept in the bar's: `notes` (what each open project would be listed as if it closed now). Each place the layout puts the mod is a copy with a `localStorage` of its own.
-- Commands: `tab.select`, `tab.new`, `tab.close`, `tab.settle`, `tab.move`, `tab.next`, `tab.prev`, `space.select`, `space.new`, `space.move`, `pane.focus`, `pane.split`, `pane.zoom`, `pane.close`, `terminal.peek`, `overlay.close`, `mod.open`, `layout.resize`, `layout.select`, `layout.show`, `layout.hide`, `app.settings`, `window.minimize`, `window.maximize`, `window.close`.
+- Commands: `tab.select`, `tab.new`, `tab.close`, `tab.settle`, `tab.move`, `tab.next`, `tab.prev`, `space.select`, `space.new`, `space.move`, `pane.focus`, `pane.split`, `pane.zoom`, `pane.close`, `terminal.peek`, `terminal.park`, `overlay.close`, `mod.open`, `layout.resize`, `layout.select`, `layout.show`, `layout.hide`, `app.settings`, `window.minimize`, `window.maximize`, `window.close`.
 - Herdr's own mods, opened as they are: `menu` (the project menu), `prompt` (rename), `new-menu`, `machine-add`, `changes`.
 - `setAgentOrder` follows the rail, so `agent.next` and `agent.prev` walk it top to bottom.
 
@@ -514,7 +516,9 @@ Four more commands have no key:
 
 - Only terminals get rows. A helper that runs inside its agent's own process, such as Claude Code's Agent tool, is not a terminal, and Herdr reports nothing about it.
 - A row lasts as long as its terminal. A program an agent runs through `hc run` and waits for has a row until it exits, so rows come and go.
-- A sub-agent that was given a pane (`terminal.keep`, or keep in the peek) is a pane like any other and has no row. Closing that pane ends the sub-agent. What it started is listed under the tab that holds its pane.
+- A sub-agent that was given a pane (`terminal.keep`, or keep in the peek) is a pane like any other and has no row. What it started is listed under the tab that holds its pane.
+- Closing such a pane, or its tab, from glyph puts it back with `terminal.park`, which takes its pane away and leaves it running. Herdr does that once the sub-agent's machine has answered, so the tab goes a moment after the press. It goes back only while an agent above it, however far up, still has a pane and every one between is running, since only then does a row show it. Otherwise it ends as any pane's terminal does, and so it does when it was kept beside the agent that started it and that tab closes. Herdr's own right-click menu on a terminal closes it for good.
+- The peek connects to a sub-agent's terminal each time it opens, and lets go when it closes. hc sizes a terminal to whoever views it and puts it back to 200×120 when nobody does, so the sub-agent is resized as the peek opens and again as it closes. Claude Code draws its whole conversation again at a resize, so a peek at one plays it from the start. A sub-agent kept as a pane stays connected, at its pane's size, as every tab's terminal does.
 - The rail keeps times for tabs only, so a resting sub-agent does not fade by age as a tab does. It is dim at once.
 - Herdr gives a tab the state of the agents in its panes only, and posts no notice for a sub-agent, which reports to the agent that started it. glyph does the same. A sub-agent that needs you, one stopped at a usage limit among them, shows it on its own row and as the dot on its tab's orb. Its tab keeps its own agent's state, and the bell, its list and the Dock badge leave it out.
 
@@ -798,6 +802,7 @@ Four more commands have no key:
 - Clicking a rail row shows that tab. F2 opens the rename dialog with the agent's own title as its hint.
 - An agent that runs `hc run --bg --name helper claude "…"` gets a row named helper under its tab, with the turning arc while the helper works. Clicking the row opens Herdr's peek at it.
 - With that peek on show, ⌘W closes it. The helper is still running, and its tab has not turned red.
+- Keep in that peek gives the helper a tab. ⌘W on that tab closes it at one press, and the helper is a row under its agent's tab again, still running.
 - Dragging a pill moves the tab to where it stood when released.
 - ⌘W on a shell closes it. ⌘W on an agent turns its tab red, and a second ⌘W within 3 s closes it.
 - With three shells A, B and C in a project and A on show, ⌘T starts a shell beside A. Leave it on show for a few seconds, then C, then A. ⌘W on A shows C, and ⌘W on C shows the new shell, not B.

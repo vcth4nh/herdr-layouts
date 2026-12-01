@@ -36,7 +36,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, run, layout, settings, spaces, panes, terminals, focused, machines, shared, setShared, notify, window as win, openOverlay, knownAgents, nextCommand, setBadge, checking } from "herdr";
-import { model, tabTip, find, tabMenu, asking, openGoto, openWants, closeWants, wantsShown, renameTab, newTab, shell, keyFor, withKey, BLANK, SHUT, ARM, PAST, past, sketch, former, shelve, openHistory, ripe, ripeness, repeat } from "./data.js";
+import { model, tabTip, find, tabMenu, asking, openGoto, openWants, closeWants, wantsShown, renameTab, newTab, shell, keyFor, withKey, homeOf, closePane, BLANK, SHUT, ARM, PAST, past, sketch, former, shelve, openHistory, ripe, ripeness, repeat } from "./data.js";
 import { copies, settle, openTransfer, showTransfer, STARTING } from "./copy.js";
 import { MODES, mode, setAwake, awake, pulse, awakeTip, quiet, openAwake, closeAwake, awakeShown } from "./awake.js";
 import { ICON, INK, DISPLAY, alpha, mix, logo, inkOf, danger, orb, tile, iconButton, textWidth } from "./ui.js";
@@ -224,7 +224,8 @@ export class Bar {
     if (c) this.ask(c.id, c.careful, c.id, () => this.shut(model(), c.id, cx), cx);
   }
 
-  // The close-pane key: the focused pane. A tab's only pane is the tab.
+  // The close-pane key: the focused pane. A tab's only pane is the tab. A sub-agent kept in
+  // a pane goes back under its agent at one press (closePane in data.js).
   closePane(m, cx) {
     const at = focused();
     const p = at?.pane ? panes().find((x) => x.pane === at.pane) : null;
@@ -232,7 +233,7 @@ export class Bar {
     if (!c && m.active?.empty) this.close(m, cx);
     else if (!c) run("pane.close");
     else if (c.panes < 2) this.ask(c.id, c.careful, c.id, () => this.shut(model(), c.id, cx), cx);
-    else this.ask(p.pane, Boolean(p.terminal) && !p.program?.shell, c.id, () => run("pane.close", { pane: p.pane }), cx);
+    else this.ask(p.pane, Boolean(p.terminal) && !p.program?.shell && !homeOf(p.terminal), c.id, () => closePane(p), cx);
   }
 
   // Closes a tab, no more questions. One that isn't on show just goes. The shown one first
@@ -248,10 +249,7 @@ export class Bar {
     const s = c.space;
     const at = s.tabs.indexOf(c);
     const next = this.recent(s, c) ?? s.tabs[at + 1] ?? s.tabs[at - 1];
-    const end = () => {
-      this.going.set(id, Date.now());
-      run("tab.close", { id, confirmed: true });
-    };
+    const end = () => this.drop(c);
     if (!c.shown) end();
     else if (next) {
       run("tab.select", { id: next.id });
@@ -277,6 +275,20 @@ export class Bar {
         cx.notify();
       });
     }
+  }
+
+  // Ends tab `c` once shut() has seen to what shows next. A sub-agent kept in it goes back
+  // under its agent instead (`back`, homeOf in data.js), and its other panes close: the tab
+  // goes with its last pane, once Herdr has heard from the sub-agent's machine.
+  drop(c) {
+    this.going.set(c.id, Date.now());
+    if (!c.back?.length) {
+      run("tab.close", { id: c.id, confirmed: true });
+      return;
+    }
+    const mine = panes().filter((p) => p.tab === c.id);
+    for (const p of mine) if (!c.back.includes(p.terminal)) run("pane.close", { pane: p.pane });
+    for (const terminal of c.back) run("terminal.park", { terminal });
   }
 
   // What the bar does by itself when the flock changes (tend, follow). A render may not
@@ -491,8 +503,7 @@ export class Bar {
       this.leaving = null;
       // Only while its project is still on show: showing a tab shows its project too.
       if (!page.active && home.active) run("tab.select", { id: page.id });
-      this.going.set(d.tab, now);
-      run("tab.close", { id: d.tab, confirmed: true });
+      this.drop(m.flat.find((c) => c.id === d.tab) ?? { id: d.tab });
     }
     const was = this.stood;
     this.stood = null;

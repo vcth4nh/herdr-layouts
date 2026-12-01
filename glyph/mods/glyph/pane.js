@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, panes, spaces, props, run } from "herdr";
-import { tilde, way, called, closeTab, ARM } from "./data.js";
+import { tilde, way, called, closeTab, closePane, homeOf, ARM } from "./data.js";
 import { ICON, INK, logo, iconButton, danger } from "./ui.js";
 
 export class PaneHead {
@@ -35,7 +35,8 @@ export class PaneHead {
     const tone = p.focused ? t.muted : t.dim;
     // Alone in its tab there is nothing to zoom past, and closing it closes the tab.
     const alone = panes().filter((x) => x.tab === p.tab).length < 2;
-    const careful = Boolean(p.terminal) && !p.program?.shell;
+    // A sub-agent kept here goes back under its agent at one click (closePane in data.js).
+    const careful = Boolean(p.terminal) && !p.program?.shell && !homeOf(p.terminal);
     const armed = this.sure > 0 && Date.now() - this.sure < ARM;
     const red = danger(t);
     const act = (key, icon, tip, command, args) => iconButton(t, { id: `${key}-${id}`, icon, tip, size: 22, glyph: 13, onClick: (_e, cx) => { cx.stop_propagation(); run(command, args); } });
@@ -53,7 +54,7 @@ export class PaneHead {
       }
       this.sure = 0;
       if (alone) closeTab(p.tab);
-      else run("pane.close", { pane: id });
+      else closePane(p);
     };
     // Armed, it stays red under the pointer that just clicked it.
     const close = div().id(`close-${id}`).flex_none().size(22).rounded(8).flex().items_center().justify_center().cursor_pointer()

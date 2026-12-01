@@ -248,14 +248,17 @@ export function model(machineInfo = []) {
   const said = new Map(sp.map((s) => [s.id, called(s, ps)]));
   const hue = hues(sp, new Set(sp.filter((s) => said.get(s.id) === "~").map((s) => s.id)));
   const kept = shared(BLANK) ?? {};
-  const termBy = new Map(), kids = new Map(), byTab = new Map(), paned = new Set();
+  const termBy = new Map(), kids = new Map(), byTab = new Map(), paned = new Set(), tabOf = new Map();
   for (const x of terms) {
     termBy.set(x.address, x);
     if (x.parent && x.state === "live") push(kids, x.parent, x);
   }
   for (const p of ps) {
     push(byTab, p.tab, p);
-    if (p.terminal) paned.add(p.terminal);
+    if (p.terminal) {
+      paned.add(p.terminal);
+      tabOf.set(p.terminal, p.tab);
+    }
   }
   // Every live sub-agent under a terminal, however deep, each right after the one that
   // started it. One that was given a pane (terminal.keep) is not among them: it shows as
@@ -277,9 +280,12 @@ export function model(machineInfo = []) {
     const mine = byTab.get(c.id) ?? [];
     // A project's empty page: every pane it has is this mod.
     const blank = mine.length > 0 && mine.every((p) => !p.terminal && p.mod === "glyph");
+    // The sub-agents kept in its panes that go back under their agent when it closes (see
+    // homeOf): only those whose agent is in another tab, since its own close ends this one's.
+    const back = mine.filter((p) => p.terminal && termBy.get(p.terminal)?.parent && ![null, c.id].includes(homeIn(p.terminal, termBy, tabOf))).map((p) => p.terminal);
     // Closing it would end more than a plain shell (an agent, a running program, or panes
-    // not heard of yet), so a close is asked for twice.
-    const careful = !blank && (mine.length === 0 || mine.some((p) => p.terminal && !p.program?.shell));
+    // not heard of yet), so a close is asked for twice. A sub-agent that goes back ends no more.
+    const careful = !blank && (mine.length === 0 || mine.some((p) => p.terminal && !p.program?.shell && !back.includes(p.terminal)));
     // The pane that speaks for the tab: its most urgent agent, else its first terminal.
     let lead = null;
     for (const p of mine) {
@@ -306,7 +312,7 @@ export function model(machineInfo = []) {
     return {
       id: c.id, index: c.index, name: c.name, named, active: c.active, shown: s.active && c.active,
       status, subs, lead, program: lead?.program ?? null, panes: mine.length, zoomed: c.zoomed,
-      blank, careful, cwd: lead?.cwd ?? null,
+      blank, careful, back, cwd: lead?.cwd ?? null,
       // Put away on this screen (tab.settle): Herdr's own steps through the tabs skip it.
       settled: Boolean(c.settled),
       // `title` is what it goes by: the name someone gave it (`given`), else what its
@@ -381,6 +387,34 @@ export function goTab(c) {
 // Look at a sub-agent: it has no pane, so in Herdr's peek, over the shown tab.
 export function goSub(k) {
   run("terminal.peek", { terminal: k.id });
+}
+
+// A sub-agent the peek's keep gave a pane (a tab of its own) goes back to being a row under
+// the agent that started it when glyph closes that pane: terminal.park takes the pane away
+// and leaves the program running, as it was before it was kept. A row shows it there only
+// while an agent above it, however far up, has a pane, and every one between is still live.
+// The tab of that pane, else null: with no way back, closing the pane ends the sub-agent.
+function homeIn(address, termBy, tabOf) {
+  const seen = new Set([address]);
+  let up = termBy.get(address)?.parent;
+  while (up && !seen.has(up)) {
+    seen.add(up);
+    const t = termBy.get(up);
+    if (t?.state !== "live") return null;
+    if (tabOf.has(up)) return tabOf.get(up);
+    up = t.parent;
+  }
+  return null;
+}
+export function homeOf(address) {
+  const termBy = new Map(terminals().map((x) => [x.address, x]));
+  const tabOf = new Map(panes().filter((p) => p.terminal).map((p) => [p.terminal, p.tab]));
+  return address ? homeIn(address, termBy, tabOf) : null;
+}
+// Closes a pane, no more questions, or puts the sub-agent kept in it back (homeOf).
+export function closePane(p) {
+  if (p.terminal && homeOf(p.terminal)) run("terminal.park", { terminal: p.terminal });
+  else run("pane.close", { pane: p.pane });
 }
 
 // The program a new plain terminal runs, as a shell tab shows it: asked of one that is open,

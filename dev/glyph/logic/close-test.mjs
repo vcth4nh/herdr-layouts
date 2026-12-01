@@ -12,7 +12,7 @@
 import { Bar } from "./bar.mjs";
 import { model } from "./data.mjs";
 import { byId } from "./kit-stub.mjs";
-import { spaces, panes, CALLS, SHARED, FOCUS, BADGES } from "./herdr-fake.mjs";
+import { spaces, panes, terminals, CALLS, SHARED, FOCUS, BADGES } from "./herdr-fake.mjs";
 
 let failed = 0, passed = 0;
 const ok = (cond, what) => { if (cond) passed++; else { failed++; console.log("FAIL:", what); } };
@@ -83,6 +83,20 @@ const leftOn = (id, n) => sp(id).tabs.forEach((c, i) => { c.active = i === n; })
 let made = 0;
 function obey() {
   for (const [name, args] of runs().splice(0)) {
+    // A pane that goes (closed, or a sub-agent's put back) takes its tab with it when it was
+    // the last: the tab that slides into its place is shown, else the one before it.
+    if (name === "pane.close" || name === "terminal.park") {
+      const p = panes().find((x) => (name === "pane.close" ? x.pane === args.pane : x.terminal === args.terminal));
+      if (!p) continue;
+      panes().splice(panes().indexOf(p), 1);
+      const s = spaces().find((x) => x.tabs.some((c) => c.id === p.tab));
+      if (s && !panes().some((x) => x.tab === p.tab)) {
+        const at = s.tabs.findIndex((c) => c.id === p.tab);
+        const [gone] = s.tabs.splice(at, 1);
+        if (gone.active && s.tabs.length) (s.tabs[at] ?? s.tabs[at - 1]).active = true;
+      }
+      continue;
+    }
     const s = spaces().find((x) => x.tabs.some((c) => c.id === args?.id)) ?? sp(args?.space);
     if (name === "overlay.close") FOCUS.peek = null;
     else if (!s) continue; // what it names is gone
@@ -673,6 +687,89 @@ for (const key of ["close", "close-pane"]) {
   obey(); a.render();
   await a.key("close");
   eq(runs(), [], "so the press after that is a first one again");
+}
+// 11b. A sub-agent that Herdr's peek kept (a tab of its own, or a pane) goes back under the
+// agent that started it when glyph closes it: terminal.park, which leaves it running, at one
+// press, since nothing ends. Only while an agent above it has a pane, in another tab when its
+// whole tab closes: else it closes as any agent does.
+//   tb6 in sp3 is a Claude tab whose agent started t6-1 (which started t6-1-1) and t6-2.
+{
+  const T = (a) => terminals().find((x) => x.address === a);
+  // Terminal `addr` kept in tab `id` of project `space`, as its only pane, on show.
+  const keep = (addr, space, id, shown = true) => {
+    const s = sp(space);
+    if (shown) s.tabs.forEach((c) => { c.active = false; });
+    s.tabs.push({ id, index: s.tabs.length + 1, name: String(s.tabs.length + 1), named: false, active: shown, status: null, panes: 1, zoomed: false, settled: false });
+    panes().push({ pane: `p-${id}`, terminal: addr, tab: id, title: "", cwd: "/Users/me", branch: null, status: T(addr).status, app: null, program: T(addr).program, focused: shown, zoomed: false });
+  };
+  const subsOf = (id) => model().flat.find((c) => c.id === id).subs.list.map((k) => k.id);
+  const tabOf = (id) => model().flat.find((c) => c.id === id);
+  {
+    world("sp2", 0);
+    keep("t6-2", "sp2", "kept");
+    eq([tabOf("kept").back, tabOf("kept").careful, subsOf("tb6")], [["t6-2"], false, ["t6-1", "t6-1-1"]], "kept in another project: it would go back, closing it ends nothing, and its agent's tab has no row for it");
+    const a = await bar();
+    await a.key("close");
+    eq(runs(), [["tab.select", { id: "tb5" }], ["terminal.park", { terminal: "t6-2" }]], "one press: the tab before it is shown, and the sub-agent is put back, not closed");
+    obey();
+    eq([sp("sp2").tabs.map((c) => c.id), subsOf("tb6")], [["tb3", "tb4", "tb5"], ["t6-1", "t6-1-1", "t6-2"]], "its tab is gone, and it is a row under its agent's tab again");
+  }
+  {
+    // One whose agent has no pane goes back under the agent above that.
+    world("sp3", 0);
+    keep("t6-1-1", "sp3", "kept");
+    eq(tabOf("kept").back, ["t6-1-1"], "a sub-agent of a sub-agent goes back too");
+    // With no live agent above it that has a pane, no row would show it: it closes.
+    T("t6-1").state = "exited";
+    try {
+      eq([tabOf("kept").back, tabOf("kept").careful], [[], true], "its agent has ended: no way back, and two presses");
+      const a = await bar();
+      await a.key("close"); await a.key("close");
+      eq(runs(), [["tab.select", { id: "tb6" }], ["tab.close", { id: "kept", confirmed: true }], standby("sp3")], "so it closes as any agent's tab does (and tb6, alone now, gets its page)");
+    } finally { T("t6-1").state = "live"; }
+  }
+  {
+    // Kept beside its agent in the same tab: closing the tab ends the agent, and the pane alone goes back.
+    world("sp3", 0);
+    const p6 = panes().find((p) => p.tab === "tb6");
+    panes().push({ pane: "p-kept", terminal: "t6-2", tab: "tb6", title: "", cwd: "/Users/me", branch: null, status: "error", app: null, program: T("t6-2").program, focused: false, zoomed: false });
+    eq([tabOf("tb6").back, tabOf("tb6").careful], [[], true], "kept beside its agent: closing the tab is closing the agent's");
+    const a = await bar();
+    FOCUS.pane = "p-kept";
+    await a.key("close-pane");
+    eq(runs(), [["terminal.park", { terminal: "t6-2" }]], "close-pane on it: one press puts it back");
+    obey(); FOCUS.pane = undefined;
+    eq([panes().filter((p) => p.tab === "tb6").map((p) => p.pane), subsOf("tb6")], [[p6.pane], ["t6-1", "t6-1-1", "t6-2"]], "its agent's pane stays, with its row");
+  }
+  {
+    // Its tab holds another pane too: that one closes, and the tab goes with the last.
+    world("sp2", 0);
+    keep("t6-2", "sp2", "kept");
+    const shellP = panes().find((p) => p.program?.shell).program;
+    panes().push({ pane: "p-kshell", terminal: "t-kshell", tab: "kept", title: "", cwd: "/Users/me", branch: null, status: null, app: null, program: shellP, focused: false, zoomed: false });
+    const a = await bar();
+    await a.key("close");
+    eq(runs(), [["tab.select", { id: "tb5" }], ["pane.close", { pane: "p-kshell" }], ["terminal.park", { terminal: "t6-2" }]], "with a shell beside it: one press, the shell closes and the sub-agent goes back");
+    obey();
+    eq(sp("sp2").tabs.map((c) => c.id), ["tb3", "tb4", "tb5"], "and the tab goes with them");
+  }
+  {
+    // A project whose one tab it is: the project's empty page comes first, as for any last tab.
+    world("sp1", 0);
+    spaces().push({ id: "spK", index: spaces().length + 1, name: "kept-here", named: true, folder: "/Users/me", machine: null, branch: null, active: false, status: null, tabs: [], cwd: "/Users/me" });
+    for (const s of spaces()) s.active = s.id === "spK";
+    keep("t6-2", "spK", "kept");
+    const a = await bar();
+    eq(a.first, [standby("spK")], "(one tab on show: its page is asked to stand by)");
+    await a.key("close");
+    eq(runs(), [], "the page is on its way: nothing goes yet");
+    a.come();
+    const page = sp("spK").tabs[1].id;
+    a.render();
+    eq(runs(), [["tab.select", { id: page }], ["terminal.park", { terminal: "t6-2" }]], "the page is there: it is shown, and the sub-agent goes back");
+    obey();
+    eq([sp("spK").tabs.map((c) => c.id), subsOf("tb6").includes("t6-2")], [[page], true], "the project stays as its page, and the sub-agent is under its agent");
+  }
 }
 // 12. What the other parts ask (closeTab in data.js): the tab named in shared, already sure.
 {
