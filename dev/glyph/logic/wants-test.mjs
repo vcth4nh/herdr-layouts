@@ -5,7 +5,7 @@ import { Wants } from "./wants.mjs";
 import { Bar } from "./bar.mjs";
 import { model, lineUp } from "./data.mjs";
 import { byId, walk } from "./kit-stub.mjs";
-import { CALLS, ASKS, spaces, terminals } from "./herdr-fake.mjs";
+import { CALLS, ASKS, spaces, terminals, theme } from "./herdr-fake.mjs";
 
 let failed = 0, passed = 0;
 const ok = (cond, what) => { if (cond) passed++; else { failed++; console.log("FAIL:", what); } };
@@ -155,6 +155,84 @@ const fresh = (status) => {
   eq(notices(), [["Glyph could not mark a tab as read", "gateway", "error"]], "a tab that could not be marked is named in a notice");
   delete globalThis.__hc;
   d.w.done = true;
+}
+
+// A row of the tick's list ends in a tick of its own, which marks that tab alone as read and
+// leaves the list open.
+{
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  const asked = () => ASKS.filter((a) => a[0] === "hc").map((a) => a[1].join(" "));
+  const notices = () => CALLS.filter((c) => c[0] === "notify").map((c) => [c[1].title, c[1].body, c[1].level]);
+  const t = theme();
+  // A second finished tab, before the other in the rail: tb3, whose agent is one turn past
+  // what was seen.
+  const tb3 = tabOf("tb3"), t3 = terminals().find((x) => x.address === "t3");
+  const was = { tab: tb3.status, term: { status: t3.status, turn: t3.turn, labels: t3.labels } };
+  tb3.status = "done";
+  Object.assign(t3, { status: "done", turn: 6, labels: { "herdr.seen": "5" } });
+  const ticks = (root) => { const all = []; walk(root, (n) => { if (n.id?.startsWith("read-")) all.push(n.id); }); return all; };
+  eq(ticks(fresh("blocked").root), [], "the bell's list has no tick on a row, and none at its head");
+  const a = fresh("done");
+  const own = (id) => byId(a.root, `read-${id}`);
+  const ink = (id) => own(id).props.text_color[0];
+  eq([rows(a.root), ticks(a.root)], [["tb3", "alpha/tb10"], ["read-all", "read-tb3", "read-alpha/tb10"]], "two finished tabs, each with a tick of its own under the head's");
+  eq([own("tb3").props.tooltip[0], own("alpha/tb10").props.tooltip[0], ink("tb3"), ink("alpha/tb10")], ["Mark as read", "Mark as read", t.done, t.done], "each row of the tick's list ends in a green tick, with its words on hover");
+  ok(byId(a.root, "want-tb3").children.at(-1).__node === own("tb3"), "the tick is the last thing in its row, after the time");
+  // A press marks that tab, and no other. It is not the row's click: it goes to no tab, and
+  // the list stays.
+  ASKS.length = 0; CALLS.length = 0; stopped = 0;
+  own("tb3").handlers["on_mouse_down:left"]({ position: { x: 1000, y: 80 } }, cx);
+  own("tb3").handlers.on_click({}, cx);
+  own("tb3").handlers.on_click({}, cx);
+  a.draw();
+  eq([ink("tb3"), ink("alpha/tb10"), byId(a.root, "read-all").props.text_color[0]], [t.dim, t.done, t.done], "while it is being marked its tick is faint, and the other row's and the head's are as before");
+  await tick();
+  eq([asked(), CALLS, stopped], [["label t3 herdr.seen=6"], [], 3], "a press on a row's tick raises that tab's label alone, once for two presses, shows no tab and leaves the list open");
+  // Herdr has not heard yet: the row is still there, its tick faint, and a press does nothing.
+  a.draw();
+  ASKS.length = 0;
+  own("tb3").handlers.on_click({}, cx);
+  await tick();
+  eq([ink("tb3"), asked()], [t.dim, []], "marked, and still in the list: its tick stays faint and writes nothing more");
+  // The head's two ticks then mark only the others.
+  byId(a.root, "read-all").handlers.on_click({}, cx);
+  a.draw();
+  eq(byId(a.root, "read-all").props.text_color[0], t.dim, "with every row being marked, the head's ticks are faint too");
+  await tick();
+  eq(asked(), ["label alpha/t10 herdr.seen=3"], "the head's button marks the tabs not marked yet");
+  // Herdr hears of the label: the row leaves, and the pick with it.
+  tb3.status = "idle";
+  Object.assign(t3, { status: "idle", labels: { "herdr.seen": "6" } });
+  a.draw();
+  eq([rows(a.root), picked(a.root)], [["alpha/tb10"], ["alpha/tb10"]], "a tab that was read leaves the list, which stays open on the next one");
+  // A tab that is still finished a while after it was marked (its agent finished again):
+  // its tick comes back, and marks it again.
+  const real = Date.now;
+  Date.now = () => real() + 3000;
+  let drew = 0;
+  const notify = cx.notify;
+  cx.notify = () => { drew += 1; };
+  fire(250);
+  cx.notify = notify;
+  a.draw();
+  ok(drew > 0, "the list draws again when a tick comes back");
+  eq(ink("alpha/tb10"), t.done, "still finished after a while: its tick is green again");
+  ASKS.length = 0;
+  own("alpha/tb10").handlers.on_click({}, cx);
+  await tick();
+  eq(asked(), ["label alpha/t10 herdr.seen=3"], "and a press marks it again");
+  Date.now = real;
+  // A label that can't be written: a notice names the tab, and its tick is as before.
+  globalThis.__hc = (args) => (args[0] === "label" ? { code: 1, stdout: "", stderr: "alpha is out of reach" } : null);
+  const b = fresh("done");
+  byId(b.root, "read-alpha/tb10").handlers.on_click({}, cx);
+  await tick();
+  b.draw();
+  eq([notices(), byId(b.root, "read-alpha/tb10").props.text_color[0]], [[["Glyph could not mark a tab as read", "gateway", "error"]], t.done], "a tab that could not be marked is named in a notice, and its tick can be pressed again");
+  delete globalThis.__hc;
+  b.w.done = true;
+  tb3.status = was.tab;
+  Object.assign(t3, was.term);
 }
 
 // The bar: a click on the bell or the tick lists its tabs under it, and a click while its

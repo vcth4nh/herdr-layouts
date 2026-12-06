@@ -198,12 +198,13 @@ export function tile(t, o) {
     .child(home ? svg(ICON("home")).size(Math.round(size * 0.5)) : o.sign ?? mono(o.name));
 }
 
-// An icon-only control. o: { id, icon, tip, size, glyph, on, color, onClick }
+// An icon-only control. o: { id, icon, tip, size, glyph, on, color, over, onClick }
+// `over`: its fill under the pointer, for one on a row that is itself lit there.
 export function iconButton(t, o) {
   const size = o.size ?? 28;
   return control(div().flex_none().size(size).rounded(8).flex().items_center().justify_center(), o)
     .text_color(o.on ? t.foreground : o.color ?? t.dim)
     .when(Boolean(o.on), (el) => el.bg(t.selected))
-    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .hover((s) => s.bg(o.over ?? t.hover).text_color(t.foreground))
     .child(svg(ICON(o.icon)).size(o.glyph ?? 15));
 }

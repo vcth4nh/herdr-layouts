@@ -6,8 +6,9 @@
 // Click a row, or pick it with up and down and press Enter, to go to that tab. Esc leaves.
 // It opens on the first tab after the one on show, from the top again after the last.
 // It follows the tabs as they change state, and closes once none is left in it.
-// The tick's list has a head with one button, a double tick, that marks every tab in it as
-// read (markRead in data.js): they come to rest as if each had been looked at.
+// A row of the tick's list ends in a tick that marks its tab as read (markRead in data.js):
+// the tab comes to rest as if it had been looked at, and the list stays open. The list's head
+// has one button, a double tick, that does so for every tab in it.
 // Opened as a popup with props { role: "wants", status } (openWants in data.js; the bar
 // closes it instead when it is already there).
 
@@ -23,6 +24,9 @@ const MOST = 440; // the tallest the list gets before it scrolls
 const H = 44;
 const HEAD = 30;
 const LOOK = 250; // ms between looks at whether any tab is left in the list
+// ms a tab marked as read may stay in the list with its tick faint: its row leaves once Herdr
+// has heard of the label, and after this long it can be marked again.
+const HOLD = 2500;
 
 export class Wants {
   constructor(cx) {
@@ -31,7 +35,9 @@ export class Wants {
     this.pick = null; // the picked tab's id; null until the first look
     this.at = 0;      // and where it stood in the list
     this.done = false; // it went somewhere, or is gone: nothing more to do
-    this.reading = false; // the tabs are being marked as read
+    // The tabs being marked as read, by id: until when a press on their tick does nothing.
+    // Infinity while hc is at it, then HOLD ms more: see read().
+    this.marking = new Map();
     this.times = new Map(); // "<terminal> <state>" -> since when, as herdr-core says: see date()
     shownWants(p.overlay, this.status);
     this.scroll = ScrollHandle.new();
@@ -46,6 +52,11 @@ export class Wants {
     repeat(this, cx, LOOK, (cx) => {
       if (!this.done && !this.list().rows.length) this.leave();
       else this.date(cx);
+      // A tab that stayed finished past its hold has its tick back.
+      const now = Date.now();
+      let back = false;
+      for (const [id, until] of this.marking) if (until <= now) back = this.marking.delete(id);
+      if (back) cx.notify();
     });
     this.date(cx);
   }
@@ -107,17 +118,27 @@ export class Wants {
     goTab(c);
   }
 
-  // Marks every tab in the list as read. Their rows leave as Herdr hears of it, and the list
-  // closes once none is left. A tab that could not be marked (its machine out of reach) stays,
-  // and a notice names it.
-  read(cx) {
-    if (this.done || this.reading) return;
-    const { rows } = this.list();
+  // Whether a tab is being marked as read, or was a moment ago and has not left the list yet.
+  busy(c) {
+    return this.marking.get(c.id) > Date.now();
+  }
+
+  // Marks a tab as read, or without `one` every tab in the list. A row leaves as Herdr hears
+  // of it, and the list closes once none is left. Until then the tab's tick is faint and a
+  // press on it does nothing. A tab that could not be marked (its machine out of reach) stays,
+  // with its tick as before, and a notice names it.
+  read(cx, one) {
+    if (this.done) return;
+    const rows = (one ? [one] : this.list().rows).filter((c) => !this.busy(c));
     if (!rows.length) return;
-    this.reading = true;
+    for (const c of rows) this.marking.set(c.id, Infinity);
     cx.spawn(async (cx) => {
       const failed = await markRead(rows);
-      this.reading = false;
+      const until = Date.now() + HOLD;
+      for (const c of rows) {
+        if (failed.includes(c)) this.marking.delete(c.id);
+        else this.marking.set(c.id, until);
+      }
       if (failed.length) notify({ title: `Glyph could not mark ${failed.length === 1 ? "a tab" : `${failed.length} tabs`} as read`, body: failed.map((c) => c.label).join(", "), level: "error" });
       cx.notify();
     });
@@ -127,12 +148,13 @@ export class Wants {
     const t = theme();
     const now = Date.now();
     const { rows, sel } = this.list();
+    const finished = this.status === "done";
 
     const row = (c) => {
       const on = c === sel;
       const s = c.space;
       const at = since(c) ?? this.times.get(`${c.lead?.terminal} ${c.status}`);
-      return h_flex().id(`want-${c.id}`).h(H).flex_none().pl(6).pr(10).gap(9).items_center().rounded(10).cursor_pointer()
+      return h_flex().id(`want-${c.id}`).h(H).flex_none().pl(6).pr(finished ? 2 : 10).gap(9).items_center().rounded(10).cursor_pointer()
         .when(on, (el) => el.bg(t.selected))
         .when(!on, (el) => el.hover((x) => x.bg(t.hover)))
         .tooltip(tabTip(c, now))
@@ -147,12 +169,22 @@ export class Wants {
             .when(Boolean(s.machine), (el) => el
               .child(svg(ICON("server")).size(11).flex_none().ml(3))
               .child(div().flex_none().max_w(110).truncate().child(s.machine)))))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(at ? duration(now - at) : ""));
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(at ? duration(now - at) : ""))
+        // A finished tab's own tick marks it as read, under the head's two. The press is the
+        // tick's alone: the row's click, which goes to the tab, does not hear it. Under the
+        // pointer its fill is one that shows on a row that is lit or picked.
+        .when(finished, (el) => el.child(iconButton(t, {
+          id: `read-${c.id}`, icon: "check", size: 26, glyph: 14, tip: "Mark as read", color: this.busy(c) ? t.dim : t.done, over: t.input,
+          onClick: (_e, cx) => {
+            cx.stop_propagation();
+            this.read(cx, c);
+          },
+        })));
     };
 
     // The tick's list: a head whose one button marks them all as read.
     const head = h_flex().h(HEAD).flex_none().pr(2).items_center().justify_end()
-      .child(iconButton(t, { id: "read-all", icon: "check-double", size: 26, glyph: 16, tip: "Mark all as read", color: this.reading ? t.dim : t.done, onClick: (_e, cx) => this.read(cx) }));
+      .child(iconButton(t, { id: "read-all", icon: "check-double", size: 26, glyph: 16, tip: "Mark all as read", color: rows.every((c) => this.busy(c)) ? t.dim : t.done, onClick: (_e, cx) => this.read(cx) }));
 
     return v_flex().id("wants").track_focus(this.handle).w_full().min_h(0).p(6).bg(t.popover)
       .on_key_down((e, cx) => {
@@ -167,7 +199,7 @@ export class Wants {
         cx.stop_propagation();
         cx.notify();
       })
-      .when(this.status === "done", (el) => el.child(head))
+      .when(finished, (el) => el.child(head))
       .child(v_flex().id("want-list").h(Math.min(MOST, rows.length * H)).flex_shrink(1).min_h(0).overflow_y_scrollbar().track_scroll(this.scroll)
         .children(rows.map(row)));
   }

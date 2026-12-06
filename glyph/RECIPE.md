@@ -88,7 +88,7 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 
 - A popup 380px wide that hangs from under the bar, centered under the pill that opened it as far as the window's edge allows: a 44px row for each tab in that state.
 - A row has the tab's 24px orb with its state's ring and its label at 13px, peach for a tab that needs you. Under the label, at 11.5px, are its project's 14px tile and name, and a server icon and the machine's name when that is another machine. At the row's end is how long the tab has been in that state ("4m").
-- The tick's list has a 30px head with one button at its right end: two ticks, in green (`#a6e3a1`).
+- In the tick's list a row ends in a tick in green (`#a6e3a1`), a 26px button after the time. The list has a 30px head with one button at its right end, over the rows' ticks: two ticks in green. A tick is grey while its tab is being marked as read.
 - The picked row is raised (`#313244`). The list is at most 440px tall, then it scrolls.
 
 **Closed projects**
@@ -183,7 +183,9 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - It follows the tabs while it is open. A tab that leaves the state leaves the list, one that comes into it joins it, and the list closes once none is left.
 - The time on a row is how long the tab has been in that state.
 - Hover a row for the tab's words.
-- The two ticks at the head of the tick's list mark every tab in it as read, as if you had looked at each, in every Herdr that shows them. The rows leave and the list closes. A tab whose machine can't be reached stays, and a notice names it.
+- The tick at the end of a row of the tick's list marks that tab as read, as if you had looked at it, in every Herdr that shows it. Its row leaves, the list stays open, and no tab is shown. The bell's list has no such tick: a tab needs you until its agent says otherwise.
+- The two ticks at the head of the tick's list do the same for every tab in it. The rows leave and the list closes.
+- A tab whose machine can't be reached stays, and a notice names it.
 
 **Tabs**
 
@@ -586,9 +588,10 @@ Four more commands have no key:
 - The list looks four times a second whether any tab is left in it, and closes once none is.
 - Herdr's own tab times start empty when the app starts. For a tab that has been in its state since before that, the list asks herdr-core when the tab's agent last changed state (`status_ms` in `hc get`), once for each row. A row whose agent can't be asked, or has changed state since, has no time.
 - It lists tabs, as the bell and the tick count them. A sub-agent that needs you is not listed, and neither is its tab for it ("Sub-agents" above).
-- Herdr has no command that marks an agent as read. Each Herdr writes a label on an agent's terminal, `herdr.seen`, with herdr-core's count of the times that agent stopped working (its turn) once someone has looked at it, and calls an agent that rests "done" while its turn is past that label (`docs/labels.md` in herdr-app's source). The read button writes that label as Herdr would, so the agents are read on every Herdr that shows them, a phone's too. It only raises a label, and leaves an agent that works or needs you alone.
+- Herdr has no command that marks an agent as read. Each Herdr writes a label on an agent's terminal, `herdr.seen`, with herdr-core's count of the times that agent stopped working (its turn) once someone has looked at it, and calls an agent that rests "done" while its turn is past that label (`docs/labels.md` in herdr-app's source). A row's tick and the head's two write that label as Herdr would, so the agents are read on every Herdr that shows them, a phone's too. They only raise a label, and leave an agent that works or needs you alone.
 - An agent that finishes again after that is "done" once more: its turn has gone past the label.
-- A sub-agent makes no tab finished. The button still marks the finished sub-agents of the listed tabs read, since Herdr's own lists show them as finished.
+- A sub-agent makes no tab finished. Both buttons still mark the finished sub-agents of their tabs read, since Herdr's own lists show them as finished.
+- A row leaves once Herdr has heard of the label, not at the press. Until then its tick is grey and a press on it does nothing. A tab still in the list 2.5 s after it was marked, as when its agent finished again meanwhile, has its tick back.
 
 **Closed projects**
 
@@ -794,7 +797,7 @@ Four more commands have no key:
 - With projects on two machines, each has a line with its name, and machines with nothing running share one dashed row.
 - An agent at work shows the turning blue arc. One that needs you pulses peach and raises the bell's count. One that finished wears the green ring and raises the tick's count.
 - Clicking the bell lists the tabs that need you under it, in the rail's order. Clicking a row shows that tab and closes the list. Clicking the bell again closes the list. The tick does the same for the tabs that finished.
-- With tabs finished, the two ticks at the head of the tick's list empty it and take the tick away from the bar. `hc get` on each of their agents has `herdr.seen` equal to its `turn`.
+- With tabs finished, the tick at the end of a row of the tick's list takes that row away and leaves the others, and the two ticks at the list's head empty it and take the tick away from the bar. `hc get` on each of their agents has `herdr.seen` equal to its `turn`.
 - On macOS, Herdr's Dock icon wears the bell's count as a badge, and none when the bell is gone. `lsappinfo info -only StatusLabel -app Herdr` reads it back.
 - The status line on top has one bead for each tab that has a state: peach for those that need you, then green, blue and grey, with a mark under the bead of the tab on show.
 - Hovering a bead makes it taller and lights its tab's row. Clicking it shows that tab.
