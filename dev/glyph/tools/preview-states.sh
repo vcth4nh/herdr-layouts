@@ -80,7 +80,7 @@ done
 # a 5 hours used up, and with a second account on another machine, which that view leaves out. Then every machine's
 # accounts picked, a project of that other machine on show, one of a machine with no account (every machine's at once,
 # and its own view picked), and before anything was read.
-for n in usage:203 usage-low:203 usage-full:203 usage-capped:203 usage-two:203 usage-two-all:283 usage-two-bravo:118 usage-two-away:283 usage-two-bare:70 usage-none:70; do python3 ../../tools/spec2html.py $P/${n%:*}.html --only body --body $O/${n%:*}.txt --w 340 --h ${n#*:}; shot ${n%:*} 340,${n#*:}; done
+for n in usage:203 usage-low:203 usage-full:203 usage-capped:203 usage-two:203 usage-two-all:283 usage-two-swap:283 usage-two-bravo:118 usage-two-away:283 usage-two-bare:70 usage-none:70; do python3 ../../tools/spec2html.py $P/${n%:*}.html --only body --body $O/${n%:*}.txt --w 340 --h ${n#*:}; shot ${n%:*} 340,${n#*:}; done
 for n in transfer transfer-picked transfer-sure transfer-carry transfer-carry-into transfer-outside transfer-find transfer-address transfer-address-bad transfer-big transfer-cut transfer-windows transfer-direct-idle transfer-direct transfer-direct-typed; do shot $n 880,560; done
 shot copies 1710,1073
 # The Files panel. A code view's text is not in the tree: the file on show is drawn from the

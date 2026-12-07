@@ -43,7 +43,7 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, props, shared, machines, spaces, exec, checking, openOverlay, closeOverlay, settings } from "herdr";
+import { theme, props, shared, machines, spaces, exec, checking, openOverlay, closeOverlay, settings, readTextFile, appHome } from "herdr";
 import { here, keyFor, withKey, duration, ask, unasked } from "./data.js";
 import { ICON, logo, inkOf } from "./ui.js";
 
@@ -61,6 +61,8 @@ export const FRESH = 300000;     // ms a live Claude record from a file spares i
 const STUCK = 2 * ASK_WAIT;      // ms after which a read that never answered no longer holds the next one back
 const SAME = 120000;        // ms within which two reset times are one window's
 const W = 340;              // how wide the popup is
+const SWAP = "cswap";       // the mod that switches Claude Code accounts (this repo's cswap/): glyph offers a way into it where it is installed, and needs it for nothing
+const SWAP_W = 360;         // how wide its popup is
 const MOST = 520;           // the tallest the popup's list gets before it scrolls
 const LOOK = 500;           // ms between the popup's looks at whether what it shows changed
 export const FIGURE = 11.5; // the size a pill's number is set in
@@ -782,13 +784,15 @@ export function pill(t, p, o = {}) {
 // again while it is on show, it closes instead. `gauging` is the popup on show, by its id, which
 // it tells of itself as it comes and goes, and `gauged` when one last went: see usageShown().
 // `cx`: the call of the pill's click, which the popup opens under (ask() in data.js), whose pill
-// has no hover words meanwhile.
-let gauging = null, gauged = 0;
+// has no hover words meanwhile. `placed` is where a popup SWAP_W wide would hang in its place:
+// the cswap mod's, which a Claude Code account's head opens (swapTo()).
+let gauging = null, gauged = 0, placed = { at: "top", offset: 40 };
 export function openUsage(x = null, cx = null) {
   if (gauging) return closeOverlay(gauging);
   const zoom = settings()?.zoom || 1;
-  const at = x == null ? { at: "top", offset: 40 } : { at: { x: Math.max(0, x - (W / 2) * zoom), y: 40 * zoom } };
-  const id = openOverlay({ mod: "glyph", kind: "popup", ...at, width: W, props: { role: "usage" } });
+  const at = (w) => (x == null ? { at: "top", offset: 40 } : { at: { x: Math.max(0, x - (w / 2) * zoom), y: 40 * zoom } });
+  placed = at(SWAP_W);
+  const id = openOverlay({ mod: "glyph", kind: "popup", ...at(W), width: W, props: { role: "usage" } });
   if (cx) ask("usage", id, cx);
 }
 export function closeUsage() {
@@ -819,12 +823,22 @@ export function goneUsage(id, self) {
 // whose project is on show ("here"), and those of every machine ("all"). A row of two parts
 // over the list picks one: a click on a part, or Left, Right or Tab. Until someone picks, it
 // shows the first, and the second when that machine has no account and another machine has.
-// Nothing else to pick: Esc leaves.
+// Esc leaves.
+// Where the cswap mod is installed (a mods/cswap/ folder in the app's home), a Claude Code
+// account's head ends in a chevron, and a click on it closes this popup and opens that mod's
+// in its place: the accounts cswap keeps on each machine, to switch between. Without the mod
+// nothing of this shows.
 export class Usage {
   constructor(cx) {
     this.done = false; // it left
     this.drawn = "";   // what it drew last
     this.chosen = null; // the view someone picked, "here" or "all": null until then
+    this.swap = false; // the cswap mod is installed
+    if (!checking()) cx.spawn(async () => {
+      try {
+        this.swap = (await readTextFile(`${appHome()}/mods/${SWAP}/mod.json`)) !== null;
+      } catch {}
+    });
     shownUsage(props()?.overlay);
     hurry();
     this.handle = cx.focus_handle();
@@ -846,16 +860,23 @@ export class Usage {
     return [said[""], ...Object.values(said)];
   }
 
-  // What it shows at `now`: { two, on, view, any, rows }. `two`: there are two views to pick
-  // from. `on`: the machine whose project is on show. `view`: the one on show, and `rows` its
-  // accounts. `any`: some machine has an account.
+  // What it shows at `now`: { two, on, view, any, rows, swap }. `two`: there are two views to
+  // pick from. `on`: the machine whose project is on show. `view`: the one on show, and `rows`
+  // its accounts. `any`: some machine has an account. `swap`: the cswap mod is installed.
   shown(now) {
     const lists = this.programs(), on = shownOn();
     const two = machines().some((k) => k.name);
     const all = details(now, lists);
     const near = two ? details(now, lists, on) : all;
     const view = !two ? "all" : this.chosen ?? (near.length || !all.length ? "here" : "all");
-    return { two, on, view, any: all.length > 0, rows: view === "here" ? near : all };
+    return { two, on, view, any: all.length > 0, rows: view === "here" ? near : all, swap: this.swap };
+  }
+
+  // Leaves, and opens the cswap mod's popup where this one hung.
+  swapTo() {
+    const at = placed;
+    this.leave();
+    openOverlay({ mod: SWAP, kind: "popup", ...at, width: SWAP_W });
   }
 
   leave() {
@@ -899,13 +920,17 @@ export class Usage {
 
     // The logo says which agent, so an account known by its email is called by that alone. The
     // head's hover says all of it, the machines too, which are cut short where there are many.
+    // With the cswap mod installed, a Claude Code account's head is a control that opens it.
+    const swaps = (a) => s.swap && a.agent === "claude";
     const head = (a) => h_flex().id(`usage-head-${a.agent}-${a.n}`).h(28).flex_none().px(8).gap(7).items_center()
       .when(a.n > 0, (el) => el.mt(4))
-      .tooltip(a.tip)
+      .tooltip(swaps(a) ? `${a.tip}. Click to switch accounts with cswap` : a.tip)
+      .when(swaps(a), (el) => el.rounded(8).cursor_pointer().hover((x) => x.bg(t.hover)).on_click(() => this.swapTo()))
       .child(logo(a.program, 16, inkOf(t, a.program)))
       .child(div().flex_shrink(1).min_w(0).truncate().text_size(13).text_color(t.foreground).child(a.who || a.name))
       .child(div().flex_1().min_w(40).truncate().text_size(11.5).text_color(t.muted).child(a.where))
-      .child(div().flex_none().text_size(11.5).text_color(t.muted).child(a.age));
+      .child(div().flex_none().text_size(11.5).text_color(t.muted).child(a.age))
+      .when(swaps(a), (el) => el.child(svg(ICON("chevron-right")).size(12).flex_none().text_color(t.muted)));
     const row = (a, l) => h_flex().id(`usage-${a.agent}-${a.n}-${l.key}`).h(24).flex_none().px(8).items_center()
       .child(div().w(64).flex_none().truncate().text_size(12).text_color(t.muted).when(Boolean(l.model), (el) => el.tooltip(l.name)).child(l.name))
       .child(div().flex_1().min_w(0).child(meter(t, l.used, 4, l.pace)))

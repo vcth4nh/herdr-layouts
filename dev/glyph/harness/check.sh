@@ -8,7 +8,7 @@
 # one with a single tab, and the empty page that stands by behind it; golf/sp10: the home project of golf, a Windows
 # machine, which Herdr calls "dana" after its folder).
 # Env hooks pretend a state the check can't reach by itself: ROOM, DRAG, ARMED, FOLD, TUCK, PING, HOVER,
-# SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST, AWAKE, HELD, FAILED, USAGE, VIEW,
+# SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST, AWAKE, HELD, FAILED, USAGE, VIEW, SWAP,
 # for the Files panel TOP, OPEN, SHOW, WIDE, MENU, NAMING and BUSY (MENU, NAMING and BUSY for the
 # transfer window too, by side), and for the menu SUBJECT and HOW.
 export S=$(cd "$(dirname "$0")/.." && pwd)
@@ -288,6 +288,11 @@ for f in glob.glob(d + "/*.js"):
     # Claude's week at 100. USAGE=capped: Claude's 5 hours at 100, starting over in 2h 13m.
     # USAGE=two: and a second Claude account, read on bravo. USAGE=none: nothing read (usage.js).
     # The emails are made up. VIEW=all: the popup as if every machine's accounts had been picked.
+    # SWAP=1: the popup as with the cswap mod installed.
+    if os.environ.get("SWAP") and f.endswith("/usage.js"):
+        head = "this.swap = false; // the cswap mod is installed"
+        assert s.count(head) == 1
+        s = s.replace(head, "this.swap = true;")
     if os.environ.get("VIEW") and f.endswith("/usage.js"):
         head = "this.chosen = null;"
         assert s.count(head) == 1

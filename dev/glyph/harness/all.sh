@@ -145,6 +145,7 @@ one "USAGE=low" usage p3 256 usage-low sp2
 one "USAGE=full" usage p3 256 usage-full sp2
 one "USAGE=two" usage p3 256 usage-two sp2
 one "USAGE=two VIEW=all" usage p3 256 usage-two-all sp2
+one "USAGE=two VIEW=all SWAP=1" usage p3 256 usage-two-swap sp2
 one "USAGE=two" usage p3 256 usage-two-bravo bravo/sp7
 one "USAGE=two" usage p3 256 usage-two-away foxtrot/sp8
 one "USAGE=two VIEW=here" usage p3 256 usage-two-bare foxtrot/sp8

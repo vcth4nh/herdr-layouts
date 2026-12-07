@@ -436,6 +436,7 @@ export const window = () => ({ platform: globalThis.__platform ?? "macos", title
 export const settings = () => ({ zoom: globalThis.__zoom ?? 1 });
 export const updates = () => ({ app: { version: "0.1.15", ready: "0.1.16", updates: true } });
 export const home = () => "/Users/me";
+export const appHome = () => "/Users/me/.config/herdr-app";
 // A test may say the mod is only being checked: globalThis.__checking = true.
 export const checking = () => Boolean(globalThis.__checking);
 // A test may set globalThis.__props to stand for another copy of the mod.

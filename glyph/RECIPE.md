@@ -116,6 +116,7 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - Under the head a 24px row for each limit: its name in grey at 12px in 64px ("5 hours", "Week", or a model's name such as "Fable"), a 4px meter across the rest, colored as a pill's, its percent right-aligned in 38px, peach from 80, and in grey at 11.5px in 74px when it starts over: "57m" under an hour, "2h 57m" under a day, else the weekday and the local time ("Mon 16:00"), and nothing when that is not known.
 - On a meter a 1px grey line 8px tall marks how much of the window has passed, where the window's length and its reset time are known and the window is running. A fill past the line is being used faster than the window lasts.
 - It is at most 520px tall, then it scrolls. With nothing read it reads "No usage found yet", and the view of a machine that has no account while another has reads "No usage found on bravo".
+- Where the [cswap mod](../cswap/RECIPE.md) of this repo is installed, which switches a machine between Claude Code accounts, a Claude Code account's head ends in a 12px chevron in grey, has 8px corners, and takes a fill under the pointer. Without that mod there is none of this.
 
 **Transfer window**
 
@@ -275,6 +276,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - A window whose time has come reads 0, with no time, from that moment on, with no read needed.
 - Click the pill for the accounts. Click it again, click beside the popup or press Esc to close it. ⇧⌘M opens the same popup under the window's top edge, and closes it when it is on show. While the popup the pill opened is on show, the pill has no hover words.
 - The popup follows what is read while it is open, and its times left.
+- glyph needs no other mod. Where the [cswap mod](../cswap/RECIPE.md) happens to be installed, a click on a Claude Code account's head closes the popup and opens that mod's in its place: the accounts that claude-swap, a tool that keeps several Claude Code logins on a machine, has on each machine, to switch a machine to another one. The head's hover says so. Without the mod a head takes no click.
 
 **Folding**
 
@@ -474,6 +476,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
   - `--settings '{"disableAllHooks":true}'` runs none of the person's hooks, `--strict-mcp-config` starts none of their MCP servers, and `--no-session-persistence` leaves no session file.
   - `< /dev/null` gives it nothing to read, without which it waits 3 s for input.
   - `--model haiku` names the cheapest model, should a version ever take the words for a prompt.
+- As it opens, the usage popup reads `mods/cswap/mod.json` in the app's home with `readTextFile`, only to learn whether that mod is installed. It opens the mod with `openOverlay({ mod: "cswap", kind: "popup", width: 360 })`, at the place its own popup had, worked out for that width.
 - The transfer window lists a folder by running `sh` on the machine that side shows, through Herdr's `exec`: a loop over the folder's names and `ls -lnA` for the sizes. It lists a folder's row the same way when rows or files are let go on it, and a path typed in a side's path field, which may be a file's.
 - A copy is `scp -3 -r -o BatchMode=yes -o ConnectTimeout=20`, started on this computer with `hc run --bg --no-parent --no-notify --label glyph.copy=1`. Between two folders of a Windows computer it is `cp -R`, run the same way by that computer's `sh`. The window reads its screen with `hc read`. When it ends the bar asks how with `hc get`, reads scp's last lines if it failed, and removes the terminal with `hc rm`.
 - With two other machines on the sides, the window finds out whether one can log in to the other:
@@ -886,6 +889,7 @@ Four more commands have no key:
 - With Agent set, the cup is bright with a blue dot while an agent works on this computer, and dim with a grey dot once none does. An agent at work on another machine changes nothing.
 - Within a few seconds of the layout showing, one usage pill sits after the bell and the tick, with the logo of the shown tab's agent. On a tab of another agent it wears that agent's logo and numbers.
 - Clicking the pill opens the popup under it with every agent's accounts, and clicking it again closes it. `herdr-app do glyph.usage` opens it under the window's top edge, and sent again closes it.
+- With `mods/cswap/` in the app's home, a Claude Code account's head in that popup ends in a chevron, and a click on it opens the cswap mod's popup where this one hung. Without it there is no chevron.
 - An account read on several machines is listed once, by its email, with their names in its head.
 - With a project of another machine on show, the pill is that machine's account, and the popup's first view is named after that machine. On a machine with no account the pill is faint, and the popup opens on "All machines".
 - ⌘P opens the Go-to list on the shown tab. An agent's tab nobody named is listed by its agent's title, never by its number. Typing narrows the list, and Enter shows the picked tab.

@@ -19,6 +19,7 @@ What the mod was checked with, and what was never tried. The tools named here ar
 - **Never tried:**
   - A switch, with a real cswap: every switch in the tests is answered by the test.
   - In the real app: the view of every machine, a click on anything, the popup's keys, the key in `keys.json`, the command palette's entry, the hover words, and whether the popup takes the keyboard as it opens.
+  - glyph's usage popup opening it: the chevron that leads to it was seen in a real frame, and never clicked.
   - A machine that really has no cswap, a machine that cannot be reached, and a cswap that keeps no account, against real machines.
   - An account with an alias, a disabled one, an API-key account, extra usage (`spend`), and two accounts of one email on a machine, from a real cswap.
   - Linux and Windows as the computer Herdr runs on, and a Windows machine at all.

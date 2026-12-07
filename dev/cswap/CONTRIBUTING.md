@@ -5,7 +5,7 @@ What holds for everything in this repo is in the root [CONTRIBUTING.md](../../CO
 ## Design rules
 
 - The mod works in any layout and follows whatever theme is on: colors come from `theme()` by name, never as hex values.
-- It stands by itself. Its code imports nothing of a look's, no look's code names it, and its tools read no look's files. The two helpers it shares with glyph's tools are in the root `tools/`.
+- It stands by itself: it needs no look, and no look needs it. Its code imports nothing of a look's and its tools read no look's files. The two helpers it shares with glyph's tools are in the root `tools/`. glyph looks whether it is installed and, where it is, offers a way into it from its usage popup. That is glyph's to keep working, and the mod knows nothing of it.
 - A state is a fill, a color or a motion. The words are names: an email, a plan, a machine. Everything says on hover what a click on it does, or why it does nothing.
 - It asks cswap and nothing else. It reads no file and looks at no login.
 - It asks other machines rarely: "Watch out" in the [recipe](../../cswap/RECIPE.md) says why, and `EVERY` and `REST` in `data.js` are the two rates.

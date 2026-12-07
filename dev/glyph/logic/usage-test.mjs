@@ -13,7 +13,7 @@ import { Usage, AGENTS, HOT, EVERY, SOON, WAIT, ASK_WAIT, ASK_EVERY, ASK_SOON, A
 import { Bar } from "./bar.mjs";
 import { textWidth } from "./ui.mjs";
 import { byId, walk } from "./kit-stub.mjs";
-import { CALLS, SHARED, theme, spaces } from "./herdr-fake.mjs";
+import { CALLS, SHARED, TEXTS, ASKS, theme, spaces } from "./herdr-fake.mjs";
 
 process.env.TZ = "UTC";
 let failed = 0, passed = 0;
@@ -1119,6 +1119,41 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   globalThis.__platform = "linux";
   eq([heads(fresh().root)[0][1], text(byId(fresh().root, "usage-view-here"))], ["This computer, alpha", "This computer"], "this computer as Linux calls it");
   globalThis.__platform = "macos";
+  // The cswap mod: where it is installed, a Claude Code account's head opens its popup.
+  a = fresh("all");
+  await tick();
+  const SWAPS = "/Users/me/.config/herdr-app/mods/cswap/mod.json";
+  eq([ASKS.filter((x) => x[0] === "readTextFile" && x[1] === SWAPS).length > 0, Boolean(byId(a.draw(), "usage-head-claude-0").handlers.on_click), byId(a.root, "usage-head-claude-0").children.length, byId(a.root, "usage-head-claude-0").props.tooltip[0]],
+    [true, false, 4, "Claude Code, on This Mac, alpha"], "as it opens it looks for the cswap mod in the app's home: without it, a head is no control");
+  TEXTS[SWAPS] = '{ "place": "none" }';
+  a = fresh("all");
+  eq(Boolean(byId(a.root, "usage-head-claude-0").handlers.on_click), false, "with it, not before the file was read");
+  notified = 0;
+  await tick();
+  fire(500);
+  const head0 = byId(a.draw(), "usage-head-claude-0"), head1 = byId(a.root, "usage-head-claude-1"), headX = byId(a.root, "usage-head-codex-0");
+  eq([notified, Boolean(head0.handlers.on_click), Boolean(head1.handlers.on_click), Boolean(headX.handlers.on_click)], [1, true, true, false], "then it draws again: each Claude Code account's head takes a click, Codex's none");
+  eq([head0.children.length, head0.children[4].__node.arg, head0.children[4].__node.props.size[0], headX.children.length], [5, "mods/glyph/icons/chevron-right.svg", 12, 4], "and ends in a chevron");
+  eq([head0.props.tooltip[0], headX.props.tooltip[0]], ["Claude Code, on This Mac, alpha. Click to switch accounts with cswap", "Codex, on This Mac"], "its hover says what the click does");
+  eq(heads(a.root).map((h) => h.slice(0, 3)), [["Claude Code", "This Mac, alpha", "2m"], ["Claude Code", "bravo", "40m"], ["Codex", "This Mac", "3h"]], "the rest of a head is as it was");
+  CALLS.length = 0;
+  head1.handlers.on_click({}, cx);
+  eq(CALLS, [["closeOverlay", "ov9"], ["openOverlay", { mod: "cswap", kind: "popup", at: "top", offset: 40, width: 360 }]], "a click closes this popup and opens the cswap mod's in its place: under the top edge when the key opened this one");
+  last.gone();
+  // Opened by the pill, it hangs where this one hung: centered under the press, 360 wide.
+  CALLS.length = 0;
+  clock += 500;
+  globalThis.__props = { role: "bar" };
+  byId(bar.render(), "usage-pill").handlers["on_mouse_down:left"]({ position: { x: 900, y: 20 } }, cx);
+  byId(bar.render(), "usage-pill").handlers.on_click({}, cx);
+  a = fresh("all");
+  await tick();
+  CALLS.length = 0;
+  byId(a.draw(), "usage-head-claude-0").handlers.on_click({}, cx);
+  eq(CALLS[1], ["openOverlay", { mod: "cswap", kind: "popup", at: { x: 720, y: 40 }, width: 360 }], "opened by the pill: centered under the press");
+  last.gone();
+  delete TEXTS[SWAPS];
+  clock += 500;
   // The two views: the accounts of the machine whose project is on show, which it opens on, and
   // those of every machine.
   const parts = (root) => byId(root, "usage-views").children.map((c) => [c.__node.id, text(c.__node), c.__node.props.bg?.[0] === t.selected]);
