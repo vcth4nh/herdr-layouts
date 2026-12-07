@@ -6,11 +6,12 @@ Read these before changing anything:
 - @CONTRIBUTING.md
 - @docs/herdr-platform.md
 
-A look's tools can have rules of their own. They hold whichever look you are working on:
+A look's or a mod's tools can have rules of their own. They hold whichever one you are working on:
 
 - @dev/glyph/AGENTS.md
+- @dev/cswap/AGENTS.md
 
-Before changing a look, read its own docs too: `<look>/RECIPE.md`, `dev/<look>/CONTRIBUTING.md` and `dev/<look>/VERIFIED.md`.
+Before changing a look or a mod, read its own docs too: `<name>/RECIPE.md`, `dev/<name>/CONTRIBUTING.md` and `dev/<name>/VERIFIED.md`.
 
 ## Rules
 

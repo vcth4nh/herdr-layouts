@@ -1,0 +1,6 @@
+{
+  "global": {
+    "cmd-shift-a": "mod.open:cswap",
+    "ctrl-shift-a": "mod.open:cswap"
+  }
+}

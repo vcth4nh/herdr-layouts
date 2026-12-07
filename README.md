@@ -6,6 +6,12 @@ Custom looks (layout + theme + mods) for the Herdr desktop app, built on macOS a
 
 - [glyph](glyph/RECIPE.md): an icon-first window for watching coding agents.
 
+## The mods
+
+A mod is a piece for your own window: it works in any layout.
+
+- [cswap](cswap/RECIPE.md): the Claude Code accounts that claude-swap keeps on your machines, their usage, and a click to switch a machine to another one.
+
 ## What is where
 
 - Each look has its own folder at the repo root, in the format Herdr shares layouts in: laid out like `~/.config/herdr-app`, with a recipe and a picture. glyph's:
@@ -20,7 +26,8 @@ Custom looks (layout + theme + mods) for the Herdr desktop app, built on macOS a
   └── themes/glyph.json
   ```
 
-- `dev/<look>/` holds what builds and tests that look, and the docs for working on it: its own `CONTRIBUTING.md`, `VERIFIED.md` and `AGENTS.md`. None of it is installed.
+- A mod that is shared by itself has a folder at the repo root too, with only what a mod is shared with: `mods/<name>/`, `RECIPE.md`, `preview.png` and maybe a `keys.json`.
+- `dev/<name>/` holds what builds and tests that look or mod, and the docs for working on it: its own `CONTRIBUTING.md`, `VERIFIED.md` and `AGENTS.md`. None of it is installed.
 - `tools/` holds the helpers shared by all looks.
 - [CONTRIBUTING.md](CONTRIBUTING.md) covers what holds for every look: how to check a change, what goes in which folder, how to add a look, and the shared tools.
 - [docs/herdr-platform.md](docs/herdr-platform.md) covers what herdr-app and gpui-kit (the JavaScript UI kit Herdr's mods are written with) can and can't do, and how looks are shared.
@@ -41,6 +48,16 @@ Herdr's manual has the steps an agent follows to add a shared layout: "Layouts a
 Another look goes in the same way from its own folder. Its recipe lists the files it is built from.
 
 `dev/glyph/tools/sync.sh` updates a copy of glyph that is already installed ([dev/glyph/CONTRIBUTING.md](dev/glyph/CONTRIBUTING.md)).
+
+## Installing a mod
+
+By hand, for cswap:
+
+1. Put `cswap/mods/cswap/` in `~/.config/herdr-app/mods/`, complete, as a look's mod folder.
+2. Merge `cswap/keys.json` into `~/.config/herdr-app/keys.json`, if you want its key.
+3. Run `herdr-app check ~/.config/herdr-app/mods/cswap`.
+
+`dev/cswap/tools/sync.sh` does the first and the third step, and updates a copy that is already installed.
 
 ## Licenses
 

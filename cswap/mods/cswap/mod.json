@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "cswap",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 360 },
+  "palette": [
+    { "title": "Claude accounts (cswap)", "command": "mod.open", "args": { "name": "cswap" }, "words": "switch account usage quota limit claude-swap" }
+  ]
+}

@@ -1,6 +1,6 @@
 # Contributing
 
-This file covers what holds for every look. Each look has a guide of its own, `dev/<look>/CONTRIBUTING.md`, with its design rules and its tools: [glyph's](dev/glyph/CONTRIBUTING.md).
+This file covers what holds for every look, and for every mod that is shared by itself. Each has a guide of its own, `dev/<name>/CONTRIBUTING.md`, with its design rules and its tools: [glyph's](dev/glyph/CONTRIBUTING.md) and [cswap's](dev/cswap/CONTRIBUTING.md).
 
 Read [docs/herdr-platform.md](docs/herdr-platform.md), the platform doc, before building anything.
 
@@ -29,6 +29,14 @@ Everything about a look is in two folders: `<look>/` is what is shared, and `dev
 - glyph's tools name glyph's own files. Copy the ones a new look needs into its `dev/` folder, and move a helper that works for any look to the root `tools/`.
 - A fact that holds for every look goes in a root doc. A fact about one look goes in that look's docs, even when another look could use it later.
 
+## Adding a mod
+
+A mod shared by itself is laid out as a look is, without the layout and the theme: `<name>/` holds `mods/<name>/`, `RECIPE.md`, `preview.png` and maybe `keys.json`, and `dev/<name>/` the rest. What this file says of a look's two folders, its recipe and its tools holds for it too.
+
+- List it under "The mods" in [README.md](README.md).
+- It follows the theme that is on: take colors from `theme()` by name.
+- Its `mod.json` says `"place": "none"` unless it is meant to be docked, and how it opens as an overlay.
+
 ## Shared tools
 
 Everything a tool writes goes under a `.local/` folder. Any `.local/` folder in this repo is gitignored and meant for local files.
@@ -42,4 +50,6 @@ Everything a tool writes goes under a `.local/` folder. Any `.local/` folder in 
 - `advances.py` reads font advance widths.
 - `fontscan.py` saves the fonts embedded in a binary.
 - `doc.py NAME…` prints gpui-kit.d.ts docs for a method.
+- `kit-stub.mjs` stands in for gpui-kit and gpui-base in a node test: its builders record ids, props and handlers, so a test can find an element and call what the mod gave it.
+- `spec2html.py` turns `herdr-app check --print-spec` trees into an HTML page, to judge spacing, sizes and color before the real window. Run it from `dev/<name>/`: it reads a tree's `mods/…` paths from `<name>/` at the repo root, and the app's Geist from a `.local/fonts/` folder under `dev/`.
 

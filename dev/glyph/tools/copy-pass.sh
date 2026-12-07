@@ -9,7 +9,7 @@ L=$(cd "$S/../../glyph" && pwd)
 PASS=${PASS:-copy-pass}
 D=$S/.local/$PASS
 rm -rf "$D"; mkdir -p "$D"
-cp "$S/logic/kit-stub.mjs" "$D/kit-stub.mjs"
+cp "$S/../../tools/kit-stub.mjs" "$D/kit-stub.mjs"
 cp "$S/tools/$PASS.mjs" "$D/$PASS.mjs"
 for n in ui data copy; do
   sed -e 's|from "herdr"|from "./herdr-real.mjs"|' -e 's|from "gpui-kit"|from "./kit-stub.mjs"|' -e 's|from "gpui-base"|from "./kit-stub.mjs"|' \

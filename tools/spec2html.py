@@ -6,15 +6,18 @@
 Turns `herdr-app check --print-spec` trees into an approximate HTML page: gpui's flexbox
 is close enough to CSS flexbox to judge spacing, sizes and color before the real window.
 Animations are drawn still (a loop at its `to` value, a spin at rest).
+Run it from `dev/<name>/`: a tree's "mods/..." paths are read from the shared folder of that
+name at the repo root (or from the folder $STAGE names), then from the app's home.
 --panel draws a part in the layout's panel beside the panes (the Files panel), --panel-width
 wide (368). A code view (`Editor`) holds no text in the tree: --code gives it a file's text,
 drawn plain with line numbers.
 """
-import base64, html, os, re, sys
+import base64, glob, html, os, re, sys
 
-S = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Where a tree's "mods/glyph/..." paths are read from: the look's own folder.
-STAGE = os.path.join(os.path.dirname(os.path.dirname(S)), "glyph")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Where a tree's "mods/<name>/..." paths are read from: the shared folder of the look or mod
+# whose dev folder this is run from.
+STAGE = os.environ.get("STAGE") or os.path.join(ROOT, os.path.basename(os.getcwd()))
 HOME = os.path.expanduser("~/.config/herdr-app")
 
 
@@ -269,15 +272,15 @@ def main():
             + "</div>" + panel + "</div></div>" + over + "</div>"
         )
     # The app's own UI font (found inside the app, kept in .local/fonts/), so widths match the window.
-    geist = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".local", "fonts", "06-GeistRegular.ttf")
+    # It is looked for under the folder this is run from, then under any other dev folder.
+    found = [f for f in [os.path.join(os.getcwd(), ".local", "fonts", "06-GeistRegular.ttf")] + sorted(glob.glob(os.path.join(ROOT, "dev", "*", ".local", "fonts", "06-GeistRegular.ttf"))) if os.path.exists(f)]
+    geist = found[0] if found else ""
     face = ""
-    if os.path.exists(geist):
+    if geist:
         face = '@font-face { font-family: "Geist"; src: url(data:font/ttf;base64,%s); }\nbody { font-family: "Geist", sans-serif !important; }\n' % base64.b64encode(open(geist, "rb").read()).decode()
-    # The faces the mod brings in its fonts/ folder (Nunito Sans, for Linux and Windows).
-    brought = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "glyph", "mods", "glyph", "fonts")
+    # The faces a mod brings in its fonts/ folder (glyph's Nunito Sans, for Linux and Windows).
     for name, weight in (("NunitoSans-SemiBold.ttf", 600), ("NunitoSans-Bold.ttf", 700)):
-        f = os.path.join(brought, name)
-        if os.path.exists(f):
+        for f in sorted(glob.glob(os.path.join(STAGE, "mods", "*", "fonts", name)))[:1]:
             face += '@font-face { font-family: "Nunito Sans"; font-weight: %d; src: url(data:font/ttf;base64,%s); }\n' % (weight, base64.b64encode(open(f, "rb").read()).decode())
     open(out, "w").write('<!doctype html><meta charset="utf-8"><style>%s%s</style><body>%s</body>' % (CSS, face, body))
     if unknown: sys.stderr.write("unmapped ops: %s\n" % " ".join(sorted(unknown)))
