@@ -18,6 +18,8 @@
     "cmd-y": "glyph.history",
     "ctrl-shift-h": "glyph.history",
     "cmd-shift-s": "glyph.awake",
-    "ctrl-shift-s": "glyph.awake"
+    "ctrl-shift-s": "glyph.awake",
+    "cmd-shift-m": "glyph.usage",
+    "ctrl-shift-m": "glyph.usage"
   }
 }

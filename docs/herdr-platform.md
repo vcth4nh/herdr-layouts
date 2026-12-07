@@ -5,6 +5,7 @@ Learned while building looks on herdr-app 0.1.15 (2026-11-11 to 2026-11-15), 0.1
 ## Layout and drawing
 
 - In gpui-kit, a bare number in `line_height()` is a multiple of the font size, so write `"16px"`. `flex_shrink()` needs a number.
+- A width can be a percentage of what holds it: `w("42.5%")` was taken, and `--print-spec` printed it as `.w[Str("42.5%")]` (a throwaway mod under `herdr-app check`, herdr-app 0.1.20, 2026-12-06). glyph's usage meters are filled that way, and a mark on one stands at `left("83.3%")`.
 - Herdr's UI font is Geist, and the app ships only its Regular face, so every weight draws the same and `font_bold()` does nothing. Letters that must be bold need another face: glyph's `DISPLAY` (ui.js) is Avenir Next on a Mac, and elsewhere Nunito Sans, which the mod brings.
 - A mod can bring fonts. By Herdr's manual, `.ttf` and `.otf` files in a mod's `fonts/` folder load when Herdr starts and at the next change of look, as the shipped `win98` mod's do. Herdr itself ships Geist, Geist Mono and JetBrains Mono on every system (`assets/fonts` in herdr-app's source, tag `v0.1.16`). glyph's Nunito Sans was drawn by the app on Linux and on Windows: frames taken with the `fonts/` folder moved away and the app started again had Geist in its place. On Windows the fonts loaded at a layout switch, with no restart (herdr-app 0.1.18, 2026-11-27).
 - A mod can't measure text. glyph's `textWidth` (ui.js) sums Geist's letter widths, which were read from the font inside the app binary (`dev/glyph/fonts/geist.json`). It comes out 1–5px wide on a 120px label, never narrow.
@@ -15,6 +16,7 @@ Learned while building looks on herdr-app 0.1.15 (2026-11-11 to 2026-11-15), 0.1
 - `loop("left", {from, to})` on a child placed with `absolute()` moves it there and back, as the glint on glyph's working beads does.
 - `overflow_hidden()` cuts a child to its parent's box, not to the parent's round corners. A child as tall as a `rounded_full()` parent squared the parent's end off when it stood there (seen 2026-11-19). Keep such a child clear of the corners.
 - glyph takes a size told by `on_size_change` to be in the window's pixels, which Herdr's zoom makes larger than a mod's own. It divides a measured width by `settings().zoom` (a tab's in bar.js, a status line's in rail.js). At zoom 1.2, on Linux and on Windows, a folded machine's status line and the bar's tabs fitted their room (2026-11-27).
+- `opacity(n)` on an element dims everything in it, an `image` too: glyph's usage pill at 0.45 had its logo, its meter and its number faint in a real frame (herdr-app 0.1.20, 2026-12-07).
 - There is no z-order: whatever must be on top has to be drawn last.
 - Herdr draws every window overlay before any popup, dialog or toast, whichever was opened last (`render_overlays` in `src/window.rs`, tag `v0.1.18`). So a popup that a window overlay opens is drawn over it, as glyph's transfer window's menu was (the Ubuntu and Windows VMs, 2026-11-28).
 - A `flex_1` child after the rows of an `overflow_y_scrollbar` column takes the height the rows leave: 3px under 14 rows of glyph's transfer window, 0 under a list that scrolled (measured with `on_size_change`, 2026-11-15).
@@ -188,6 +190,8 @@ Checked on 2026-11-14 with throwaway tabs.
 - Since herdr-app 0.1.16 a mod can put a badge on Herdr's Dock icon on macOS: `setBadge(text)`, and `null` or `""` takes it off (`herdr.d.ts`). The last call wins, whichever mod made it, and the badge does not outlive the app. On Linux and Windows the call is accepted and does nothing (`src/badge.rs` in herdr-app's source, tag `v0.1.16`). glyph's bar set one, and `lsappinfo info -only StatusLabel -app Herdr` read it back within a second (2026-11-19). Before 0.1.16 there was no way: lsappinfo only stores strings.
 - By Herdr's manual a copy in a layout's own place gets `close()` too when that place goes, as an overlay's copy does. glyph's bar takes its badge off there. When a file of the mod was saved and the app loaded the mod again, the badge was on the icon a second later, with the bar's own number (2026-11-19). In which order the old copy's `close()` and the new copy's start came was not seen.
 - The app's JavaScript sorts text by letter codes, even through `localeCompare` with options: "README.md" came before "import.py" in `herdr-app check`, where Node puts it after (2026-11-14). Sort names with a comparison of your own (`byName` in glyph's copy.js).
+- The engine's `Date.parse` takes a time written with six digits of a fraction and an offset, and keeps the milliseconds: "2026-12-07T01:10:00.070496+00:00" gave 1796605800070 (a throwaway mod under `herdr-app check`, herdr-app 0.1.20, 2026-12-06).
+- Its local time follows the system's time zone: in the same mod, `getTimezoneOffset()`, `getHours()` and `toString()` gave the zone the Mac was set to, not UTC.
 
 ## Can't be done (checked)
 

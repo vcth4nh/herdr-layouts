@@ -134,3 +134,22 @@ one "AWAKE=on HELD=1" awake p3 256 awake-on sp2
 one - awake p3 256 awake-off sp2
 one "AWAKE=on FAILED=1" awake p3 256 awake-failed sp2
 one "PLATFORM=linux AWAKE=agent HELD=1" awake p3 256 awake-linux sp2
+one "USAGE=1" bar p3 256 bar-usage sp2
+one "USAGE=low" bar p3 256 bar-usage-low sp2
+one "USAGE=full" bar p3 256 bar-usage-full sp2
+one "USAGE=two" bar p3 256 bar-usage-two sp2
+one "USAGE=1 ROOM=300" bar p3 256 bar-usage-small sp2
+one "USAGE=capped" bar p3 256 bar-usage-capped sp2
+one "USAGE=1" usage p3 256 usage sp2
+one "USAGE=low" usage p3 256 usage-low sp2
+one "USAGE=full" usage p3 256 usage-full sp2
+one "USAGE=two" usage p3 256 usage-two sp2
+one "USAGE=two VIEW=all" usage p3 256 usage-two-all sp2
+one "USAGE=two" usage p3 256 usage-two-bravo bravo/sp7
+one "USAGE=two" usage p3 256 usage-two-away foxtrot/sp8
+one "USAGE=two VIEW=here" usage p3 256 usage-two-bare foxtrot/sp8
+one "USAGE=two" bar p3 256 bar-usage-bravo bravo/sp7
+one "USAGE=two" bar p3 256 bar-usage-away foxtrot/sp8
+one "USAGE=1" bar p9 256 bar-usage-dot alpha/sp4
+one "USAGE=none" usage p3 256 usage-none sp2
+one "USAGE=capped" usage p3 256 usage-capped sp2

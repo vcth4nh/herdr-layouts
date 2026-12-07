@@ -1,6 +1,6 @@
 # Glyph
 
-An icon-first window for watching coding agents. A dark rail on the left lists every machine, project and tab. A strip on top holds the shown project's tabs. A floating window copies files from one machine to another, and a panel beside the panes shows the folder of the pane you are in. A list has the projects you closed, to open one again. A cup in the bar keeps this computer awake while its agents work, or all the time. A program is its logo, a state is a color and a motion, and a button is an icon. Words are kept for names and for what tells two agents apart. The colors are Catppuccin Mocha.
+An icon-first window for watching coding agents. A dark rail on the left lists every machine, project and tab. A strip on top holds the shown project's tabs. A floating window copies files from one machine to another, and a panel beside the panes shows the folder of the pane you are in. A list has the projects you closed, to open one again. A cup in the bar keeps this computer awake while its agents work, or all the time. A pill in the bar shows how much of its plan's limits the agent you are looking at has used, and a click lists every agent's accounts on that machine by email, or on every machine. A program is its logo, a state is a color and a motion, and a button is an icon. Words are kept for names and for what tells two agents apart. The colors are Catppuccin Mocha.
 
 ![Glyph](preview.png)
 
@@ -37,9 +37,10 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - The shown project's 22px tile and name at 13.5px, and its machine if it is another one.
 - Its tabs as 32px pills: a 24px orb and a title at 12.5px. The shown tab is raised and has an ×.
 - A dashed pill of launchers: a plus, up to four installed agents' logos, the terminal logo, and three dots.
-- On the right: a peach bell with the number of tabs that are blocked and a green tick with the number that are done, each only while there is such a tab ("Agent states" below), then Files, Changes, the transfer button (two opposed arrows), a cup with steam rising from it, and search.
+- On the right: a peach bell with the number of tabs that are blocked and a green tick with the number that are done, each only while there is such a tab ("Agent states" below), then the usage pill, once glyph has read an agent's plan usage, then Files, Changes, the transfer button (two opposed arrows), a cup with steam rising from it, and search.
 - While files are being copied a blue arc turns around the transfer button. A peach dot on it says a copy failed.
 - The cup is bright while glyph keeps this computer awake, and dim otherwise. A 6px dot at its top right says it follows the agents: blue while one works on this computer, grey (`#6c7086`) while none does. A peach dot says this computer can't be kept awake.
+- The usage pill is 26px tall with round ends: its agent's 14px logo, its meters, one over the other in a column 22px wide, and a number at 11.5px. A meter is a track in `#313244` filled as far as the percent used, 4px tall for a window shorter than a day over 2px for a longer one, 2px apart. An agent with one window has one meter. The number is the most used of its limits, a single model's included ("92%"). A fill and the number are grey (`#a6adc8`) below 80 and peach from 80, each meter by its own percent. A limit at 100 puts the time until it starts over in the number's place, in peach ("2h 13m", "Mon 16:00"), or "100%" when that time is not known. Short of room, when the launchers are one button, the number goes. A 6px peach dot at the pill's top right corner says another account is running low, and a pill for an account of another machine than the one whose project is on show is drawn at 45% opacity ("Plan usage" under "How it behaves").
 - Where the system draws no window buttons (Linux, Windows), minimize, maximize and close come last.
 
 **Panes**
@@ -106,6 +107,15 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - Under a hairline, a 44px row for each way: On, Agent and Off at 13px, each over what it does at 11.5px. On a Mac those read "Keep this Mac awake", "Awake while an agent works on this Mac" and "Let it sleep as usual". On Linux and Windows they say "this computer".
 - The way set has a 6px dot left of its name. The picked row is raised (`#313244`).
 - When this computer can't be kept awake, a line in peach at 11.5px under the rows says why: the program and the first line it said ("caffeinate: program not found").
+
+**Plan usage**
+
+- A popup 340px wide with every agent's accounts, a hairline between the agents. Opened by the pill it hangs from under the bar, centered under the pill as far as the window's edge allows. Opened by its key, ⇧⌘M on a Mac and Ctrl+Shift+M on Linux and Windows, it stands under the window's top edge.
+- Where Herdr lists another machine than this computer, a 28px row on top holds the two views side by side, each 24px tall with 8px corners and 12px words: the machine whose project is on show, as the rail draws a machine (a laptop for this computer, a server for another, then its name), and "All machines". The view on show is filled (`#313244`) with its words in `#cdd6f4`, and the other is grey.
+- Each account has a 28px head: the agent's 16px logo, the account's email at 13px (the agent's name where no email is known), then in grey at 11.5px the names of its machines, in the width the email leaves and cut short with an ellipsis where they do not fit, this computer as "This Mac" ("This computer" on Linux and Windows), and at its right end how old its newest record is ("2m"). Hovering a head shows the whole head in one line, with every machine ("Claude Code, dana@example.com, on This Mac, alpha"). Two accounts of one agent stand 4px apart.
+- Under the head a 24px row for each limit: its name in grey at 12px in 64px ("5 hours", "Week", or a model's name such as "Fable"), a 4px meter across the rest, colored as a pill's, its percent right-aligned in 38px, peach from 80, and in grey at 11.5px in 74px when it starts over: "57m" under an hour, "2h 57m" under a day, else the weekday and the local time ("Mon 16:00"), and nothing when that is not known.
+- On a meter a 1px grey line 8px tall marks how much of the window has passed, where the window's length and its reset time are known and the window is running. A fill past the line is being used faster than the window lasts.
+- It is at most 520px tall, then it scrolls. With nothing read it reads "No usage found yet", and the view of a machine that has no account while another has reads "No usage found on bravo".
 
 **Transfer window**
 
@@ -241,6 +251,30 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - Off, another layout or quitting Herdr lets this computer sleep again within two minutes.
 - Hover the cup for what it does now and its key ("Keeping this Mac awake while 2 agents work  ⇧⌘S").
 - When this computer can't be kept awake, the cup gets its peach dot, and the popup and the hover say why. It is tried again a minute later, and at once when a way is set, the one set too.
+
+**Plan usage**
+
+- A limit is how much of what a plan allows in a window has been used, as a percent, and when that window starts over. Claude Code's and Codex's plans have a window of 5 hours and a week, and some a week for a single model.
+- The numbers come from four records, on every machine:
+  - A capture of Claude Code's status line data, where a status line writes it to `~/.cache/glyph/claude-status.json` ("Plan usage" under "Watch out" says how).
+  - ccstatusline's cache, `~/.cache/ccstatusline/usage.json`, which that status line tool keeps.
+  - Claude Code's own answer to `/usage`, which glyph asks for.
+  - Codex's session files, to which Codex adds its limits after each turn.
+- This computer and every other machine in reach are read once a minute, and when a popup opens, every one not read in the last 10 s at once. A read that fails, or has not answered within 15 s (30 s when it asks Claude Code), keeps what was known, and nothing says so. A machine out of reach keeps what it gave. One that Herdr no longer lists is forgotten.
+- Claude Code is asked on a machine only where no file there holds a live record of Claude Code's younger than 5 minutes: at most every 5 minutes, and when a popup opens once a minute has passed since the last time. Where it brought nothing, or failed, it is not asked there again for 30 minutes.
+- What was read becomes accounts. A reading says whose it is where its machine tells: Claude Code's by the account that machine is logged in to, and a Codex record by the account its own session file says made it. Two readings are of one account when their accounts' ids are the same, or, where one has no id, their emails. So an account read on several machines is listed once, and a Codex record from before that account's week was started over still counts as that account's.
+- An account is called by its email. A Codex record made by another account than the one its machine is logged in to now has no email, unless another machine is logged in to that account.
+- An account's machines are those it was read on and those logged in to it: a machine with a login and no record of its own shows its account as it was read elsewhere.
+- A reading that says nothing of its account joins the account whose week starts over within 2 minutes of its own (with no week, its longest window still running). One with no window whose reset time is still to come is an account of its own, on its machine.
+- Of two readings of one limit in one window, the one true later stands, higher or lower: ccstatusline's cache, Codex's lines and Claude Code's answer each say what was true at their own time. Where two of those give different windows of one limit, the newer record's window stands. The status line capture is the exception ("Plan usage" under "Watch out").
+- There is one pill, however many agents glyph reads. It shows the account of the agent in the tab on show, on the machine whose project is on show, so its logo is that tab's. Hover it for each of that account's limits ("Claude Code: 5 hours 42%, week 97%, Fable 83%  ⇧⌘M").
+- When another account on that machine is at 80% or more, the pill gets a peach dot, and its hover names the fullest of those ("Codex: week 4%, and Claude Code at 92%").
+- When the shown tab's agent has no account on that machine (a shell, or an agent glyph reads nothing of), the pill shows the fullest account there: the one whose most used limit is the most used, and of two alike the one read last.
+- When that machine has no account at all, the pill shows the fullest account of the other machines, faint, and its hover says so ("Codex on other machines: week 4%"). A pill for the fullest of several accounts of one agent says how many, and whose where the email is known ("Claude Code, dana@example.com: 5 hours 42%, week 97%, fullest of 2 accounts").
+- The popup has two views where Herdr lists another machine: the accounts of the machine whose project is on show, and the accounts of every machine. It opens on the first. When that machine has no account and another machine has one, it shows the second. An agent that only another machine runs is in the second view, so it can be looked up without going to that machine. Click a view, or press Left, Right or Tab, to pick one, and a picked view stays until the popup closes. While it is open the first view follows the project on show.
+- A window whose time has come reads 0, with no time, from that moment on, with no read needed.
+- Click the pill for the accounts. Click it again, click beside the popup or press Esc to close it. ⇧⌘M opens the same popup under the window's top edge, and closes it when it is on show. While the popup the pill opened is on show, the pill has no hover words.
+- The popup follows what is read while it is open, and its times left.
 
 **Folding**
 
@@ -407,8 +441,8 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 **Mod**
 
 - `mods/glyph/`, whose `mod.json` is `{ "place": "none", "title": "Glyph" }`.
-- `main.js` picks a part from `props().role`: `rail.js`, `bar.js`, `pane.js`, `files.js` (the Files panel), `menu.js` (a popup the mod opens for a tab), `filemenu.js` (the right-click menu of the Files panel and of the transfer window, and the scripts its rows run), `goto.js` (the Go-to list, a popup the bar opens), `wants.js` (the list of the tabs that need you or that finished, a popup the bell and the tick open), `history.js` (the list of closed projects, a popup the rail and the bar open), `awake.js` (the popup the cup in the bar opens, and the heartbeat the bar runs to keep this computer awake) or `blank.js` (a project's empty page, as a tab's only pane).
-- A part's repeating timers end with its copy: `main.js` ends them when Herdr calls the copy's `close()`, as a popup closes or another layout is shown (`repeat()` in `data.js`). The transfer window's are its own, and the popup of `awake.js` ends its two itself as it goes.
+- `main.js` picks a part from `props().role`: `rail.js`, `bar.js`, `pane.js`, `files.js` (the Files panel), `menu.js` (a popup the mod opens for a tab), `filemenu.js` (the right-click menu of the Files panel and of the transfer window, and the scripts its rows run), `goto.js` (the Go-to list, a popup the bar opens), `wants.js` (the list of the tabs that need you or that finished, a popup the bell and the tick open), `history.js` (the list of closed projects, a popup the rail and the bar open), `awake.js` (the popup the cup in the bar opens, and the heartbeat the bar runs to keep this computer awake), `usage.js` (the popup the usage pill or its key opens, what the pill shows, and the reading of each machine's usage records that the bar runs) or `blank.js` (a project's empty page, as a tab's only pane).
+- A part's repeating timers end with its copy: `main.js` ends them when Herdr calls the copy's `close()`, as a popup closes or another layout is shown (`repeat()` in `data.js`). The transfer window's are its own, and the popups of `awake.js` and `usage.js` end their two themselves as they go.
 - `data.js` shapes Herdr's lists into machines, projects and tabs. `ui.js` draws the tile, the orb, the bead and the icon button.
 - `transfer.js` is the transfer window, opened as a Herdr window overlay with props `{ "role": "transfer" }`. `copy.js` reads folders, starts, lists and ends copies, and finds out whether one machine can log in to another. `find.js` matches names against what is typed in a find box, and ranks them.
 - `fonts/`: Nunito Sans SemiBold and Bold, for Linux and Windows, as they come from `github.com/googlefonts/NunitoSans`, with their license beside them (`OFL.txt`, the SIL Open Font License).
@@ -434,6 +468,12 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
   - On a Mac, `caffeinate -i -t 120`.
   - On Linux, `gnome-session-inhibit --inhibit suspend --reason "Glyph keeps this computer awake" sleep 120`, and when that one does not hold, `systemd-inhibit --what=idle --who=Herdr "--why=Glyph keeps this computer awake" sleep 120`.
   - On Windows, `powershell -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand` with a script that calls `SetThreadExecutionState` with `ES_CONTINUOUS | ES_SYSTEM_REQUIRED` and sleeps 120 s. The script is written out in `awake.js`.
+- Once a minute the bar runs `sh -c <reader> glyph` on this computer and on every other machine in reach, through Herdr's `exec`. It prints `~/.cache/glyph/claude-status.json`, `~/.cache/ccstatusline/usage.json`, and of the newest of Codex's session files from the last 8 days that has any (`${CODEX_HOME:-~/.codex}/sessions`, the 5 newest looked at, the last 4 MB of each) the last 40 lines that hold `"rate_limits":{`, each after a line that says what it is and how old its file is. A Codex record's line also has the `creator_account_id` from the first line of its session file. Then it prints whose each agent's login is, an email and an id: the `emailAddress` and `organizationUuid` that follow `"oauthAccount"` in `${CLAUDE_CONFIG_DIR:-~}/.claude.json`, and the `email` and `chatgpt_account_id` claims of the ID token in `${CODEX_HOME:-~/.codex}/auth.json`. It cuts that token's middle part out with `sed`, decodes it with `base64`, and prints those two values and nothing else of the file. Where a machine has no `sh` it runs `powershell -NoProfile -NonInteractive -Command` with a script that prints the same. Both scripts are written out in `usage.js`.
+- When Claude Code is to be asked on a machine, the reader is given `ask` and then, after the files, runs the `claude` on the PATH, else the first of `~/.local/bin/claude`, `~/.claude/local/claude`, `/opt/homebrew/bin/claude` and `/usr/local/bin/claude`, as `claude -p /usage --output-format stream-json --verbose --model haiku --settings '{"disableAllHooks":true}' --strict-mcp-config --no-session-persistence < /dev/null`, and prints the last line of its answer that holds `"usage_report"`:
+  - `-p /usage` asks Claude Code's own command in print mode, which it answers itself, and `--output-format stream-json` with `--verbose` is the output that holds that answer.
+  - `--settings '{"disableAllHooks":true}'` runs none of the person's hooks, `--strict-mcp-config` starts none of their MCP servers, and `--no-session-persistence` leaves no session file.
+  - `< /dev/null` gives it nothing to read, without which it waits 3 s for input.
+  - `--model haiku` names the cheapest model, should a version ever take the words for a prompt.
 - The transfer window lists a folder by running `sh` on the machine that side shows, through Herdr's `exec`: a loop over the folder's names and `ls -lnA` for the sizes. It lists a folder's row the same way when rows or files are let go on it, and a path typed in a side's path field, which may be a file's.
 - A copy is `scp -3 -r -o BatchMode=yes -o ConnectTimeout=20`, started on this computer with `hc run --bg --no-parent --no-notify --label glyph.copy=1`. Between two folders of a Windows computer it is `cp -R`, run the same way by that computer's `sh`. The window reads its screen with `hc read`. When it ends the bar asks how with `hc get`, reads scp's last lines if it failed, and removes the terminal with `hc rm`.
 - With two other machines on the sides, the window finds out whether one can log in to the other:
@@ -450,12 +490,12 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
   - In `sh`: `mkdir` for each folder on the way, `: >` with `set -C` for a file, `mv` for a rename, `rm` or `rm -r` for good, `/usr/bin/trash -s` on a Mac and `gio trash` on Linux.
   - In PowerShell: .NET's `CreateDirectory`, `File.Open` with `CreateNew`, `File.Move` and `Directory.Move`, `File.Delete` and `Directory.Delete`, and for the Recycle Bin `Microsoft.VisualBasic.FileIO.FileSystem`'s `DeleteFile` and `DeleteDirectory`, after which it reads the bin's own record of what it took.
 - On this computer it asks once which of `/usr/bin/trash`, `gio`, `gdbus` and `xdg-open` there are. Show in Finder runs `open -R` on a Mac, asks the file manager on the session's bus with `gdbus` on Linux (`org.freedesktop.FileManager1`), else runs `xdg-open` on the folder, and on Windows asks the running Explorer through its `Shell.Application` object.
-- The mod opens no connection of its own. scp connects to your machines over ssh with your keys, and reads and writes the files you pick. In a direct copy, scp on one of your machines connects to the other with the password you typed. Besides that the mod reads the names and sizes in the folders you browse, the host keys in your known-hosts files, and no other file outside Herdr's home.
+- The mod opens no connection of its own. scp connects to your machines over ssh with your keys, and reads and writes the files you pick. In a direct copy, scp on one of your machines connects to the other with the password you typed. Besides that the mod reads the names and sizes in the folders you browse, the host keys in your known-hosts files, the usage records above on each machine, Claude Code's settings file and Codex's login file there for whose the account is ("Plan usage" under "Watch out"), and no other file outside Herdr's home.
 - The password is kept in the window's memory until scp's last prompt has it, or the window closes. It is in no shared value, no `localStorage` and no file.
 
 **Keys**
 
-`keys.json` holds a `layout:glyph` section. Each action is a command the bar waits for with `nextCommand()`: `rename`, `new`, `new-<key>` for any agent key in Herdr's program table, `close`, `close-pane`, `transfer`, `goto`, `history`, `awake`.
+`keys.json` holds a `layout:glyph` section. Each action is a command the bar waits for with `nextCommand()`: `rename`, `new`, `new-<key>` for any agent key in Herdr's program table, `close`, `close-pane`, `transfer`, `goto`, `history`, `awake`, `usage`.
 
 Each command has a key for macOS and one for Linux and Windows. Where glyph takes one of Herdr's own keys, it is for the command that does that job in glyph.
 
@@ -471,6 +511,7 @@ Each command has a key for macOS and one for Linux and Windows. Where glyph take
 | `goto` | ⌘P | Ctrl+Shift+K | `mod.open:picker` |
 | `history` | ⌘Y | Ctrl+Shift+H | |
 | `awake` | ⇧⌘S | Ctrl+Shift+S | |
+| `usage` | ⇧⌘M | Ctrl+Shift+M | |
 
 Four more commands have no key:
 
@@ -636,6 +677,23 @@ Four more commands have no key:
 - The popup closes at a second press on the cup as the bell's list does, and opens where the press was in the same way, Herdr's zoom included ("The bell's and the tick's lists" above).
 - The popup looks twice a second whether the state has changed, so its head follows a hold that starts or fails and an agent that stops.
 
+**Plan usage**
+
+- glyph uses no login and sends nothing anywhere: it reads files and asks Claude Code's own command. It never calls a provider's usage service itself.
+- To call an account by its email the reader opens two files that hold more than that. Claude Code's settings file names the account in plain text. Codex's login file holds its tokens, and the reader decodes the claims of the ID token on that machine and prints the email and the account's id. No token and no part of one is printed, kept or sent. The emails and ids are kept in memory only, never in a shared value, `localStorage` or a file.
+- To have Claude Code's status line leave a record without ccstatusline, make its folder once (`mkdir -p ~/.cache/glyph`), and give the status line `tee ~/.cache/glyph/claude-status.json | <your status line command>` as its command, or `cat > ~/.cache/glyph/claude-status.json` with no command of its own. This was never run with a real Claude Code. The status line data has the 5 hours and the week only, not a single model's week.
+- Asking Claude Code ran no model turn and cost nothing with Claude Code 2.1.337 (`num_turns` 0, `total_cost_usd` 0). A version that took `/usage` for a prompt would spend a little on the cheapest model, which is why that model is named. It is asked at most every 5 minutes for a machine, and never while a file there keeps a fresh record. A machine where it brought nothing is left alone for 30 minutes.
+- An email is the login its machine has now. Claude Code's records do not say which account wrote them, so one written before a machine was logged in to another account is listed under the new login until a newer record replaces it. A Codex record names its own account.
+- Where no login can be read, accounts are told apart only by when their weeks start over: two whose weeks start over within 2 minutes of each other read as one, and one account whose week was started over between two of its records reads as two. One account was listed twice that way, from an older record on another machine.
+- The pill and the popup's first view go by the machine whose project is on show, not by this computer.
+- An agent that is not the shown tab's is in the bar only as the dot, once it runs low. Its numbers are in the popup.
+- Codex is only as current as its last turn on a machine glyph reads: its record has an age in the popup's head, and use of the same account elsewhere does not show until then. A Codex line can be about one model, which is why the plan's own line is looked for among the last 40.
+- A status line capture can be older than its file, since an idle session writes what it last heard. So among captures the higher percent of a window stands, and a capture counts against the other records only where it is newer and higher: it can raise a number, never lower it. A percent that drops within one window, as when a plan's usage is reset before the window ends, therefore shows late where only captures are read.
+- A record whose every window with a reset time has started over says nothing: it is left out when another machine has a live one of that agent, and read at 0 when there is none. A cache more than a month old has been seen.
+- Claude Code has put a time, a count of seconds such as 1796605800, where a percent belongs. A value above 1000 is read as such a time, and that limit is left out.
+- The PowerShell reader, for a machine with no `sh`, was never run, and does not ask Claude Code.
+- Other agents (Gemini CLI, Copilot, Cursor and more) have no reader: none leaves its limits on disk. Copilot's and Antigravity's own commands could be asked the way Claude Code is. Not built.
+
 **Keys**
 
 - Whoever installs the layout merges its section by hand into their own `~/.config/herdr-app/keys.json`, after the mod is in place: ⌘T and ⌘W go to the bar, and a bar that doesn't know a command ignores it.
@@ -646,6 +704,7 @@ Four more commands have no key:
 - On Linux and Windows, Ctrl+Shift+C is the terminal's copy, which wins while a terminal has the keyboard, Ctrl+Shift+O splits a pane, and Ctrl+Shift+T is the new shell's. So each of Claude Code, Codex and the transfer window takes the next free letter of its name: A, D and R.
 - The list of closed projects takes ⌘Y, the key browsers show their history with on a Mac, and Ctrl+Shift+H, since theirs elsewhere is Ctrl+H. Herdr binds neither.
 - The cup's popup takes ⇧⌘S and Ctrl+Shift+S, which Herdr binds on no system.
+- The usage popup takes ⇧⌘M and Ctrl+Shift+M, which Herdr binds on no system. Herdr's ⌘M, which minimizes on a Mac, has no Shift.
 - Herdr's `secondary` modifier, ⌘ on a Mac and Ctrl elsewhere, would have kept one key for each command. It would also have made ⌘W Ctrl+W, a key shells rely on. A hover shows the key spelled for its system: `keyFor` in `data.js` picks the one with ⌘ on a Mac and the one without elsewhere.
 
 **Titles**
@@ -788,7 +847,7 @@ Four more commands have no key:
 - Built and checked on macOS, first with herdr-app 0.1.15, then 0.1.16, and since with 0.1.18. It needs 0.1.18 or later: the transfer window follows a held row with pointer events that came with that version, and the Files panel's rows are dragged as paths, which came with 0.1.17. The rail reads `checking`, which came with 0.1.16. It also ran on Linux (Ubuntu 26.04 under X11, and under GNOME on Wayland for the window buttons alone) and on Windows 11, with 0.1.18. The Files panel, built last, has run there, and on macOS only as far as `dev/glyph/VERIFIED.md` says: its picking and both right-click menus were played there by stand-ins, with no real click, key or drag.
 - On Linux and Windows no real agent was run. The states there came from a script that reports them to Herdr as an agent does.
 - Drawn without a graphics card, as on a virtual display, motion costs. One working tab took the app from 7% to 176% of two cores, where Herdr's own layout took 98% with the same tabs.
-- Herdr keeps hover words drawn until the pointer moves, over a menu or a list that a press under them opened too. So a tab, the bell, the tick, the cup and the closed projects button have none while what a press on them opened is on show. A project's menu is Herdr's own, and glyph is not told when it closes: hover words on a project can still lie over it.
+- Herdr keeps hover words drawn until the pointer moves, over a menu or a list that a press under them opened too. So a tab, the bell, the tick, the usage pill, the cup and the closed projects button have none while what a press on them opened is on show. A project's menu is Herdr's own, and glyph is not told when it closes: hover words on a project can still lie over it.
 - The mod runs under any theme, but the hues, the ink on filled tiles and the focus border were picked for a dark one.
 
 ## Done when
@@ -825,6 +884,10 @@ Four more commands have no key:
 - Clicking the cup opens a popup under it with On, Agent and Off, and a dot on the way set. Clicking the cup again closes it. ⇧⌘S opens it under the window's top edge, and ⇧⌘S again closes it.
 - With On set, the cup is bright, and within a few seconds the system lists a hold of glyph's, and one or two at any time after that. On a Mac `pmset -g assertions` lists a `PreventUserIdleSystemSleep` assertion by `caffeinate`, and on Windows `powercfg /requests` lists `powershell` under SYSTEM. On Linux `systemd-inhibit --list` lists an `idle` lock by Herdr, or in a GNOME session a `sleep` lock by gnome-session. Two minutes after Off is set none of glyph's is listed, and the cup is dim.
 - With Agent set, the cup is bright with a blue dot while an agent works on this computer, and dim with a grey dot once none does. An agent at work on another machine changes nothing.
+- Within a few seconds of the layout showing, one usage pill sits after the bell and the tick, with the logo of the shown tab's agent. On a tab of another agent it wears that agent's logo and numbers.
+- Clicking the pill opens the popup under it with every agent's accounts, and clicking it again closes it. `herdr-app do glyph.usage` opens it under the window's top edge, and sent again closes it.
+- An account read on several machines is listed once, by its email, with their names in its head.
+- With a project of another machine on show, the pill is that machine's account, and the popup's first view is named after that machine. On a machine with no account the pill is faint, and the popup opens on "All machines".
 - ⌘P opens the Go-to list on the shown tab. An agent's tab nobody named is listed by its agent's title, never by its number. Typing narrows the list, and Enter shows the picked tab.
 - In that list every project's tabs stand in under its name, beside a line in the color of its tile that ends at its last tab. The line of the project on show is the brightest.
 - The transfer button opens a window with a folder of one machine on each side. Picking a file and pressing the arrow copies it to the other side: a pill turns in the window's head, with scp's percent, speed and time left, and an arc around the bar's button, and a notice says "Copied" with its name once the file is in the other folder.

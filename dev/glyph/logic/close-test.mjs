@@ -912,7 +912,8 @@ for (const key of ["close", "close-pane"]) {
 
 // 15. A copy that goes ends its repeating timers, which Herdr would otherwise log as stranded.
 // main.js ends them as Herdr calls its close(), for every part but the transfer window, whose
-// timers are its own. The popup that keeps the computer awake ends its own too, in its gone().
+// timers are its own. The popups that keep the computer awake and show the plan usage end
+// their own too, in their gone().
 {
   const { default: Glyph } = await import("./main.mjs");
   world("sp2", 0);
@@ -920,7 +921,7 @@ for (const key of ["close", "close-pane"]) {
   const started = [];
   const task = (ms, every) => { const t = { ms, every, cancelled: 0, cancel() { this.cancelled += 1; } }; started.push(t); return t; };
   const cy = { ...cx, timer: { every: (ms) => task(ms, true), after: (ms) => task(ms, false) }, focus_handle: () => ({ focus() {} }) };
-  const roles = [{ role: "rail" }, { role: "bar" }, { pane: "p3", terminal: "t3" }, { role: "menu", tab: "tb3", overlay: "ov1" }, { role: "goto", overlay: "ov1" }, { role: "wants", status: "blocked", overlay: "ov1" }, { role: "history", overlay: "ov1" }, { role: "awake", overlay: "ov1" }, { role: "blank" }];
+  const roles = [{ role: "rail" }, { role: "bar" }, { pane: "p3", terminal: "t3" }, { role: "menu", tab: "tb3", overlay: "ov1" }, { role: "goto", overlay: "ov1" }, { role: "wants", status: "blocked", overlay: "ov1" }, { role: "history", overlay: "ov1" }, { role: "awake", overlay: "ov1" }, { role: "usage", overlay: "ov1" }, { role: "blank" }];
   const seen = [];
   BADGES.length = 0;
   for (const p of roles) {
@@ -934,7 +935,7 @@ for (const key of ["close", "close-pane"]) {
     seen.push([p.role ?? "pane", repeating.map((t) => t.ms), repeating.every((t) => t.cancelled === 1)]);
   }
   delete globalThis.__props;
-  eq(seen, [["rail", [20000, 10000, 60000, 120], true], ["bar", [3000, 120, 1000, 1000], true], ["pane", [], true], ["menu", [], true], ["goto", [], true], ["wants", [250], true], ["history", [], true], ["awake", [500], true], ["blank", [], true]],
+  eq(seen, [["rail", [20000, 10000, 60000, 120], true], ["bar", [3000, 120, 1000, 1000, 1000], true], ["pane", [], true], ["menu", [], true], ["goto", [], true], ["wants", [250], true], ["history", [], true], ["awake", [500], true], ["usage", [500], true], ["blank", [], true]],
     "every part's repeating timers end once, when its copy goes");
   eq(BADGES.at(-1), null, "and the bar still takes the badge off as it goes");
 }

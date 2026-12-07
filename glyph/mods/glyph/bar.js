@@ -9,7 +9,8 @@
 // to move it: it lifts, the others step aside as it goes, and where it stands when you
 // let go is where it lands. The dashed pill starts things: a logo is "a new tab running that",
 // the prompt is a plain terminal, the dots are the full + menu. Right: what wants you
-// (click for a list of those tabs, wants.js), the Files and Changes panels, the window that
+// (click for a list of those tabs, wants.js), how much of their plans the agents have used
+// (click for the details, usage.js), the Files and Changes panels, the window that
 // copies files between machines (transfer.js), the cup that keeps this computer awake
 // (click for how, awake.js), search.
 //
@@ -24,14 +25,15 @@
 // A last tab that ends by itself (its shell exits) leaves the same page: while the project
 // on show has a single tab, one stands by behind it, out of sight. See stand().
 // Keys bound to this layout in keys.json ("layout:glyph") arrive as commands:
-//   rename, close, close-pane, new, new-<program key> (new-claude, new-codex, ...), transfer, goto, history, awake.
-// transfer, goto, history and awake close what they opened when asked again. transfer-show, which a copy's
+//   rename, close, close-pane, new, new-<program key> (new-claude, new-codex, ...), transfer, goto, history, awake, usage.
+// transfer, goto, history, awake and usage close what they opened when asked again. transfer-show, which a copy's
 // notice sends when clicked, only opens. awake-on, awake-agent and awake-off set how this computer
 // is kept awake, with no popup: no key is bound to them, but `herdr-app do` and a key of your own can send them.
 // The bar also says how each copy the transfer window started has ended: see mind().
 // And it keeps the number of tabs that need you on Herdr's Dock icon (macOS): see flag().
 // And it keeps the list of the projects that were closed (history.js): see keep().
 // And it keeps this computer awake while it is asked to (awake.js): see wake().
+// And it reads the agents' plan usage on every machine (usage.js): see meter().
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -39,6 +41,7 @@ import { theme, run, layout, settings, spaces, panes, terminals, focused, machin
 import { model, tabTip, find, tabMenu, asking, openGoto, openWants, closeWants, wantsShown, renameTab, newTab, shell, keyFor, withKey, homeOf, closePane, BLANK, SHUT, ARM, PAST, past, sketch, former, shelve, openHistory, ripe, ripeness, repeat } from "./data.js";
 import { copies, settle, openTransfer, showTransfer, STARTING } from "./copy.js";
 import { MODES, mode, setAwake, awake, pulse, awakeTip, quiet, openAwake, closeAwake, awakeShown } from "./awake.js";
+import { look as lookUsage, meters, pill as gaugePill, FIGURE, openUsage, closeUsage, usageShown } from "./usage.js";
 import { ICON, INK, DISPLAY, alpha, mix, logo, inkOf, danger, orb, tile, iconButton, textWidth } from "./ui.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -62,6 +65,7 @@ const AGAIN = 2000;     // ms after the bar starts that the Dock icon is told it
 const USED = 1000;      // ms a tab stays on show before it counts as used: see use()
 const KEPT = 100;       // how many used tabs the bar remembers
 const WAKE = 1000;      // ms between looks at whether this computer is to be kept awake: see wake()
+const METER = 1000;     // ms between looks at the agents' plan usage: see meter()
 
 // The room each title gets when `room` is shared out: those that need less keep their
 // own width, the rest get this much each. Infinity: all of them fit as they are.
@@ -127,14 +131,18 @@ export class Bar {
     this.told = false;      // the Dock icon was told once more, a moment after the start
     this.notes = null;      // project -> what it would be listed as if it closed now: see keep()
     this.slipped = "";      // what the last keep() that went wrong said
-    this.pressed = null;    // the bell, the tick or the cup under a held button: see want() and cup()
+    this.pressed = null;    // the bell, the tick, the cup or the usage pill under a held button: see want(), cup() and gauge()
     this.woke = "";         // what the cup showed when the bar was last drawn: see wake()
     this.dozed = "";        // what the last wake() that went wrong said
+    this.metered = "";      // what the usage pill showed when the bar was last drawn: see meter()
+    this.lead = null;       // the agent of the tab on show then, which the pill goes by
+    this.terse = false;     // the usage pill was drawn without its number: see render()
     this.learn(cx);
     repeat(this, cx, 3000, (cx) => this.learn(cx));
     repeat(this, cx, LOOK, (cx) => this.look(cx));
     repeat(this, cx, NOTE, () => this.keep(Date.now()));
     repeat(this, cx, WAKE, (cx) => this.wake(cx));
+    repeat(this, cx, METER, (cx) => this.meter(cx));
     // Keys bound to this layout (keys.json, "layout:glyph") arrive here, and so does what
     // the other parts ask of the bar.
     cx.spawn(async (cx) => {
@@ -171,6 +179,7 @@ export class Bar {
     else if (name === "history") openHistory(true);
     else if (name === "awake") openAwake();
     else if (name.startsWith("awake-")) setAwake(MODES.find((k) => k === name.slice(6)));
+    else if (name === "usage") openUsage();
     else if (name === "new") newTab(s);
     else if (name.startsWith("new-")) this.start(s, name.slice(4), cx);
   }
@@ -430,6 +439,25 @@ export class Bar {
     }
   }
 
+  // Reads the agents' plan usage (usage.js): a look every METER, on a timer of its own, since
+  // look() rests while nothing is drawn. Each machine is read about once a minute, and the
+  // reads are the bar's: only a timer of the bar's starts them. The pill is drawn again when
+  // what it shows has changed (a read came, a window started over), and no more often.
+  // Nothing says that a read went wrong: the pill keeps what it had.
+  meter(cx) {
+    try {
+      lookUsage(cx, Date.now());
+      if (JSON.stringify(meters(Date.now(), this.programs(), this.lead)) !== this.metered) cx.notify();
+    } catch {}
+  }
+
+  // What each machine can start, as the launchers have it, for the usage pill's logo and name:
+  // this computer's first.
+  programs() {
+    const said = shared("new-menu.agents") ?? {};
+    return [this.known[""], said[""], ...Object.values(this.known), ...Object.values(said)];
+  }
+
   // Asks an empty page to close, once: again only if it is still there much later.
   sweep(b) {
     const now = Date.now();
@@ -623,6 +651,16 @@ export class Bar {
     if (p?.k !== "awake") return;
     if (p.was) closeAwake();
     else openAwake(p.x, cx);
+  }
+
+  // A click on the usage pill opens the popup of the accounts under it, and a click on it while
+  // that popup shows closes it, as for the bell and the tick (want()).
+  gauge(cx) {
+    const p = this.pressed;
+    this.pressed = null;
+    if (p?.k !== "usage") return;
+    if (p.was) closeUsage();
+    else openUsage(p.x, cx);
   }
 
   // A key that starts an agent: `key` is its key in Herdr's program table (claude, codex, ...).
@@ -849,16 +887,26 @@ export class Bar {
     const widths = tabs.map((c) => (c.title ? Math.min(Math.ceil(textWidth(c.title, TITLE)) + 1, TITLE_MAX) : 0));
     const rest = (c) => (c.active ? 66 : 46);
     const taken = tabs.reduce((sum, c) => sum + 3 + (c.title ? rest(c) : c.active ? 61 : 32), 0);
+    // The usage pill (usage.js), outside the tabs' part, loses its number when room runs short
+    // (`small` below), which gives that part its width. So while it is drawn without it, the
+    // room measured is taken less that width (`spare`, a little over, as textWidth is), or the
+    // pill would take it back at once and the strip would flip between the two. The pill goes
+    // by the agent of the tab on show (`lead`), its key in Herdr's program table.
+    this.lead = tabs.find((c) => c.active)?.program?.key ?? null;
+    const used = meters(now, this.programs(), this.lead);
+    this.metered = JSON.stringify(used);
+    const spare = this.terse ? used.reduce((sum, p) => sum + 6 + textWidth(p.text, FIGURE), 0) : 0;
     // The room the tabs and the launchers have. It is measured in the window's pixels, which
     // Herdr's zoom makes larger than the mod's own.
-    const room = this.room === null ? null : this.room / zoom;
+    const room = this.room === null ? null : this.room / zoom - spare;
     const crowded = room !== null && fit(widths.filter(Boolean), room - startersWidth - taken) < TITLE_MIN;
     // As room runs out, the resting tabs go back to logos (`crowded`), then the launchers
-    // become one button (`small`), then the shown tab gives up its title and keeps its logo
-    // and its × (`bare`). Only past that is the row cut. `least` is the least the tabs take
-    // with the shown tab's title, every gap included.
+    // become one button and the usage pill loses its number (`small`), then the shown tab
+    // gives up its title and keeps its logo and its × (`bare`). Only past that is the row cut.
+    // `least` is the least the tabs take with the shown tab's title, every gap included.
     const least = tabs.reduce((sum, c, i) => sum + GAP + (c.active ? (c.title ? rest(c) + Math.min(widths[i], 56) : 61) : c.title && !crowded ? rest(c) : 32), 0);
     const small = room !== null && least + startersWidth > room;
+    this.terse = small && used.length > 0;
     const bare = small && least + LAUNCH > room;
     const titled = (c) => Boolean(c.title) && (c.active ? !bare : !crowded);
     const words = (label, ink) => div().flex_1().min_w(0).truncate().text_size(TITLE).text_color(ink).child(label);
@@ -975,6 +1023,19 @@ export class Bar {
         .child(svg(ICON(icon)).size(13)))
       .child(String(m.counts[k]));
 
+    // How much of their plans the agents have used (usage.js): one pill, with the logo of the
+    // agent of the tab on show, a meter for its short window over one for its week, and the most
+    // used limit of its account on the machine whose project is on show, which goes when room
+    // runs short. A peach dot on it: another account there is running low. Faint where that
+    // machine has no account: the fullest of the other machines' then. Peach from usage.js's HOT
+    // on. A click opens the accounts under it: see gauge(). Its hover words go while that popup
+    // is open, which hangs under it.
+    const pill = (p) => gaugePill(t, p, {
+      terse: small, tip: asking("usage") ? "" : p.tip,
+      onPress: (e) => { this.pressed = { k: "usage", x: e.position.x, was: usageShown() }; },
+      onClick: (_e, cx) => this.gauge(cx),
+    });
+
     const side = (id, icon, tip) => {
       const on = Boolean(panel) && !panel.hidden && body?.active === id;
       return iconButton(t, {
@@ -1044,6 +1105,7 @@ export class Bar {
         .when(Boolean(d?.moved) && Boolean(d.widths), (el) => el.child(lifted())))
       .when(n.blocked > 0, (el) => el.child(wants("blocked", "bell", `${n.blocked} need${n.blocked === 1 ? "s" : ""} you: list them`)))
       .when(n.done > 0, (el) => el.child(wants("done", "check", `${n.done} finished: list them`)))
+      .children(used.map(pill))
       .child(side("files", "files", "Files"))
       .child(side("changes", "diff", "Changes"))
       .child(transfer)

@@ -1,7 +1,8 @@
 #!/bin/sh
 # preview-states.sh: like preview.sh, for the states a still fleet doesn't show: a folded
 # machine, folded projects, a project, a machine and a tab dragged in the rail, a machine that does not answer, a tab and a pane waiting for their second close press, the tab menu asking
-# again, a project's empty page, the list of closed projects, the lists the bell and the tick open, the cup that keeps this computer awake in each of its states and the popup it opens, and the transfer window (read, with rows picked, its arrow
+# again, a project's empty page, the list of closed projects, the lists the bell and the tick open, the cup that keeps this computer awake in each of its states and the popup it opens,
+# the agents' plan usage pill in the bar and the popup it opens, and the transfer window (read, with rows picked, its arrow
 # pressed once, picked rows carried over the other side and over a folder's row there, files
 # from outside the app dragged over a folder's row, with a word in a side's find box, with
 # a side's path field open and after a path there could not be read, with a side on a folder
@@ -67,6 +68,19 @@ python3 ../../tools/crop.py $P/states.png $P/bar-awake-off-end.png 3000 0 420 84
 # The popup the cup opens: following the agents while one works and while none does, on, off, when it can't, and on Linux.
 for n in awake awake-idle awake-on awake-off awake-linux; do python3 tools/spec2html.py $P/$n.html --only body --body $O/$n.txt --w 300 --h 179; shot $n 300,179; done
 python3 tools/spec2html.py $P/awake-failed.html --only body --body $O/awake-failed.txt --w 300 --h 203; shot awake-failed 300,203
+# The plan usage pill at the bar's end, after the bell and the tick: as read, all under 80, a week used up, with a
+# second account on another machine (the pill shows this computer's), short of room, where its number goes, a 5 hours
+# used up, which says when it starts over, with a project of that other machine on show (its account), with one of a
+# machine that has no account at all (faint), and on a Codex tab while Claude Code's account runs low (Codex's, with a dot).
+for n in usage usage-low usage-full usage-two usage-small usage-capped usage-bravo usage-away usage-dot; do
+  python3 tools/spec2html.py $P/bar-$n.html --rail $O/rail.txt --bar $O/bar-$n.txt --pane $O/pane.txt --rail-width 256; shot bar-$n 1710,1073
+  python3 ../../tools/crop.py $P/bar-$n.png $P/bar-$n-end.png 2480 0 940 84 2
+done
+# The popup the key opens, as tall as what it holds, on this computer's accounts: as read, all under 80, a week used up,
+# a 5 hours used up, and with a second account on another machine, which that view leaves out. Then every machine's
+# accounts picked, a project of that other machine on show, one of a machine with no account (every machine's at once,
+# and its own view picked), and before anything was read.
+for n in usage:203 usage-low:203 usage-full:203 usage-capped:203 usage-two:203 usage-two-all:283 usage-two-bravo:118 usage-two-away:283 usage-two-bare:70 usage-none:70; do python3 tools/spec2html.py $P/${n%:*}.html --only body --body $O/${n%:*}.txt --w 340 --h ${n#*:}; shot ${n%:*} 340,${n#*:}; done
 for n in transfer transfer-picked transfer-sure transfer-carry transfer-carry-into transfer-outside transfer-find transfer-address transfer-address-bad transfer-big transfer-cut transfer-windows transfer-direct-idle transfer-direct transfer-direct-typed; do shot $n 880,560; done
 shot copies 1710,1073
 # The Files panel. A code view's text is not in the tree: the file on show is drawn from the

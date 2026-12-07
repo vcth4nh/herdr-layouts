@@ -3,12 +3,12 @@
 # for the fixed sample, and runs `herdr-app check --print-spec` on that copy.
 # Output: .local/harness/out/TAG.txt, put there whole once the check has ended. The copy is made
 # in a folder of its own under .local/harness/run/, which goes when the run ends, however it
-# ends: two runs at once never meet. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants, history, awake, files or filemenu; for menu, PANE
+# ends: two runs at once never meet. ROLE is rail, bar, pane, menu, blank, transfer, goto, wants, history, awake, usage, files or filemenu; for menu, PANE
 # is the tab's id, and for wants the state listed (blocked or done). ACTIVE is the project on show (sp9: one showing its empty page; bravo/sp7:
 # one with a single tab, and the empty page that stands by behind it; golf/sp10: the home project of golf, a Windows
 # machine, which Herdr calls "dana" after its folder).
 # Env hooks pretend a state the check can't reach by itself: ROOM, DRAG, ARMED, FOLD, TUCK, PING, HOVER,
-# SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST, AWAKE, HELD, FAILED,
+# SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST, AWAKE, HELD, FAILED, USAGE, VIEW,
 # for the Files panel TOP, OPEN, SHOW, WIDE, MENU, NAMING and BUSY (MENU, NAMING and BUSY for the
 # transfer window too, by side), and for the menu SUBJECT and HOW.
 export S=$(cd "$(dirname "$0")/.." && pwd)
@@ -281,6 +281,34 @@ for f in glob.glob(d + "/*.js"):
         held = "[{ at: Date.now(), ok: true, round: 0 }]" if os.environ.get("HELD") else ""
         failed = json.dumps("caffeinate: program not found") if os.environ.get("FAILED") else "null"
         s = s.replace(head, "const beat = { holds: new Set(%s), next: 0, failed: %s, using: 0, round: 0 };" % (held, failed))
+    # USAGE=1: the agents' plan usage as read before the check, which reads nothing: one Claude
+    # account (5 hours 9, week 92, Fable 81, its record 2 minutes old) and one Codex account (week
+    # 4, its record 3 hours old), both on this computer, each with its login's email, and alpha
+    # logged in to both with no record of its own. USAGE=low: all under 80. USAGE=full:
+    # Claude's week at 100. USAGE=capped: Claude's 5 hours at 100, starting over in 2h 13m.
+    # USAGE=two: and a second Claude account, read on bravo. USAGE=none: nothing read (usage.js).
+    # The emails are made up. VIEW=all: the popup as if every machine's accounts had been picked.
+    if os.environ.get("VIEW") and f.endswith("/usage.js"):
+        head = "this.chosen = null;"
+        assert s.count(head) == 1
+        s = s.replace(head, "this.chosen = %s;" % json.dumps(os.environ["VIEW"]))
+    if os.environ.get("USAGE") and f.endswith("/usage.js"):
+        head = "export const reads = new Map();"
+        assert s.count(head) == 1
+        how = os.environ["USAGE"]
+        week, fable = {"low": (42, 35), "full": (100, 81)}.get(how, (92, 81))
+        m, h, d = 60000, 3600000, 86400000
+        five, fiveIn = (100, 2 * h + 13 * m) if how == "capped" else (9, 57 * m)
+        lim = lambda key, name, span, used, ms, model="null": '{ key: "%s", name: "%s", span: %d, used: %g, resets: Date.now() + %d, model: %s }' % (key, name, span, used, ms, model)
+        dana, lee, sam = '{ email: "dana@example.com", id: "org-1" }', '{ email: "lee@example.org", id: "acct-7" }', '{ email: "sam@example.net", id: "org-3" }'
+        rec = lambda frm, agent, on, ago, limits, who: '{ from: "%s", agent: "%s", on: "%s", at: Date.now() - %d, limits: [%s], who: %s }' % (frm, agent, on, ago, ", ".join(limits), who)
+        place = lambda kept, logins: '{ asked: Date.now(), busy: false, how: "sh", seq: 0, kept: { %s }, logins: { %s } }' % (", ".join("%s: %s" % kv for kv in kept), ", ".join("%s: %s" % kv for kv in logins))
+        seen = [] if how == "none" else [("", place([
+            ("ccstatusline", rec("ccstatusline", "claude", "", 2 * m, [lim("5h", "5 hours", 300, five, fiveIn), lim("week", "Week", 10080, week, 2 * d + 3 * h), lim("week:Fable", "Fable", 10080, fable, 2 * d + 3 * h, '"Fable"')], dana)),
+            ("codex", rec("codex", "codex", "", 3 * h, [lim("week", "Week", 10080, 4, 5 * d)], lee))], [("claude", dana), ("codex", lee)])),
+            ("alpha", place([], [("claude", dana), ("codex", lee)]))]
+        if how == "two": seen.append(("bravo", place([("statusline", rec("statusline", "claude", "bravo", 40 * m, [lim("5h", "5 hours", 300, 30, 3 * h + 10 * m), lim("week", "Week", 10080, 15, 4 * d)], sam))], [("claude", sam)])))
+        s = s.replace(head, "export const reads = new Map([%s]);" % ", ".join('["%s", %s]' % kv for kv in seen))
     # DRAG=from:to[:nowidths]: pretend a tab is held and has been moved (bar.js only).
     if os.environ.get("DRAG") and f.endswith("/bar.js"):
         parts = os.environ["DRAG"].split(":"); F, T = int(parts[0]), int(parts[1])

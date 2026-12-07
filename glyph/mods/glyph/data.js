@@ -498,7 +498,8 @@ export function tabMenu(c, cx) {
 
 // What a popup that a click opened is about, while it shows: a tab, for its menu (`tab:<id>`),
 // the list of the tabs in one state (`wants:<state>`), the list of closed projects
-// (`history`), or how this computer is kept awake (`awake`, awake.js). Herdr keeps a tooltip
+// (`history`), how this computer is kept awake (`awake`, awake.js), or the agents' plan usage
+// (`usage`, usage.js). Herdr keeps a tooltip
 // drawn until the pointer moves, over a popup that a click under it opened too, unless its
 // element is drawn without it: so the copy that opened the popup draws what it is about
 // without its hover words meanwhile (asking()). A module variable draws nothing, so that copy

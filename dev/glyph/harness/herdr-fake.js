@@ -356,8 +356,9 @@ export const spaces = () => SPACES;
 export const panes = () => PANES;
 export const terminals = () => TERMS;
 export const agents = () => PANES.filter((p) => p.status).map((p) => ({ address: p.terminal, pane: p.pane, tab: p.tab, status: p.status, program: p.program }));
-// echo is out of reach, unless a test brings it back with globalThis.__ready.
-export const machines = () => [null, "alpha", "bravo", "charlie", "delta-2", "echo", "foxtrot", ...(GOLF ? ["golf"] : [])].map((name) => ({ name, layout: name === "echo" && !globalThis.__ready ? "unavailable" : "ready" }));
+// echo is out of reach, unless a test brings it back with globalThis.__ready. A test may say this
+// computer is the only machine: globalThis.__alone = true.
+export const machines = () => (globalThis.__alone ? [null] : [null, "alpha", "bravo", "charlie", "delta-2", "echo", "foxtrot", ...(GOLF ? ["golf"] : [])]).map((name) => ({ name, layout: name === "echo" && !globalThis.__ready ? "unavailable" : "ready" }));
 // An agent as the list of closed projects keeps it: what draws its logo, and how many tabs ran it.
 const ran = (p, n) => ({ key: p.key, name: p.name, icon: p.icon, tint: p.tint, tile: p.tile, color: p.color, n });
 // Shared values: what a test or the mod set, over what the app would hold.
@@ -417,10 +418,10 @@ export const nextCommand = () => new Promise((resolve) => { globalThis.__deliver
 // globalThis.__keys.
 const KEYS = [
   ["global", "cmd-shift-n", "space.new"], ["global", "cmd-t", "tab.new"], ["global", "cmd-w", "tab.close"], ["global", "f2", "tab.rename"],
-  ["layout:glyph", "cmd-p", "glyph.goto"], ["layout:glyph", "cmd-shift-c", "glyph.new-claude"], ["layout:glyph", "cmd-shift-o", "glyph.new-codex"],
+  ["layout:glyph", "cmd-p", "glyph.goto"], ["layout:glyph", "cmd-shift-c", "glyph.new-claude"], ["layout:glyph", "cmd-shift-m", "glyph.usage"], ["layout:glyph", "cmd-shift-o", "glyph.new-codex"],
   ["layout:glyph", "cmd-shift-s", "glyph.awake"], ["layout:glyph", "cmd-shift-t", "glyph.transfer"], ["layout:glyph", "cmd-shift-w", "glyph.close-pane"], ["layout:glyph", "cmd-t", "glyph.new"],
   ["layout:glyph", "cmd-w", "glyph.close"], ["layout:glyph", "cmd-y", "glyph.history"], ["layout:glyph", "ctrl-shift-a", "glyph.new-claude"], ["layout:glyph", "ctrl-shift-d", "glyph.new-codex"],
-  ["layout:glyph", "ctrl-shift-h", "glyph.history"], ["layout:glyph", "ctrl-shift-k", "glyph.goto"], ["layout:glyph", "ctrl-shift-r", "glyph.transfer"], ["layout:glyph", "ctrl-shift-s", "glyph.awake"], ["layout:glyph", "ctrl-shift-t", "glyph.new"],
+  ["layout:glyph", "ctrl-shift-h", "glyph.history"], ["layout:glyph", "ctrl-shift-k", "glyph.goto"], ["layout:glyph", "ctrl-shift-m", "glyph.usage"], ["layout:glyph", "ctrl-shift-r", "glyph.transfer"], ["layout:glyph", "ctrl-shift-s", "glyph.awake"], ["layout:glyph", "ctrl-shift-t", "glyph.new"],
   ["layout:glyph", "ctrl-shift-w", "glyph.close"], ["layout:glyph", "ctrl-shift-x", "glyph.close-pane"], ["layout:glyph", "f2", "glyph.rename"],
 ].map(([section, keys, action]) => ({ section, keys, action }));
 export const keys = () => globalThis.__keys ?? KEYS;
