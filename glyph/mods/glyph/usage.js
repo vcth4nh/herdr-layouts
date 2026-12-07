@@ -924,7 +924,7 @@ export class Usage {
     const swaps = (a) => s.swap && a.agent === "claude";
     const head = (a) => h_flex().id(`usage-head-${a.agent}-${a.n}`).h(28).flex_none().px(8).gap(7).items_center()
       .when(a.n > 0, (el) => el.mt(4))
-      .tooltip(swaps(a) ? `${a.tip}. Click to switch accounts with cswap` : a.tip)
+      .tooltip(swaps(a) ? withKey(`${a.tip}. Click to switch accounts with cswap`, keyFor(`mod.open:${SWAP}`)) : a.tip)
       .when(swaps(a), (el) => el.rounded(8).cursor_pointer().hover((x) => x.bg(t.hover)).on_click(() => this.swapTo()))
       .child(logo(a.program, 16, inkOf(t, a.program)))
       .child(div().flex_shrink(1).min_w(0).truncate().text_size(13).text_color(t.foreground).child(a.who || a.name))

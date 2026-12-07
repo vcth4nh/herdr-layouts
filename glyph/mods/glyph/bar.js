@@ -1,9 +1,10 @@
 // The top strip. Left: the shown project (its tile and name; click for the list you type
 // in to go to a tab, goto.js, which the search button at the far end opens too),
 // then its tabs: each is its logo and its title (the name you gave it, else what its
-// agent says it is doing; a tab with nothing to say yet is its logo alone). The titles
-// share the strip: short ones stay whole, long ones shorten together, and when there is
-// no room for words the resting tabs are logos and only the shown one keeps its title.
+// agent says it is doing; a tab with nothing to say yet is its logo alone). The tabs
+// with a title share the strip and are all one width: as wide as the longest title needs,
+// and narrower together as room runs out. When there is no room for words the resting
+// tabs are logos and only the shown one keeps its title.
 // Double-click a tab to rename it (F2 does the same for the shown one), right-click it
 // for its menu, scroll the strip to step through them, and drag a tab along the strip
 // to move it: it lifts, the others step aside as it goes, and where it stands when you
@@ -48,9 +49,10 @@ const stop = (_e, cx) => cx.stop_propagation();
 
 const TITLE = 12.5;     // the size tab titles are set in
 const TITLE_MAX = 240;  // the most room one title takes
-const TITLE_MIN = 32;   // with less than this for each, resting tabs go back to logos
+const TITLE_MIN = 32;   // with less than this for each resting title, resting tabs go back to logos
 const LAUNCH = 32;      // how wide the launchers are as one button: see render()
 const GAP = 3;          // between two tabs
+const BASE = 12;        // what every tab with a title grows from: no less than a pill's own padding, see chip()
 const AWAY = 400;       // ms a held tab waits for a pointer that left the strip
 const LAND = 2000;      // ms a dropped tab's preview waits for the move to really happen
 const PAGE = 4000;      // ms an empty page that was asked for is given to come: a last tab waits that long for it
@@ -67,17 +69,13 @@ const KEPT = 100;       // how many used tabs the bar remembers
 const WAKE = 1000;      // ms between looks at whether this computer is to be kept awake: see wake()
 const METER = 1000;     // ms between looks at the agents' plan usage: see meter()
 
-// The room each title gets when `room` is shared out: those that need less keep their
-// own width, the rest get this much each. Infinity: all of them fit as they are.
-function fit(wants, room) {
-  const sorted = [...wants].sort((a, b) => a - b);
-  let left = room;
-  for (let i = 0; i < sorted.length; i++) {
-    const share = left / (sorted.length - i);
-    if (sorted[i] >= share) return share;
-    left -= sorted[i];
-  }
-  return Infinity;
+// How wide each resting tab with a title comes out when `room` is shared out among `n` tabs
+// with titles: the same for all, `most` at most. The shown tab is one of the `n` when `floor`
+// is given, the least it takes: once an even share is under that, it keeps its floor and the
+// others share what is left.
+function fit(n, room, most, floor = 0) {
+  const even = room / n;
+  return Math.min(most, floor > even && n > 1 ? (room - floor) / (n - 1) : even);
 }
 
 // The tab that shows in place of a project that closed while on show: the row after it in
@@ -886,7 +884,16 @@ export class Bar {
     // the shown one's close button.
     const widths = tabs.map((c) => (c.title ? Math.min(Math.ceil(textWidth(c.title, TITLE)) + 1, TITLE_MAX) : 0));
     const rest = (c) => (c.active ? 66 : 46);
-    const taken = tabs.reduce((sum, c) => sum + 3 + (c.title ? rest(c) : c.active ? 61 : 32), 0);
+    // Every tab with a title is as wide as the others: as wide as the longest title needs
+    // beside the shown tab's close button, whichever tab is shown, so the row stays as it is
+    // when another tab is. A tab with nothing to say is its logo alone.
+    const titles = widths.filter(Boolean).length;
+    const even = titles ? 66 + Math.max(...widths) : 0;
+    // The few words the shown tab keeps however little room there is.
+    const front = tabs.findIndex((c) => c.active && c.title);
+    const floor = front < 0 ? 0 : 66 + Math.min(widths[front], 56);
+    // What the gaps and the tabs without a title take.
+    const taken = tabs.reduce((sum, c) => sum + GAP + (c.title ? 0 : c.active ? 61 : 32), 0);
     // The usage pill (usage.js), outside the tabs' part, loses its number when room runs short
     // (`small` below), which gives that part its width. So while it is drawn without it, the
     // room measured is taken less that width (`spare`, a little over, as textWidth is), or the
@@ -899,7 +906,7 @@ export class Bar {
     // The room the tabs and the launchers have. It is measured in the window's pixels, which
     // Herdr's zoom makes larger than the mod's own.
     const room = this.room === null ? null : this.room / zoom - spare;
-    const crowded = room !== null && fit(widths.filter(Boolean), room - startersWidth - taken) < TITLE_MIN;
+    const crowded = room !== null && titles > (front < 0 ? 0 : 1) && fit(titles, room - startersWidth - taken, even, floor) < 46 + TITLE_MIN;
     // As room runs out, the resting tabs go back to logos (`crowded`), then the launchers
     // become one button and the usage pill loses its number (`small`), then the shown tab
     // gives up its title and keeps its logo and its × (`bare`). Only past that is the row cut.
@@ -926,11 +933,15 @@ export class Bar {
       // id of that drag's own, so each drag starts from rest and leaves nothing behind.
       const sliding = Boolean(d?.moved);
       return h_flex().id(sliding ? `chip-${c.id}~${d.serial}` : `chip-${c.id}`).h(32).pl(1).pr(c.active ? 7 : label ? 10 : 1).gap(5).items_center().rounded(16).cursor_pointer()
-        // Every title grows from nothing by the same amount, and stops at its own width:
-        // that is the sharing out. The shown tab starts 20 ahead, for its close button,
-        // and keeps a few words however little room there is.
-        .when(Boolean(label), (el) => el.flex_grow(1).flex_shrink(1).flex_basis(c.active ? 20 : 0)
-          .min_w(rest(c) + (c.active ? Math.min(widths[i], 56) : 0)).max_w(rest(c) + widths[i]))
+        // Every tab with a title grows from the same start by the same amount and stops at
+        // the same width (`even`): that makes them one width, in room to spare and short of
+        // it. The start is BASE, not nothing: a pill can't start under its own padding, 8px
+        // on the shown tab and 11 on the others, and from nothing the shown tab came out 3px
+        // narrower. The shown tab keeps a few words however little room there is, and is then
+        // the wider one. With the resting tabs back to logos it is the only one with a title,
+        // and takes what its own needs.
+        .when(Boolean(label), (el) => el.flex_grow(1).flex_shrink(1).flex_basis(BASE)
+          .min_w(c.active ? floor : rest(c)).max_w(crowded ? rest(c) + widths[i] : even))
         .when(!label, (el) => el.flex_none())
         .when(c.active && !held, (el) => el.bg(hot ? alpha(red, "38") : t.raised))
         .when(held, (el) => el.bg(alpha(t.accent, "40")))
@@ -1058,7 +1069,7 @@ export class Bar {
         .child(svg(ICON("ring")).size(28).text_color(t.working).spin(1300))))
       .child(iconButton(t, {
         id: "transfer", icon: "transfer", onClick: () => openTransfer(),
-        tip: [withKey("Copy files between machines", keyFor("glyph.transfer")), moving ? `${moving} under way` : "", lost ? `${lost} failed` : ""].filter(Boolean).join(", "),
+        tip: withKey(["Copy files between machines", moving ? `${moving} under way` : "", lost ? `${lost} failed` : ""].filter(Boolean).join(", "), keyFor("glyph.transfer")),
       }))
       .when(lost > 0, (el) => el.child(div().absolute().top(3).right(3).size(6).rounded_full().bg(t.blocked)));
 
@@ -1113,8 +1124,8 @@ export class Bar {
       .child(iconButton(t, { id: "search", icon: "search", tip: withKey("Go to a tab", keyFor("glyph.goto")), onClick: () => openGoto() }))
       // Where the system draws no window buttons (Linux, Windows), these are them.
       .when(Boolean(w?.buttons), (el) => el
-        .child(iconButton(t, { id: "win-min", icon: "minus", tip: "Minimize", onClick: () => run("window.minimize") }))
-        .child(iconButton(t, { id: "win-max", icon: w.maximized ? "unzoom" : "zoom", tip: w.maximized ? "Restore" : "Maximize", onClick: () => run("window.maximize") }))
-        .child(iconButton(t, { id: "win-close", icon: "x", tip: "Close", onClick: () => run("window.close") })));
+        .child(iconButton(t, { id: "win-min", icon: "minus", tip: withKey("Minimize", keyFor("window.minimize")), onClick: () => run("window.minimize") }))
+        .child(iconButton(t, { id: "win-max", icon: w.maximized ? "unzoom" : "zoom", tip: withKey(w.maximized ? "Restore" : "Maximize", keyFor("window.maximize")), onClick: () => run("window.maximize") }))
+        .child(iconButton(t, { id: "win-close", icon: "x", tip: withKey("Close", keyFor("window.close")), onClick: () => run("window.close") })));
   }
 }

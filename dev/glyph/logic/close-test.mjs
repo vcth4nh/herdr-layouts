@@ -808,7 +808,7 @@ for (const key of ["close", "close-pane"]) {
   byId(a.root(), "start-codex").handlers.on_click({}, cx);
   eq(runs(), [["tab.new", { space: "sp2" }], ["tab.new", { space: "sp2", argv: ["codex", "--no-daemon"] }]], "the pill starts the same things");
   eq([byId(a.root(), "start-shell").props.tooltip[0], byId(a.root(), "start-claude").props.tooltip[0], byId(a.root(), `close-tb3`).props.tooltip[0]],
-    ["New terminal tab  ⌘T", "New Claude Code tab  ⇧⌘C", "Close tab  ⌘W"], "hover labels name the keys");
+    ["New terminal tab (⌘T)", "New Claude Code tab (⇧⌘C)", "Close tab (⌘W)"], "hover labels name the keys");
   // The plain terminal's starter wears what a shell tab wears.
   let pic = null;
   for (const ch of byId(a.root(), "start-shell").children) if (ch?.__node?.kind === "svg") pic = ch.__node;

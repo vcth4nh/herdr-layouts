@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, panes, spaces, props, run } from "herdr";
-import { tilde, way, called, closeTab, closePane, homeOf, ARM } from "./data.js";
+import { tilde, way, called, closeTab, closePane, homeOf, keyFor, withKey, ARM } from "./data.js";
 import { ICON, INK, logo, iconButton, danger } from "./ui.js";
 
 export class PaneHead {
@@ -39,7 +39,9 @@ export class PaneHead {
     const careful = Boolean(p.terminal) && !p.program?.shell && !homeOf(p.terminal);
     const armed = this.sure > 0 && Date.now() - this.sure < ARM;
     const red = danger(t);
-    const act = (key, icon, tip, command, args) => iconButton(t, { id: `${key}-${id}`, icon, tip, size: 22, glyph: 13, onClick: (_e, cx) => { cx.stop_propagation(); run(command, args); } });
+    // A button's words end with the key bound to its command (`bound`, as keys.json names it),
+    // which does the same to the pane that has the keyboard.
+    const act = (key, icon, tip, bound, command, args) => iconButton(t, { id: `${key}-${id}`, icon, tip: withKey(tip, keyFor(bound)), size: 22, glyph: 13, onClick: (_e, cx) => { cx.stop_propagation(); run(command, args); } });
     const shut = (_e, cx) => {
       cx.stop_propagation();
       if (careful && !armed) {
@@ -58,7 +60,7 @@ export class PaneHead {
     };
     // Armed, it stays red under the pointer that just clicked it.
     const close = div().id(`close-${id}`).flex_none().size(22).rounded(8).flex().items_center().justify_center().cursor_pointer()
-      .tooltip(armed ? "Again to close" : alone ? "Close tab" : "Close pane")
+      .tooltip(armed ? "Again to close" : alone ? withKey("Close tab", keyFor("glyph.close", "tab.close")) : withKey("Close pane", keyFor("glyph.close-pane", "pane.close")))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(shut)
       .when(!armed, (el) => el.text_color(t.dim).hover((x) => x.bg(t.hover).text_color(t.foreground)))
@@ -84,11 +86,11 @@ export class PaneHead {
       .child(div().flex_1())
       .when(Boolean(how), (el) => el.child(how))
       // Zoomed with others behind it: the way back stays in sight.
-      .when(p.zoomed && !alone && !this.hovered, (el) => el.child(act("unzoom", "unzoom", "Show all panes", "pane.zoom", { pane: id })))
+      .when(p.zoomed && !alone && !this.hovered, (el) => el.child(act("unzoom", "unzoom", "Show all panes", "pane.zoom", "pane.zoom", { pane: id })))
       .when(this.hovered, (el) => el
-        .child(act("right", "split-right", "Split right", "pane.split", { direction: "right", pane: id }))
-        .child(act("down", "split-down", "Split down", "pane.split", { direction: "down", pane: id }))
-        .when(!alone, (x) => x.child(act("zoom", p.zoomed ? "unzoom" : "zoom", p.zoomed ? "Show all panes" : "Zoom", "pane.zoom", { pane: id }))))
+        .child(act("right", "split-right", "Split right", "pane.split:right", "pane.split", { direction: "right", pane: id }))
+        .child(act("down", "split-down", "Split down", "pane.split:down", "pane.split", { direction: "down", pane: id }))
+        .when(!alone, (x) => x.child(act("zoom", p.zoomed ? "unzoom" : "zoom", p.zoomed ? "Show all panes" : "Zoom", "pane.zoom", "pane.zoom", { pane: id }))))
       // A close that waits for its second click stays in sight when the pointer leaves.
       .when(this.hovered || armed, (el) => el.child(close));
   }

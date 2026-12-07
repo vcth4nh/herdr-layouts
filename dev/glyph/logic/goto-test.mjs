@@ -174,7 +174,7 @@ const fresh = () => {
   byId(root, "search").handlers.on_click({}, cx);
   eq(CALLS.filter((c) => c[0] === "openOverlay").map((c) => c[1]), [SPEC, SPEC, SPEC], "glyph.goto, a click on the project's name and the search button open the list");
   ok(!CALLS.some((c) => c[0] === "run" && c[1] === "mod.open"), "Herdr's own picker is not opened");
-  eq(byId(root, "search").props.tooltip[0], "Go to a tab  ⌘P", "the search button's words, with the key keys.json gives it");
+  eq(byId(root, "search").props.tooltip[0], "Go to a tab (⌘P)", "the search button's words, with the key keys.json gives it");
   // Asked for again while a list shows, the list closes. Once it is gone, however it went,
   // the next ask opens one.
   const ask = async () => { CALLS.length = 0; globalThis.__deliver("goto"); await new Promise((r) => setTimeout(r, 5)); return CALLS.map((c) => c[0] + (c[0] === "closeOverlay" ? " " + c[1] : "")); };

@@ -1,7 +1,7 @@
 // glyph/keys.json against Herdr's own keys, and the keys the hover words show on each system.
 // Run: sh logic/run.sh keys-test.mjs
 import { readFileSync } from "node:fs";
-import { keyFor } from "./data.mjs";
+import { keyFor, withKey } from "./data.mjs";
 import { Bar } from "./bar.mjs";
 import { byId } from "./kit-stub.mjs";
 import { keys } from "./herdr-fake.mjs";
@@ -70,7 +70,7 @@ for (const p of ["linux", "windows"]) {
   globalThis.__platform = p;
   eq(shown(), linux, `${p} shows the keys without ⌘`);
   const root = new Bar(cx).render();
-  eq(byId(root, "search").props.tooltip[0], "Go to a tab  Ctrl+Shift+K", `${p}: the search button's words`);
+  eq(byId(root, "search").props.tooltip[0], "Go to a tab (Ctrl+Shift+K)", `${p}: the search button's words`);
 }
 
 // Without the layout's keys, Herdr's own (here those of Linux) are the ones shown.
@@ -83,6 +83,25 @@ eq([keyFor("glyph.new-claude"), keyFor("glyph.new")], ["Ctrl+Shift+C", "Super+T"
 globalThis.__platform = "macos";
 eq([keyFor("glyph.new-claude"), keyFor("glyph.new")], ["⇧⌘C", "⌘T"], "macOS: secondary and super are ⌘");
 delete globalThis.__keys;
+
+// Herdr's own commands, named as keys.json names them, one with its first argument. The fake
+// app binds a few as a Mac's Herdr does, and none to adding a machine.
+eq([keyFor("app.settings"), keyFor("pane.split:right"), keyFor("pane.split:down"), keyFor("pane.zoom"), keyFor("space.new"), keyFor("mod.open:machine-add")],
+  ["⌘,", "⌘D", "⇧⌘D", "⇧⌘Enter", "⇧⌘N", ""], "Herdr's own keys are read the same way, and a command nobody bound has none");
+// The layout's section wins over global: ⌘T, ⌘W and ⇧⌘W are the layout's there.
+eq([keyFor("tab.new"), keyFor("tab.close"), keyFor("pane.close"), keyFor("glyph.close-pane", "pane.close")], ["", "", "", "⇧⌘W"], "a global key the layout gives to another command is not shown for Herdr's");
+globalThis.__keys = [
+  { section: "global", keys: "shift-cmd-K", action: "app.palette" }, { section: "layout:glyph", keys: "cmd-shift-k", action: "glyph.goto" },
+  { section: "global", keys: "cmd-y", action: "space.new" }, { section: "layout:glyph", keys: "cmd-y", action: "space.new" },
+  { section: "global", keys: "cmd-r", action: { command: "layout.resize", args: { id: "sidebar", px: 240 } } },
+  { section: "terminal", keys: "cmd-f", action: "terminal.search" },
+];
+eq([keyFor("app.palette"), keyFor("space.new"), keyFor("layout.resize"), keyFor("terminal.search")], ["", "⌘Y", "", ""],
+  "the same key spelled another way is still the layout's, one bound to the same command in both stays, and a binding with named arguments or of another section is passed over");
+delete globalThis.__keys;
+// The one form of a hover label with a key.
+eq([withKey("Close tab", "⌘W"), withKey("Add a machine", ""), withKey("Copy files, 2 under way", keyFor("glyph.transfer"))], ["Close tab (⌘W)", "Add a machine", "Copy files, 2 under way (⇧⌘T)"],
+  "the key in brackets after the words, and the words alone where no key is bound");
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

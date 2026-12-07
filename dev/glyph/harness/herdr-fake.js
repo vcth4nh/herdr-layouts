@@ -414,10 +414,12 @@ export const focused = () => {
 // A test delivers a key command by calling globalThis.__deliver(name).
 export const nextCommand = () => new Promise((resolve) => { globalThis.__deliver = resolve; });
 // The bindings in the order Herdr lists them, by section and then by key. The layout:glyph
-// ones are glyph/keys.json's, which keys-test.mjs checks. A test may give others in
-// globalThis.__keys.
+// ones are glyph/keys.json's, which keys-test.mjs checks. The global ones are a few of
+// Herdr's own on a Mac, for the commands glyph's controls run: three of them (⇧⌘W, ⌘T, ⌘W)
+// the layout gives to its own commands. A test may give others in globalThis.__keys.
 const KEYS = [
-  ["global", "cmd-shift-n", "space.new"], ["global", "cmd-t", "tab.new"], ["global", "cmd-w", "tab.close"], ["global", "f2", "tab.rename"],
+  ["global", "cmd-,", "app.settings"], ["global", "cmd-d", "pane.split:right"], ["global", "cmd-shift-d", "pane.split:down"], ["global", "cmd-shift-enter", "pane.zoom"],
+  ["global", "cmd-shift-n", "space.new"], ["global", "cmd-shift-w", "pane.close"], ["global", "cmd-t", "tab.new"], ["global", "cmd-w", "tab.close"], ["global", "f2", "tab.rename"],
   ["layout:glyph", "cmd-p", "glyph.goto"], ["layout:glyph", "cmd-shift-c", "glyph.new-claude"], ["layout:glyph", "cmd-shift-m", "glyph.usage"], ["layout:glyph", "cmd-shift-o", "glyph.new-codex"],
   ["layout:glyph", "cmd-shift-s", "glyph.awake"], ["layout:glyph", "cmd-shift-t", "glyph.transfer"], ["layout:glyph", "cmd-shift-w", "glyph.close-pane"], ["layout:glyph", "cmd-t", "glyph.new"],
   ["layout:glyph", "cmd-w", "glyph.close"], ["layout:glyph", "cmd-y", "glyph.history"], ["layout:glyph", "ctrl-shift-a", "glyph.new-claude"], ["layout:glyph", "ctrl-shift-d", "glyph.new-codex"],

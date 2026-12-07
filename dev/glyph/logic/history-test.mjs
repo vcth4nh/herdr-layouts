@@ -350,7 +350,7 @@ const fresh = async (wait = true) => {
   globalThis.__props = { role: "rail" };
   const rail = new Rail(cx).render();
   const button = byId(rail, "history");
-  eq(button.props.tooltip[0], "Closed projects  ⌘Y", "the button's words, with the key keys.json gives it");
+  eq(button.props.tooltip[0], "Closed projects (⌘Y)", "the button's words, with the key keys.json gives it");
   button.handlers.on_click({}, cx);
   eq(CALLS, [["openOverlay", { mod: "glyph", kind: "popup", width: 440, height: 0.8, props: { role: "history" } }]], "the button opens the list where the pointer is");
   // While the list it opened is on show the button has no hover words, which Herdr would leave
@@ -360,7 +360,7 @@ const fresh = async (wait = true) => {
   globalThis.__props = { role: "history", overlay: "ov1" };
   new History(cx).gone();
   globalThis.__props = { role: "rail" };
-  eq(words(), "Closed projects  ⌘Y", "the list gone: the button has them again");
+  eq(words(), "Closed projects (⌘Y)", "the list gone: the button has them again");
   let foot = null;
   walk(rail, (n) => { if (n.children.some((c) => c?.__node?.id === "history")) foot = n; });
   const ids = foot.children.map((c) => c.__node.id ?? c.__node.children[0]?.__node?.id);

@@ -42,6 +42,13 @@ byId(root, "machine-delta-2").handlers.on_click({}, cx);
 byId(root, "machine-echo").handlers.on_click({}, cx);
 eq(runs(), [["space.new", { machine: "charlie" }], ["app.settings", { section: "machines" }], ["app.settings", { section: "machines" }]], "shelf clicks");
 ok(!byId(root, "space-new-charlie") && Boolean(byId(root, "space-new-alpha")), "only machines with projects have a + on their line");
+// Hover words end with the key bound to what a click does, where one is bound. The project on
+// show is alpha's, so Herdr's key for a new project starts one there.
+eq(["settings", "add-machine", "space-new"].map((id) => byId(root, id).props.tooltip[0]), ["Settings: an update is ready (⌘,)", "Add a machine", "New project (⇧⌘N)"], "the foot: Herdr's keys for Settings and a new project, after whatever the words say, and none for what no key is bound to");
+eq([byId(root, "space-new-alpha").props.tooltip[0], byId(root, "space-new-local").props.tooltip[0]], ["New project on alpha (⇧⌘N)", "New project"], "a machine's +: the key only on the machine of the project on show, where it does the same");
+globalThis.__keys = [{ section: "global", keys: "cmd-shift-j", action: "mod.open:machine-add" }];
+eq(["settings", "add-machine"].map((id) => byId(rail.render(), id).props.tooltip[0]), ["Settings: an update is ready", "Add a machine (⇧⌘J)"], "the keys are read at each draw: one bound since shows, one no longer bound is gone");
+delete globalThis.__keys;
 
 // How quick the other machines are to answer. The rail asks each one in reach as soon as it
 // knows them: never this computer, nor a machine that needs a login or is out of reach.
@@ -891,7 +898,8 @@ const head = (pane) => {
   const { draw } = head("p8");
   let r = draw();
   ok(!byId(r, "zoom-p8") && Boolean(byId(r, "right-p8")) && Boolean(byId(r, "close-p8")), "a lone pane: split and close, no zoom");
-  eq(byId(r, "close-p8").props.tooltip[0], "Close tab", "its close closes the tab");
+  eq(byId(r, "close-p8").props.tooltip[0], "Close tab (⌘W)", "its close closes the tab, as the layout's key does");
+  eq([byId(r, "right-p8").props.tooltip[0], byId(r, "down-p8").props.tooltip[0]], ["Split right (⌘D)", "Split down (⇧⌘D)"], "the splits end with Herdr's own keys for them");
   CALLS.length = 0; delete SHARED["glyph.shut"];
   byId(r, "close-p8").handlers.on_click({}, cx);
   r = draw();
@@ -903,14 +911,20 @@ const head = (pane) => {
   panes().push({ pane: "p-split", terminal: "t-split", tab: "alpha/tb8", title: "", cwd: "/home/me", branch: null, status: null, app: null, program: shellP, focused: false, zoomed: false });
   r = draw();
   ok(Boolean(byId(r, "zoom-p8")), "two panes: zoom shows");
-  eq(byId(r, "close-p8").props.tooltip[0], "Close pane", "two panes: close is for the pane, and the second click left nothing armed");
+  eq(byId(r, "close-p8").props.tooltip[0], "Close pane (⇧⌘W)", "two panes: close is for the pane, and the second click left nothing armed");
   // Zoomed, the same button says it shows all panes again, under the pointer or not. It keeps
   // its id, so a tooltip that began before the click is still the one on show after it.
   const p8 = panes().find((p) => p.pane === "p8");
-  eq([byId(r, "zoom-p8").props.tooltip[0], byId(r, "zoom-p8").children[0].__node.arg], ["Zoom", "mods/glyph/icons/zoom.svg"], "not zoomed: Zoom");
+  eq([byId(r, "zoom-p8").props.tooltip[0], byId(r, "zoom-p8").children[0].__node.arg], ["Zoom (⇧⌘Enter)", "mods/glyph/icons/zoom.svg"], "not zoomed: Zoom");
   p8.zoomed = true;
   r = draw();
-  eq([byId(r, "zoom-p8").props.tooltip[0], byId(r, "zoom-p8").children[0].__node.arg], ["Show all panes", "mods/glyph/icons/unzoom.svg"], "zoomed: the way back, under the same id");
+  eq([byId(r, "zoom-p8").props.tooltip[0], byId(r, "zoom-p8").children[0].__node.arg], ["Show all panes (⇧⌘Enter)", "mods/glyph/icons/unzoom.svg"], "zoomed: the way back, under the same id");
+  // With no key bound to a command, its button has its words alone.
+  globalThis.__keys = [{ section: "layout:glyph", keys: "cmd-w", action: "glyph.close" }];
+  r = draw();
+  eq(["right", "down", "zoom", "close"].map((k) => byId(r, `${k}-p8`).props.tooltip[0]), ["Split right", "Split down", "Show all panes", "Close pane"], "no key bound: the words alone");
+  delete globalThis.__keys;
+  r = draw();
   p8.zoomed = false;
   const other = head("p-split");
   r = other.draw();

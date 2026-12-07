@@ -3,6 +3,7 @@ import { Menu } from "./menu.mjs";
 import { byId, walk } from "./kit-stub.mjs";
 import { spaces, terminals, CALLS } from "./herdr-fake.mjs";
 import { ripe } from "./data.mjs";
+import { textWidth } from "./ui.mjs";
 
 let failed = 0, passed = 0;
 const ok = (cond, what) => { if (cond) passed++; else { failed++; console.log("FAIL:", what); } };
@@ -301,6 +302,44 @@ const reorder = (from, to) => { const t = tabsNow(); t.splice(to, 0, ...t.splice
   globalThis.__maximized = true;
   eq([before, tip()], ["Maximize", "Restore"], "Maximize, and Restore once maximized");
   delete globalThis.__maximized; delete globalThis.__buttons;
+}
+// 18. One width. Every tab with a title takes the same room: as wide as the longest title
+// needs beside a close button, whichever tab is on show, and narrower together short of room.
+// alpha/sp4 has eight tabs with a title and one without.
+{
+  const a = fresh();
+  await new Promise((r) => setTimeout(r, 5)); // the machine says what it can start
+  const shape = () => tabsNow().map((_, i) => { const p = a.chip(i).props; return p.max_w ? { grow: p.flex_grow[0], from: p.flex_basis[0], least: p.min_w[0], most: p.max_w[0] } : null; });
+  const sized = (width) => { byId(a.root(), "chips").handlers.on_size_change({ width, height: 42 }, cx); a.render(); return shape(); };
+  const uniq = (list) => [...new Set(list)];
+  const tabs = tabsNow(), shown = tabs.findIndex((c) => c.active);
+  const said = (i) => { const out = []; walk({ __node: a.chip(i) }, (n) => { for (const c of n.children) if (typeof c === "string") out.push(c); }); return out.join(" "); };
+  let s = sized(1200);
+  // What the longest title on show needs, as bar.js measures it, with a logo and a close button.
+  const even = 66 + Math.max(...tabs.map((_, i) => Math.ceil(textWidth(said(i), 12.5)) + 1));
+  eq([s.filter(Boolean).length, s[8], Boolean(a.chip(8).props.flex_none)], [8, null, true], "eight tabs have a title, and the one with nothing to say is its logo alone");
+  eq(uniq(s.filter(Boolean).map((x) => `${x.grow} ${x.from} ${x.most}`)), [`1 12 ${even}`], "every tab with a title grows alike from one start, past either pill's padding, and stops at one width: what the longest title needs with a logo and a close button");
+  eq([a.chip(shown).props.pl[0] + a.chip(shown).props.pr[0], a.chip(0).props.pl[0] + a.chip(0).props.pr[0]], [8, 11], "the shown tab's padding and a resting tab's differ, and both are under that start");
+  ok(even > 66 + 100 && even < 306, `that width is the longest title's, under the 240px a title may take: ${even}`);
+  eq([s[shown].least, uniq(s.filter((x, i) => x && i !== shown).map((x) => x.least))], [96, [46]], "the shown tab keeps its few words, and the others all give way alike");
+  // Another tab on show: no tab changes its width, so none moves.
+  tabs[shown].active = false; tabs[6].active = true;
+  a.render();
+  s = shape();
+  eq([uniq(s.filter(Boolean).map((x) => x.most)), s[6].least, s[shown].least], [[even], 122, 46], "another tab on show: the same width for all, and the few words kept are now its own");
+  tabs[6].active = false; tabs[shown].active = true;
+  // A longer title makes every tab wider, up to the 240px one title may take.
+  const was = { name: tabs[1].name, named: tabs[1].named };
+  Object.assign(tabs[1], { name: "A".repeat(60), named: true });
+  a.render();
+  eq(uniq(shape().filter(Boolean).map((x) => x.most)), [306], "a title past 240px counts as 240: every tab then stops at 306");
+  Object.assign(tabs[1], was);
+  // Short of room every resting title gets the same share. The resting tabs go back to logos
+  // once that share is under 32px: with 163 for the launchers, 59 for the gaps and the tab
+  // without a title, and 96 for the shown tab, seven resting tabs of 46 + 32 need 864.
+  eq([sized(864).filter(Boolean).length, sized(863).filter(Boolean).length], [8, 1], "the resting tabs keep their titles down to 32px each, and are logos below that");
+  eq(sized(863)[shown], { grow: 1, from: 12, least: 96, most: 96 }, "then the shown tab is the only one with a title, and takes what its own needs");
+  sized(1200);
 }
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

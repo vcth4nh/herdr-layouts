@@ -35,7 +35,7 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 
 - It is 42px tall, and is also the window's drag strip.
 - The shown project's 22px tile and name at 13.5px, and its machine if it is another one.
-- Its tabs as 32px pills: a 24px orb and a title at 12.5px. The shown tab is raised and has an ×.
+- Its tabs as 32px pills: a 24px orb and a title at 12.5px. Every pill with a title is as wide as the others. The shown tab is raised and has an ×.
 - A dashed pill of launchers: a plus, up to four installed agents' logos, the terminal logo, and three dots.
 - On the right: a peach bell with the number of tabs that are blocked and a green tick with the number that are done, each only while there is such a tab ("Agent states" below), then the usage pill, once glyph has read an agent's plan usage, then Files, Changes, the transfer button (two opposed arrows), a cup with steam rising from it, and search.
 - While files are being copied a blue arc turns around the transfer button. A peach dot on it says a copy failed.
@@ -185,6 +185,9 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - Type in it to narrow the list: every word typed must be in a tab's label, its agent's title, its project, its machine or its program. ↑ and ↓ move, and Enter or a click shows the picked tab. A click on a project's line shows that project. Esc or ⌘P again closes the list.
 - Scroll over the bar to step through its tabs.
 - Hover a tab, its bead or a sub-agent for its words: a tab's title, project, machine, state, how long it has been working or idle, and how many sub-agents; a sub-agent's name, title and state.
+- Hover a button for what a press on it does. Where a key does the same, the words end with it in brackets: "Close tab (⌘W)", "Settings (⌘,)", "Copy files between machines, 2 under way (⇧⌘T)". A button no key is bound to has its words alone: "Add a machine".
+- The keys shown are the ones bound at that moment, glyph's own and Herdr's. Herdr reads its keys from `~/.config/herdr-app/keys.json` ("Keys" under "Built from"), so a key you bind there, change or take out shows at the next draw.
+- A pane header's buttons show the keys that split, zoom and close the pane with the keyboard. A machine's "+" shows Herdr's key for a new project only on the machine of the project on show, where that key starts one.
 
 **The bell and the tick**
 
@@ -203,7 +206,9 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - A tab's title is the name it was given, else its agent's own title, else nothing. The rail falls back to its folder or program.
 - A title the terminal sets shows once it has stayed 0.5 s, so a shell's quick command (`ls`, `cd`, `clear`) never puts its name on the tab. A name you give a tab shows at once.
 - A sub-agent goes by the name it was started with (`hc run --name`), else its agent's own title, else its program.
-- Titles in the bar share the room: short ones stay whole, long ones are cut to a common width, at most 240px. With under 32px each, every tab but the shown one shows its logo only.
+- In the bar every tab with a title has the same width: what the longest title needs beside the shown tab's ×, with at most 240px for the title. A tab with no title is its logo alone.
+- Short of room they all get narrower together, and a title that no longer fits ends in an ellipsis. The shown tab has its × inside the same width. It keeps at least 56px of its title, so in very little room it is the wider one.
+- With under 32px for the title of each tab that is not shown, every tab but the shown one shows its logo only.
 - Shorter of room still, the launchers become one "+" that opens Herdr's full "new" menu, and then the shown tab gives up its title and keeps its logo and ×. Only past that is the row cut.
 - Double-click a tab's pill in the bar, press F2, or right-click a tab and choose Rename to name it. The dialog is Herdr's own, with the agent's title as its hint.
 - Right-click a tab for Rename, New tab and Close.
@@ -250,7 +255,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - Kept awake, this computer does not sleep while it is idle, and that is all ("Keeping this computer awake" under "Watch out").
 - With Agent set, the cup brightens and its dot turns blue within about a second of an agent starting work here, and the cup dims about as soon once none works.
 - Off, another layout or quitting Herdr lets this computer sleep again within two minutes.
-- Hover the cup for what it does now and its key ("Keeping this Mac awake while 2 agents work  ⇧⌘S").
+- Hover the cup for what it does now and its key ("Keeping this Mac awake while 2 agents work (⇧⌘S)").
 - When this computer can't be kept awake, the cup gets its peach dot, and the popup and the hover say why. It is tried again a minute later, and at once when a way is set, the one set too.
 
 **Plan usage**
@@ -268,7 +273,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - An account's machines are those it was read on and those logged in to it: a machine with a login and no record of its own shows its account as it was read elsewhere.
 - A reading that says nothing of its account joins the account whose week starts over within 2 minutes of its own (with no week, its longest window still running). One with no window whose reset time is still to come is an account of its own, on its machine.
 - Of two readings of one limit in one window, the one true later stands, higher or lower: ccstatusline's cache, Codex's lines and Claude Code's answer each say what was true at their own time. Where two of those give different windows of one limit, the newer record's window stands. The status line capture is the exception ("Plan usage" under "Watch out").
-- There is one pill, however many agents glyph reads. It shows the account of the agent in the tab on show, on the machine whose project is on show, so its logo is that tab's. Hover it for each of that account's limits ("Claude Code: 5 hours 42%, week 97%, Fable 83%  ⇧⌘M").
+- There is one pill, however many agents glyph reads. It shows the account of the agent in the tab on show, on the machine whose project is on show, so its logo is that tab's. Hover it for each of that account's limits ("Claude Code: 5 hours 42%, week 97%, Fable 83% (⇧⌘M)").
 - When another account on that machine is at 80% or more, the pill gets a peach dot, and its hover names the fullest of those ("Codex: week 4%, and Claude Code at 92%").
 - When the shown tab's agent has no account on that machine (a shell, or an agent glyph reads nothing of), the pill shows the fullest account there: the one whose most used limit is the most used, and of two alike the one read last.
 - When that machine has no account at all, the pill shows the fullest account of the other machines, faint, and its hover says so ("Codex on other machines: week 4%"). A pill for the fullest of several accounts of one agent says how many, and whose where the email is known ("Claude Code, dana@example.com: 5 hours 42%, week 97%, fullest of 2 accounts").
@@ -528,7 +533,7 @@ Four more commands have no key:
 - Herdr's UI font has one weight, so bold does nothing. Letters that must be bold use Avenir Next on a Mac, which every Mac has. Linux and Windows have no such face in common, so there the mod names Nunito Sans, which it brings in `fonts/`.
 - Herdr loads a mod's fonts when it starts and at the next change of look. By its manual, switching layouts switches the look. Until then a glyph that was just put in place draws those letters in Herdr's own font, in one weight.
 - Herdr can't say which system it is on while a mod loads, so the mod asks before every draw and names the Mac's face until it knows.
-- A mod can't measure text. The bar shares its room among titles with a table of Geist's letter widths (`ADVANCE` in `ui.js`), which runs a few pixels wide, never narrow. The tab menu is opened as wide as its longest row by the same table, since a key spelled for Linux and Windows (`Ctrl+Shift+W`) is longer than a Mac's (`⌘W`).
+- A mod can't measure text. The bar finds the width its tabs share with a table of Geist's letter widths (`ADVANCE` in `ui.js`), which runs a few pixels wide, never narrow. The tab menu is opened as wide as its longest row by the same table, since a key spelled for Linux and Windows (`Ctrl+Shift+W`) is longer than a Mac's (`⌘W`).
 - The bar takes the measured room of its tabs to be in the window's pixels, and divides it by Herdr's zoom, as it does with its tabs' widths.
 - There is no z-order. The dragged tab is a copy drawn last, and the original keeps its place at zero opacity.
 - A slide is tied to its element's id. While a drag lasts every tab gets an id unique to that drag, so each drag starts its slides from rest.
@@ -709,6 +714,9 @@ Four more commands have no key:
 - The cup's popup takes ⇧⌘S and Ctrl+Shift+S, which Herdr binds on no system.
 - The usage popup takes ⇧⌘M and Ctrl+Shift+M, which Herdr binds on no system. Herdr's ⌘M, which minimizes on a Mac, has no Shift.
 - Herdr's `secondary` modifier, ⌘ on a Mac and Ctrl elsewhere, would have kept one key for each command. It would also have made ⌘W Ctrl+W, a key shells rely on. A hover shows the key spelled for its system: `keyFor` in `data.js` picks the one with ⌘ on a Mac and the one without elsewhere.
+- No key is written into a hover label. `keyFor` reads Herdr's list of bindings (`keys()`) at each draw and finds a command as `keys.json` names it, with its first argument where it has one: `tab.close`, `pane.split:right`, `mod.open:machine-add`. It looks in the layout's own section, `layout:glyph`, whose keys hold while this layout shows, and in `global`, the section of the keys that hold in every layout.
+- The layout's section wins over `global`. So a global key that the layout gives to another command is not shown for Herdr's: with glyph's keys merged, ⌘W is shown for closing a tab through the bar, and not for `tab.close`.
+- A key bound with named arguments, an object in `keys.json`, is not shown. What `keys()` lists for one was not looked at.
 
 **Titles**
 
@@ -921,5 +929,7 @@ Four more commands have no key:
 - On Linux or Windows, project names and the letters on tiles are bold, in Nunito Sans. With a second machine, the rail's first line reads "This computer", whole in the 160px rail too.
 - On Linux or Windows, right-clicking an agent's tab and choosing Close once leaves "Again to close" and "Ctrl+Shift+W" whole in the menu.
 - With another machine attached whose system is not this computer's, a project nobody named at that machine's home has the house and reads "Home".
+- In the bar, every tab with a title is the same width. Showing another tab moves none of them, and in a narrower window they all get narrower together.
 - In a window too narrow for the bar, the resting tabs are logos, then the launchers are one "+", then the shown tab has no title. No title is cut mid-word while a smaller form would fit.
-- On Linux or Windows, Ctrl+Shift+T starts a shell and Ctrl+Shift+K opens the Go-to list. The search button's hover reads "Go to a tab  Ctrl+Shift+K".
+- With glyph's keys merged, the search button's hover reads "Go to a tab (⌘P)" and the gear's in the rail's foot "Settings (⌘,)". A button no key is bound to, such as Add a machine, has its words alone.
+- On Linux or Windows, Ctrl+Shift+T starts a shell and Ctrl+Shift+K opens the Go-to list. The search button's hover reads "Go to a tab (Ctrl+Shift+K)".

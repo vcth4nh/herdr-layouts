@@ -405,17 +405,17 @@ await tick(); // what it asked of the machines as it started has answered
     return [c.props.text_color[0], d?.props.bg[0] ?? null, c.props.tooltip[0]];
   };
   setAwake("off");
-  eq(looks(), [t.dim, null, "Keep this Mac awake  ⇧⌘S"], "off: the dim cup, no dot");
+  eq(looks(), [t.dim, null, "Keep this Mac awake (⇧⌘S)"], "off: the dim cup, no dot");
   setAwake("on");
   await look();
-  eq(looks(), [t.foreground, null, "Keeping this Mac awake  ⇧⌘S"], "on and held: the bright cup, no dot");
+  eq(looks(), [t.foreground, null, "Keeping this Mac awake (⇧⌘S)"], "on and held: the bright cup, no dot");
   setAwake("agent");
-  eq(looks(), [t.foreground, t.working, "Keeping this Mac awake while 3 agents work  ⇧⌘S"], "agent, held: bright, a blue dot, and how many work");
+  eq(looks(), [t.foreground, t.working, "Keeping this Mac awake while 3 agents work (⇧⌘S)"], "agent, held: bright, a blue dot, and how many work");
   set("tb6", "idle");
   term("t6-1").status = "idle";
-  eq(looks()[2], "Keeping this Mac awake while 1 agent works  ⇧⌘S", "one agent");
+  eq(looks()[2], "Keeping this Mac awake while 1 agent works (⇧⌘S)", "one agent");
   set("tb2", "idle");
-  eq(looks(), [t.dim, t.idle, "Awake while an agent works on this Mac  ⇧⌘S"], "agent, none at work here: dim, a grey dot");
+  eq(looks(), [t.dim, t.idle, "Awake while an agent works on this Mac (⇧⌘S)"], "agent, none at work here: dim, a grey dot");
   ok(t.idle !== t.dim && t.idle !== t.chrome, "(that grey is neither the cup's nor the strip's)");
   for (const id of ["tb2", "tb6"]) set(id, "working");
   term("t6-1").status = "working";
@@ -424,7 +424,7 @@ await tick(); // what it asked of the machines as it started has answered
   await look();
   started[0].fail("program not found");
   await tick();
-  eq(looks(), [t.dim, t.blocked, "Can't keep this Mac awake: caffeinate: program not found  ⇧⌘S"], "failed: dim, a peach dot, and why");
+  eq(looks(), [t.dim, t.blocked, "Can't keep this Mac awake: caffeinate: program not found (⇧⌘S)"], "failed: dim, a peach dot, and why");
   setAwake("agent");
   eq(looks()[1], t.idle, "another way: the failure goes");
   await look();
@@ -432,7 +432,7 @@ await tick(); // what it asked of the machines as it started has answered
   await rest();
   setAwake("off");
   globalThis.__platform = "linux";
-  eq(looks()[2], "Keep this computer awake  Ctrl+Shift+S", "Linux: this computer, and its key");
+  eq(looks()[2], "Keep this computer awake (Ctrl+Shift+S)", "Linux: this computer, and its key");
   globalThis.__platform = "macos";
   // Between the transfer window's button and search, which stays at the far end.
   const strip = byId(bar.render(), "strip");
@@ -462,7 +462,7 @@ await tick(); // what it asked of the machines as it started has answered
   new Awake(cx).gone();
   globalThis.__props = was;
   clock += 500;
-  eq(words(), "Keep this Mac awake  ⇧⌘S", "the popup gone: the cup has them again");
+  eq(words(), "Keep this Mac awake (⇧⌘S)", "the popup gone: the cup has them again");
   globalThis.__zoom = 2;
   eq(click(1200), ['open awake {"x":900,"y":80}'], "at a zoom, in the window's pixels");
   delete globalThis.__zoom;
@@ -486,7 +486,7 @@ await tick(); // what it asked of the machines as it started has answered
   CALLS.length = 0;
   bar.command("awake", cx);
   eq(CALLS, [["openOverlay", { mod: "glyph", kind: "popup", at: "top", offset: 40, width: 300, props: { role: "awake" } }]], "the key opens it under the window's top edge");
-  eq(words(), "Keep this Mac awake  ⇧⌘S", "opened by the key, away from the cup: the cup keeps its words");
+  eq(words(), "Keep this Mac awake (⇧⌘S)", "opened by the key, away from the cup: the cup keeps its words");
   const again = new Awake(cx);
   CALLS.length = 0;
   bar.command("awake", cx);

@@ -443,9 +443,12 @@ export function closeTab(id) {
 }
 
 // The key bound to the first of these commands that has one, written as the system writes
-// it ("⇧⌘C", "Ctrl+Shift+A"), or "".
+// it ("⇧⌘C", "Ctrl+Shift+A"), or "". A command is named as keys.json names it: "tab.close",
+// or with its first argument, "pane.split:right". Nothing here knows a key: every one is
+// read from Herdr's list of what is bound now, the layout's own section and `global`.
 export function keyFor(...names) {
-  const all = keys() ?? [];
+  const LAYOUT = "layout:glyph";
+  const all = (keys() ?? []).filter((b) => (b.section === LAYOUT || b.section === "global") && typeof b.action === "string" && b.keys?.trim());
   const mac = win()?.platform === "macos";
   const sign = mac ? { ctrl: "⌃", alt: "⌥", shift: "⇧", cmd: "⌘" } : { ctrl: "Ctrl", alt: "Alt", shift: "Shift", cmd: "Super" };
   // Herdr reads `secondary` as cmd on a Mac and ctrl elsewhere, and `super` and `win` as cmd.
@@ -459,8 +462,20 @@ export function keyFor(...names) {
   // keys.json binds most commands twice: with ⌘ for macOS, and without it for Linux and
   // Windows, where cmd is the Super key. Each system shows its own.
   const fits = (s) => s.some((x) => x.held.has("cmd")) === mac;
+  // The layout's section wins over `global`: a global key that the layout gives to another
+  // command no longer does this one, and is not shown for it.
+  const spelled = (s) => s.map((x) => [...x.held].sort().concat(x.key.toLowerCase()).join("-")).join(" ");
+  let own = null;
+  const lost = (s, name) => {
+    own ??= new Map(all.filter((b) => b.section === LAYOUT).map((b) => [spelled(strokes(b.keys)), b.action]));
+    return (own.get(spelled(s)) ?? name) !== name;
+  };
   for (const name of names) {
-    const found = all.filter((b) => b.action === name && (b.section === "layout:glyph" || b.section === "global") && b.keys?.trim()).map((b) => strokes(b.keys));
+    const bound = all.filter((b) => b.action === name);
+    const found = [
+      ...bound.filter((b) => b.section === LAYOUT).map((b) => strokes(b.keys)),
+      ...bound.filter((b) => b.section !== LAYOUT).map((b) => strokes(b.keys)).filter((s) => !lost(s, name)),
+    ];
     const s = found.find(fits) ?? found[0];
     if (!s) continue;
     return s.map(({ key, held }) => {
@@ -471,8 +486,9 @@ export function keyFor(...names) {
   return "";
 }
 
-// A hover label with the key that does the same, when there is one.
-export const withKey = (tip, key) => (key ? `${tip}  ${key}` : tip);
+// A hover label, then in brackets the key that does the same, when one is bound (keyFor):
+// "Close tab (⌘W)". The key ends the label, whatever the label says before it.
+export const withKey = (tip, key) => (key ? `${tip} (${key})` : tip);
 // A hint of more than one sentence: its parts, each without its own full stop, joined as
 // sentences. Short facts within a part are joined with commas.
 export const says = (...parts) => parts.filter(Boolean).map((p) => String(p).replace(/[.\s]+$/, "")).join(". ");

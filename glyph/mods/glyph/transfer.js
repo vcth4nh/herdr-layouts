@@ -63,7 +63,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { theme, props, run, shared, setShared, notify, openOverlay, closeOverlay, settings, exec, checking, window as win } from "herdr";
-import { model, fleet, tilde, placeOf, says, here, ARM } from "./data.js";
+import { model, fleet, tilde, placeOf, says, here, keyFor, withKey, ARM } from "./data.js";
 import { copies, listing, startCopy, dropCopy, meter, bytes, what, base, join, plain, drive, nameOf, wayOf, through, hops, hopFor, feed, endCopy, shownTransfer, goneTransfer, typedPath, within, quietFor } from "./copy.js";
 import { rank, runs, words, chars } from "./find.js";
 import { enrol, leave, lookAround, rowsFor, nameProblem, stem, inside, isHome, fileUri, reason, native, runChange, lookMany, removeMany, removedNotice, using, inUse, LOCAL, MENU_W, shMake, shRename, shShow, psMake, psRename, psShow } from "./filemenu.js";
@@ -1975,7 +1975,7 @@ export class Transfer {
           .on_mouse_down("left", mine)
           .on_click((_e, cx) => this.refresh(cx))
           .child(svg(ICON("refresh")).size(14).flex_none().when(this.sides.some((s) => s.loading || s.again), (el) => el.spin(900))))
-        .child(iconButton(t, { id: "transfer-close", icon: "x", tip: "Close", glyph: 13, onClick: () => closeOverlay(p.overlay) })))
+        .child(iconButton(t, { id: "transfer-close", icon: "x", tip: withKey("Close", keyFor("glyph.transfer")), glyph: 13, onClick: () => closeOverlay(p.overlay) })))
       .child(h_flex().flex_1().min_h(0).px(12).pb(12).gap(8)
         .child(side(0))
         .child(middle)

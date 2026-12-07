@@ -454,13 +454,14 @@ export class Rail {
       .when(!whole, (el) => el.child(folded ? this.tally(t, `on-${g.name ?? "local"}`, g.spaces.flatMap((s) => s.tabs), { guess: rest, band: 18, tall: 4, now }).flex_1().min_w(0) : div().flex_1().h(1).bg(t.border)))
       .when(there, (el) => el.child(iconButton(t, {
         id: `space-new-${g.name ?? "local"}`, icon: "plus", size: 18, glyph: 11,
-        tip: local ? "New project" : `New project on ${g.name}`,
+        // Herdr's own key starts a project on the machine of the project on show.
+        tip: withKey(local ? "New project" : `New project on ${g.name}`, g.spaces.some((s) => s.active) ? keyFor("space.new") : ""),
         onClick: () => run("space.new", { machine: g.name ?? "" }),
       }).when(whole, (x) => x.ml_auto())))
       // Out of reach, the way to its settings is here.
       .when(!there, (el) => el.child(iconButton(t, {
         id: `machine-fix-${g.name}`, icon: "gear", size: 18, glyph: 12, color: login ? t.blocked : t.dim,
-        tip: "Machines",
+        tip: withKey("Machines", keyFor("app.settings:machines")),
         onClick: () => run("app.settings", { section: "machines" }),
       })));
   }
@@ -649,10 +650,10 @@ export class Rail {
     // Five buttons, which the rail at its narrower width just holds.
     return h_flex().h(42).flex_none().px(6).gap(2).items_center().justify_center()
       .child(div().relative().flex_none()
-        .child(iconButton(t, { id: "settings", icon: "gear", tip: ready ? "Settings: an update is ready" : "Settings", onClick: () => run("app.settings") }))
+        .child(iconButton(t, { id: "settings", icon: "gear", tip: withKey(ready ? "Settings: an update is ready" : "Settings", keyFor("app.settings")), onClick: () => run("app.settings") }))
         .when(ready, (el) => el.child(div().absolute().top(4).right(4).size(6).rounded_full().bg(t.accent))))
-      .child(iconButton(t, { id: "add-machine", icon: "server-plus", tip: "Add a machine", onClick: () => run("mod.open", { name: "machine-add" }) }))
-      .child(iconButton(t, { id: "space-new", icon: "plus", tip: "New project", onClick: () => run("space.new") }))
+      .child(iconButton(t, { id: "add-machine", icon: "server-plus", tip: withKey("Add a machine", keyFor("mod.open:machine-add")), onClick: () => run("mod.open", { name: "machine-add" }) }))
+      .child(iconButton(t, { id: "space-new", icon: "plus", tip: withKey("New project", keyFor("space.new")), onClick: () => run("space.new") }))
       .child(iconButton(t, { id: "history", icon: "history", tip: asking("history") ? "" : withKey("Closed projects", keyFor("glyph.history")), onClick: (_e, cx) => openHistory(false, cx) }))
       .child(iconButton(t, {
         id: "names", icon: wide ? "collapse" : "expand", tip: wide ? "Logos only" : "Show names",
@@ -728,7 +729,7 @@ export class Rail {
       rows.push(h_flex().h(60).flex_none().items_center().justify_center()
         .child(div().id("first-space").size(36).rounded(11).border_1().border_dashed().border_color(t.input).flex().items_center().justify_center()
           .text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground).border_color(t.muted))
-          .tooltip("New project").on_click(() => run("space.new"))
+          .tooltip(withKey("New project", keyFor("space.new"))).on_click(() => run("space.new"))
           .child(svg(ICON("plus")).size(15))));
     }
 
