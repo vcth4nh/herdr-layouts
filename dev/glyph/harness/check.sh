@@ -10,7 +10,7 @@
 # Env hooks pretend a state the check can't reach by itself: ROOM, DRAG, ARMED, FOLD, TUCK, PING, HOVER,
 # SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST, AWAKE, HELD, FAILED, USAGE, VIEW, SWAP,
 # for the Files panel TOP, OPEN, SHOW, WIDE, MENU, NAMING and BUSY (MENU, NAMING and BUSY for the
-# transfer window too, by side), and for the menu SUBJECT and HOW.
+# transfer window too, by side) and OVER and GETTING, and for the menu SUBJECT, HOW and ON.
 export S=$(cd "$(dirname "$0")/.." && pwd)
 export L=$(cd "$S/../../glyph" && pwd)
 ROLE=$1; PANE=${2:-p3}; WIDTH=${3:-160}; TAG=${4:-$ROLE}; ACTIVE=${5:-sp2}
@@ -236,6 +236,11 @@ for f in glob.glob(d + "/*.js"):
         if os.environ.get("PICK") == "*": seed += "      for (const r of this.rows()) if (r.kind === \"row\" && !r.ghost) this.picked.add(r.path);\n"
         elif os.environ.get("PICK"): seed += "      for (const r of %s) this.picked.add(join(top, r));\n" % json.dumps(os.environ["PICK"].split(","))
         if os.environ.get("CARRY"): seed += "      this.hold = { path: join(top, %s), was: true, x: 0, y: 0, kind: \"carry\", to: null };\n" % json.dumps(os.environ["CARRY"])
+        # With ACTIVE alpha/sp4, the panel shows a folder of another machine, whose rows can be
+        # downloaded: CARRY then draws the head as the place to let go, OVER=1 with the pointer
+        # over it. GETTING=n: n downloads from that machine are starting.
+        if os.environ.get("OVER"): seed += "      this.over = true;\n"
+        if os.environ.get("GETTING"): seed += "      this.getting = %d;\n" % int(os.environ["GETTING"])
         seed += "    }\n"
         s = s.replace(head, seed)
         if os.environ.get("TIMED"):
@@ -258,6 +263,8 @@ for f in glob.glob(d + "/*.js"):
         if kind == "many":
             rec.update({"kind": "many", "what": None, "items": [{"name": n, "rel": n, "path": api + "/" + n, "dir": d, "what": None if how == "wait" else w} for n, d, w in (("import.py", False, "f"), ("tests", True, "d"), ("suppliers.csv", False, "l" if how == "unlink" else "f"))]})
         if kind == "row": rec.update({"flat": True, "send": {"icon": "arrow-right", "label": "Copy to acme-shop-backend on alpha"}})
+        # ON=name: the menu's host shows a folder of that machine, whose rows can be downloaded.
+        if os.environ.get("ON"): rec["on"] = os.environ["ON"]
         s += "\n{\n  Object.assign(LOCAL, { trash: %s, show: win()?.platform === \"windows\" ? \"explorer\" : \"open\", known: Promise.resolve(), done: true });\n" % json.dumps({"trash": "trash", "recycle": "recycle"}.get(how, "trash" if how in ("unlink", "wait") else None))
         s += "  const rec = %s;\n  rec.rows = rowsFor(rec);\n  rec.known = Promise.resolve();\n" % json.dumps(rec)
         s += "  PANELS.set(\"harness\", { menuOf: (n) => (n === 1 ? rec : null), chose: () => true, menuGone() {} });\n}\n"

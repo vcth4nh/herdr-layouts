@@ -66,6 +66,7 @@ import { theme, props, run, shared, setShared, notify, openOverlay, closeOverlay
 import { model, fleet, tilde, placeOf, says, here, keyFor, withKey, ARM } from "./data.js";
 import { copies, listing, startCopy, dropCopy, meter, bytes, what, base, join, plain, drive, nameOf, wayOf, through, hops, hopFor, feed, endCopy, shownTransfer, goneTransfer, typedPath, within, quietFor } from "./copy.js";
 import { rank, runs, words, chars } from "./find.js";
+import { download } from "./download.js";
 import { enrol, leave, lookAround, rowsFor, nameProblem, stem, inside, isHome, fileUri, reason, native, runChange, lookMany, removeMany, removedNotice, using, inUse, LOCAL, MENU_W, shMake, shRename, shShow, psMake, psRename, psShow } from "./filemenu.js";
 import { ICON, INK, DISPLAY, alpha, mix, danger, orb, tile, iconButton, textWidth } from "./ui.js";
 
@@ -1231,7 +1232,24 @@ export class Transfer {
     else if (v === "into") this.go(rec.side, s.on, rec.path, cx);
     else if (v === "show") await this.showIn(rec);
     else if (v === "send") this.sendFrom(rec, cx);
+    else if (v === "download") this.fetch(rec, cx);
     else if (v === "delete") await this.remove(rec, choice, cx);
+  }
+
+  // The menu's download: what it is about, of another machine, into this computer's Downloads
+  // folder (download.js), whatever the other side shows. Nothing there is replaced, and one
+  // that does not start is told of. What was picked for it is let go once it has started, as
+  // after the arrow, unless something else is picked by then.
+  fetch(rec, cx) {
+    const s = this.sides[rec.side], names = rec.items.map((x) => x.name);
+    cx.spawn(async (cx) => {
+      const went = await download(rec.on, rec.items.map((x) => ({ path: x.path, dir: x.dir })));
+      if (went && s.path === rec.top && s.on === rec.on && s.picked.size === names.length && names.every((x) => s.picked.has(x))) {
+        s.picked.clear();
+        s.anchor = null;
+      }
+      cx.notify();
+    });
   }
 
   // The menu's copy to the other side: the arrow pressed, as a first press, so that it never

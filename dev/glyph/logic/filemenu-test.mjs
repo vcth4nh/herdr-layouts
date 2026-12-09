@@ -48,7 +48,7 @@ const T = { accent: "#cba6f7", peach: "#fab387", red: "#f38ba8", input: "#45475a
   eq(verbs({ kind: "file", on: null }), ["file", "folder", "rename|", "copy", "relative", "show", "delete|"], "a file's row: new things, then rename, both paths and the file manager, then Delete last after a rule");
   eq(verbs({ kind: "dir", on: null }), ["file", "folder", "into|", "rename", "copy", "show", "delete|"], "a folder's row: new things inside it, go into it, rename, its path, the file manager, Delete");
   eq(verbs({ kind: "top", on: null }), ["file", "folder", "copy|", "show"], "the tree's empty part and the way down: new things, the path, the file manager");
-  eq(verbs({ kind: "file", on: "alpha" }), ["file", "folder", "rename|", "copy", "relative", "delete|"], "another machine: no file manager row, rather than a grey one");
+  eq(verbs({ kind: "file", on: "alpha" }), ["file", "folder", "rename|", "copy", "relative", "download", "delete|"], "another machine: no file manager row, rather than a grey one, and Download in its place (download-test.mjs)");
   eq(verbs({ kind: "file", on: null }, { show: null }, "linux"), ["file", "folder", "rename|", "copy", "relative", "delete|"], "a computer without a file manager to ask: none either");
   const label = (system) => rowsFor({ kind: "file", on: null }, local, system).find((r) => r.verb === "show").label;
   eq([label("macos"), label("windows"), label("linux")], ["Show in Finder", "Show in Explorer", "Show in file manager"], "the file manager by its name on each system");

@@ -28,7 +28,8 @@
 // Keys bound to this layout in keys.json ("layout:glyph") arrive as commands:
 //   rename, close, close-pane, new, new-<program key> (new-claude, new-codex, ...), transfer, goto, history, awake, usage.
 // transfer, goto, history, awake and usage close what they opened when asked again. transfer-show, which a copy's
-// notice sends when clicked, only opens. awake-on, awake-agent and awake-off set how this computer
+// notice sends when clicked, only opens. landed-<n>, which a download's notice sends when clicked, shows what it
+// brought in the system's file manager (download.js). awake-on, awake-agent and awake-off set how this computer
 // is kept awake, with no popup: no key is bound to them, but `herdr-app do` and a key of your own can send them.
 // The bar also says how each copy the transfer window started has ended: see mind().
 // And it keeps the number of tabs that need you on Herdr's Dock icon (macOS): see flag().
@@ -41,6 +42,7 @@ import { h_flex } from "gpui-base";
 import { theme, run, layout, settings, spaces, panes, terminals, focused, machines, shared, setShared, notify, window as win, openOverlay, knownAgents, nextCommand, setBadge, checking } from "herdr";
 import { model, tabTip, find, tabMenu, asking, openGoto, openWants, closeWants, wantsShown, renameTab, newTab, shell, keyFor, withKey, homeOf, closePane, BLANK, SHUT, ARM, PAST, past, sketch, former, shelve, openHistory, ripe, ripeness, repeat } from "./data.js";
 import { copies, settle, openTransfer, showTransfer, STARTING } from "./copy.js";
+import { showLanded } from "./download.js";
 import { MODES, mode, setAwake, awake, pulse, awakeTip, quiet, openAwake, closeAwake, awakeShown } from "./awake.js";
 import { look as lookUsage, meters, pill as gaugePill, FIGURE, openUsage, closeUsage, usageShown } from "./usage.js";
 import { ICON, INK, DISPLAY, alpha, mix, logo, inkOf, danger, orb, tile, iconButton, textWidth } from "./ui.js";
@@ -173,6 +175,7 @@ export class Bar {
       if (asked?.id && Date.now() - asked.at < GONE) this.shut(m, asked.id, cx);
     } else if (name === "transfer") openTransfer();
     else if (name === "transfer-show") showTransfer();
+    else if (name.startsWith("landed-")) showLanded(name.slice(7));
     else if (name === "goto") openGoto();
     else if (name === "history") openHistory(true);
     else if (name === "awake") openAwake();

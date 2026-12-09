@@ -33,6 +33,10 @@
 // Files dragged in from outside the app and let go on a folder's row are copied into that
 // folder, and anywhere else on the tree into the folder they are in, on whichever machine the
 // panel shows (copy.js). That folder is lit meanwhile.
+// What is on another machine can be downloaded, into this computer's Downloads folder
+// (download.js): the picked rows by the button in the head, or by letting them go on the head
+// while they are held, which is drawn as the place to let go meanwhile; the file on show by a
+// button in its own head; and a row, or several, by the menu.
 // A right-click opens a menu (filemenu.js): a new file or folder, made in place in a name
 // field, a rename in the row's own name, Delete in two choices, a path copied, the folder or
 // the file shown in the system's file manager. On one of several picked rows it is the
@@ -55,9 +59,10 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, Editor, EditorState } from "gpui-base";
 import { theme, spaces, panes, focused, exec, readTextFile, watchFolder, notify, settings, layout, checking, openOverlay, closeOverlay, window as win } from "herdr";
-import { fleet, tilde } from "./data.js";
+import { fleet, tilde, here } from "./data.js";
 import { listing, parse, startCopy, copies, typedPath, within, quietFor, quote, base, join, plain, drive, NO_SH, MOST } from "./copy.js";
 import { rank, runs, words, chars } from "./find.js";
+import { download } from "./download.js";
 import { enrol, leave, lookAround, rowsFor, nameProblem, stem, relOf, inside, isHome, reason, fileUri, native, runChange, lookMany, removeMany, removedNotice, using, inUse, LOCAL, MENU_W, shMake, shRename, shRemove, shWhat, shShow, psMake, psRename, psRemove, psWhat, psShow } from "./filemenu.js";
 import { ICON, DISPLAY, alpha, mix, textWidth } from "./ui.js";
 
@@ -267,6 +272,10 @@ export class Files {
     this.under = { at: null, x: NaN, y: NaN };
     this.down = false;
     this.quieting = false;
+    // Downloads (download.js): how many this panel is starting, and whether the pointer is
+    // over the head, where held rows of another machine are let go: see reached().
+    this.getting = 0;
+    this.over = false;
     this.address = InputState.new({ placeholder: "Path" });
     this.address.on("submit", (_e, cx) => this.reach(cx));
     this.address.on("change", (_e, cx) => {
@@ -1318,9 +1327,60 @@ export class Files {
     this.down = false;
     const h = this.hold;
     this.hold = null;
+    // Carried rows of another machine let go on the head are downloaded.
+    if (h?.kind === "carry" && this.over && this.far()) this.bring(this.things(this.pickedPaths()), cx, true);
     if (!this.outside && !h?.kind) return;
     this.outside = 0;
     cx.notify();
+  }
+
+  // Whether the folder on show is on another machine: what is in it can be downloaded.
+  far() {
+    return Boolean(this.top) && this.top.on !== null;
+  }
+
+  // Paths as a download takes them, each with whether it is a folder: one is by its row in
+  // the tree, and a file found is a file.
+  things(paths) {
+    const dirs = new Set();
+    for (const r of this.rows()) if (r.kind === "row" && r.dir) dirs.add(r.path);
+    return paths.map((path) => ({ path, dir: dirs.has(path) }));
+  }
+
+  // Downloads things of the machine on show ({ path, dir }) into this computer's Downloads
+  // folder (download.js), which tells of one that did not start. `picks`: they are what is
+  // picked, which is let go once their copies have started, as the transfer window lets go of
+  // what its arrow sent, unless something else is picked by then.
+  bring(things, cx, picks = false) {
+    const top = this.top;
+    if (!this.far() || !things.length || checking()) return;
+    this.getting += 1;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const went = await download(top.on, things);
+      this.getting -= 1;
+      if (went && picks && this.top === top && this.picked.size === things.length && things.every((x) => this.picked.has(x.path))) this.letGo();
+      cx.notify();
+    });
+  }
+
+  // The pointer moved, anywhere in Herdr's window, as the panel's head hears it (its
+  // `local_position` is against the head's box): whether it is over the head, where held
+  // rows of another machine are let go to be downloaded. A sweep that began on a row and
+  // reaches the head becomes a carry of that row alone, as one that leaves the panel does
+  // (track()): the rows swept on the way are let go.
+  reached(ev, cx) {
+    const l = ev?.local_position, b = ev?.bounds;
+    const over = Boolean(l && b) && l.x >= 0 && l.y >= 0 && l.x <= b.width && l.y <= b.height;
+    const h = this.hold;
+    let changed = Boolean(h) && over !== this.over;
+    this.over = over;
+    if (over && h?.kind === "sweep" && h.path !== null && ev?.pressed_button === "left" && this.far()) {
+      this.alone(h.path);
+      h.kind = "carry";
+      changed = true;
+    }
+    if (changed) cx.notify();
   }
 
   // Files dropped from outside the app (this computer's) go into folder `dir` of the machine
@@ -1500,6 +1560,7 @@ export class Files {
     if (field) this.name(rec, v, cx);
     else if (v === "into") this.goTo(rec.on, rec.path, true, cx);
     else if (v === "show") await this.showIn(rec);
+    else if (v === "download") this.bring(rec.items.map((x) => ({ path: x.path, dir: x.dir })), cx, true);
     else if (v === "delete") await this.remove(rec, choice, cx);
   }
 
@@ -1829,6 +1890,14 @@ export class Files {
     const source = (el, path) => (carry !== null && path === carry && carried.length ? el.drag_paths(carried, { on: top.on }) : el);
     // A menu open about rows: each of them keeps an accent outline meanwhile.
     const about = this.menu && this.menu.kind !== "top" ? new Set((this.menu.items ?? []).map((x) => x.path)) : null;
+    // Another machine's folder: what is in it can be downloaded. `wanted`: how many rows the
+    // head's button would take. `getting`: downloads from that machine are starting or under
+    // way. `landing`: rows are held, and the head is where they are let go to be downloaded.
+    const far = this.far();
+    const wanted = far ? this.picked.size : 0;
+    const getting = far ? this.getting + copies().filter((c) => c.down && !c.failed && c.from === top.on).length : 0;
+    const landing = far && Boolean(this.hold?.kind) && this.hold.path !== null;
+    const mine = here().replace(/^T/, "t");
 
     // A small button of the panel's: its icon, its words on hover, lit (`on`) while what it
     // does is in force, in the accent (`hot`) while it asks to be pressed, turning (`spin`)
@@ -1909,23 +1978,45 @@ export class Files {
           .on_click((_e, cx) => this.edit(top.path, cx, true)));
     };
 
+    // The download button, for another machine's folder: in the accent while rows are picked,
+    // which a press downloads, with a ring turning around it while downloads from that
+    // machine are starting or under way, as around the bar's transfer button.
+    const down = () => div().relative().flex_none()
+      .when(getting > 0, (el) => el.child(div().absolute().top(0).left(0).size(24).child(svg(ICON("ring")).size(24).text_color(t.working).spin(1300))))
+      .child(tool("files-down", "download",
+        [wanted ? `Download ${wanted === 1 ? base([...this.picked][0]) : `${wanted} items`} to ${mine}` : "Pick rows to download them", getting ? `${getting} under way` : ""].filter(Boolean).join(", "),
+        (cx) => this.bring(this.things(this.pickedPaths()), cx, true), { hot: wanted > 0, idle: !wanted }));
+    // Rows of another machine are held: the head is where they are let go to be downloaded,
+    // dashed until the pointer is over it, then filled.
+    const land = () => h_flex().id("files-land").flex_1().min_w(0).h(28).gap(7).items_center().justify_center().rounded(7).border_1()
+      .when(!this.over, (el) => el.border_dashed().border_color(alpha(t.accent, "99")))
+      .when(this.over, (el) => el.border_color(t.accent).bg(mix(t.background, t.accent, 0.15)))
+      .text_size(12).text_color(t.accent)
+      .child(svg(ICON("download")).size(14).flex_none())
+      .child(div().min_w(0).truncate().child("Drop here to download"));
+
     const head = h_flex().id("files-head").flex_none().h(40).pl(7).pr(6).gap(3).items_center().border_b(1).border_color(t.border)
-      .child(box())
-      // How many rows are picked, when more than one: some may be out of sight. The badge the
-      // transfer window's arrow wears for the same.
-      .when(this.picked.size > 1, (el) => el.child(h_flex().id("files-picked").flex_none().h(16).min_w(16).px(4).justify_center().items_center().rounded_full()
-        .bg(t.chrome).border_1().border_color(t.accent).text_color(t.accent)
-        .text_size(10).font_family(DISPLAY).font_bold().child(String(this.picked.size))))
-      // While the tree draws fewer rows than it has, how many of how many, where it is seen
-      // at once: its foot says so too, out of sight until the tree is scrolled to it.
-      .when(cut && !finding, (el) => el.child(div().id("files-cut").flex_none().px(2).text_size(11).text_color(t.dim)
-        .tooltip("Fold folders, or find by name, for the rest").child(`${ROWS} / ${all.length}${plus}`)))
-      // The find button opens the find field, which then stands in its place: the field has a
-      // magnifier and a clear button of its own.
-      .when(!this.finding && !this.find, (el) => el.child(tool("files-find", "search", "Find a file by name", (cx) => this.look(cx), { idle: !top })))
-      .child(tool("files-refresh", "refresh", "Read again", (cx) => this.refresh(cx, true), { spin: this.reading, idle: !top }))
-      .child(tool("files-fold", "fold", "Fold every folder", (cx) => this.fold(cx), { idle: !this.open.size }))
-      .child(tool("files-back", "locate", this.away ? "Back to this pane's folder" : "This pane's folder", (cx) => this.back(cx), { hot: this.away, idle: !this.away }));
+      // Every move in Herdr's window, for whether the pointer is over the head: see reached().
+      .on_window_mouse_move((ev, cx) => this.reached(ev, cx))
+      .when(landing, (el) => el.child(land()))
+      .when(!landing, (el) => el
+        .child(box())
+        // How many rows are picked, when more than one: some may be out of sight. The badge
+        // the transfer window's arrow wears for the same.
+        .when(this.picked.size > 1, (el) => el.child(h_flex().id("files-picked").flex_none().h(16).min_w(16).px(4).justify_center().items_center().rounded_full()
+          .bg(t.chrome).border_1().border_color(t.accent).text_color(t.accent)
+          .text_size(10).font_family(DISPLAY).font_bold().child(String(this.picked.size))))
+        .when(far, (el) => el.child(down()))
+        // While the tree draws fewer rows than it has, how many of how many, where it is seen
+        // at once: its foot says so too, out of sight until the tree is scrolled to it.
+        .when(cut && !finding, (el) => el.child(div().id("files-cut").flex_none().px(2).text_size(11).text_color(t.dim)
+          .tooltip("Fold folders, or find by name, for the rest").child(`${ROWS} / ${all.length}${plus}`)))
+        // The find button opens the find field, which then stands in its place: the field has
+        // a magnifier and a clear button of its own.
+        .when(!this.finding && !this.find, (el) => el.child(tool("files-find", "search", "Find a file by name", (cx) => this.look(cx), { idle: !top })))
+        .child(tool("files-refresh", "refresh", "Read again", (cx) => this.refresh(cx, true), { spin: this.reading, idle: !top }))
+        .child(tool("files-fold", "fold", "Fold every folder", (cx) => this.fold(cx), { idle: !this.open.size }))
+        .child(tool("files-back", "locate", this.away ? "Back to this pane's folder" : "This pane's folder", (cx) => this.back(cx), { hot: this.away, idle: !this.away })));
 
     // Thin lines down the tree, one for each level a row stands in, under the chevron of the
     // folder it is in.
@@ -2110,6 +2201,8 @@ export class Files {
           .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(state ? inkOf(t, state) : t.foreground).child(base(this.file)))
           .when(Boolean(state), (el) => el.child(div().flex_none().w(10).text_size(11).text_color(inkOf(t, state)).child(LETTER[state])))
           .when(Boolean(p?.cut), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child("cut short")))
+          // A file of another machine: downloaded by itself, whatever is picked.
+          .when(far, (el) => el.child(tool("files-get", "download", `Download to ${mine}`, (cx) => this.bring([{ path: this.file, dir: false }], cx))))
           .child(tool("files-copy", this.copied ? "check" : "copy", this.copied ? null : "Copy its path", (cx) => this.copyPath(cx), { hot: Boolean(this.copied) }))
           .child(tool("files-wide", this.wide ? "unzoom" : "zoom", this.wide ? "Show the tree too" : "Give it the whole panel", (cx) => {
             this.wide = !this.wide;

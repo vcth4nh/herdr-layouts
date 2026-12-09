@@ -481,6 +481,18 @@ export const exec = async (command, args = [], options = {}) => {
     if (globalThis.__nogit) throw new Error("cannot run git: program not found");
     return git(args, options);
   }
+  // This computer's Downloads folder, as download.js asks for it: the folder, then for each
+  // name asked whether it is there, whatever its case. A test says what is there with
+  // globalThis.__downloads = [names], and that the folder can't be had with "!why".
+  if ((command === "sh" && String(args[1]).includes("xdg-user-dir")) || (command === "powershell" && String(args[args.length - 1]).includes("shell:Downloads"))) {
+    const there = globalThis.__downloads ?? ["notes.txt", "build"];
+    if (typeof there === "string") return { code: 2, stdout: "", stderr: `${there.slice(1)}\n` };
+    const ps = command === "powershell";
+    const line = ps ? String(args[args.length - 1]).split("\n").pop() : String(args[1]).split("\n")[0];
+    const names = [...line.matchAll(ps ? /'((?:[^']|'')*)'/g : /'((?:[^']|'"'"')*)'/g)].map((m) => (ps ? m[1].replace(/''/g, "'") : m[1].replace(/'"'"'/g, "'")));
+    const have = new Set(there.map((n) => n.toLowerCase()));
+    return { code: 0, stdout: [ps ? "C:/Users/me/Downloads" : "/Users/me/Downloads", ...names.map((n) => (have.has(n.toLowerCase()) ? "1" : "0")), ""].join("\0"), stderr: "" };
+  }
   // PowerShell, which reads a folder of a Windows computer without sh for the Files panel: as
   // its script prints one, the path being the literal at its end. A test answers for it with
   // globalThis.__powershell = (path) => a result.

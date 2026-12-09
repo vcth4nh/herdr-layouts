@@ -8,6 +8,8 @@
 // Shared COPIES lists the copies under way and the ones that failed. The bar says how each
 // one ended (settle): one that went well is forgotten, one that failed stays until dismissed.
 // Two other machines can also copy directly to each other, given a password: see hops().
+// A download (download.js) is a copy into this computer's Downloads folder: `down` on its
+// job, and `as` when the thing lands there under another name than its own.
 
 import { hc, exec, shared, setShared, notify, openOverlay, closeOverlay, window as win } from "herdr";
 import { tilde, here } from "./data.js";
@@ -225,7 +227,8 @@ export async function listing(on, path) {
 }
 
 // The scp that does a job: { from, paths, to, dir } copies `paths` of machine `from` into
-// folder `dir` of machine `to` (null: this computer). `machines` is fleet().
+// folder `dir` of machine `to` (null: this computer). `machines` is fleet(). With `as`, its one
+// path lands in that folder under that name, which is free there: scp makes it.
 // A source on another machine is matched as a pattern there, so its special letters are
 // escaped. scp of OpenSSH 9 or later takes every other path as it is written.
 // Not so on a Windows computer: its scp (9.5 and 10.4 alike) matches a path of its own as a
@@ -261,7 +264,7 @@ export function scpArgs(job, machines) {
   return [
     "scp", "-3", "-r", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", ...(port ? ["-P", port] : []), "--",
     ...job.paths.map((p) => at(job.from, p, true)),
-    at(job.to, join(job.dir, ""), false),
+    at(job.to, join(job.dir, job.as ?? ""), false),
   ];
 }
 
@@ -395,9 +398,26 @@ export async function startCopy(job, machines, one = false, hop = null) {
     } catch {}
     throw new Error(why || "hc could not start scp");
   }
-  keep([...copies(), { id, from: job.from, to: job.to, dir: job.dir, name: base(job.paths[0]), n: job.paths.length, one, at: Date.now(), ...(hop ? { direct: hop.far } : {}) }]);
+  keep([...copies(), {
+    id, from: job.from, to: job.to, dir: job.dir, name: base(job.paths[0]), n: job.paths.length, one, at: Date.now(),
+    ...(hop ? { direct: hop.far } : {}), ...(job.as ? { as: job.as } : {}), ...(job.down ? { down: true } : {}),
+  }]);
   return id;
 }
+
+// What downloads brought, for the notices that told of them: a click on one shows what came
+// in the system's file manager (showLanded() in download.js). A notice's action is a command
+// of the mod's, which carries a name and nothing else, so each gets a number, and the last
+// LANDS are kept. They are forgotten when the mod is loaded again: such a click then does
+// nothing.
+const LANDS = 20, LANDED = new Map();
+let lands = 0;
+export function landed(path) {
+  LANDED.set((lands += 1), path);
+  LANDED.delete(lands - LANDS);
+  return { name: `glyph.landed-${lands}` };
+}
+export const landedAt = (n) => LANDED.get(Number(n)) ?? null;
 
 // Types a direct copy's password into scp's prompt, and Enter. It goes to that terminal,
 // which does not show it, and nowhere else.
@@ -453,7 +473,10 @@ export async function settle(c) {
   if (fact.exit_code === 0) {
     if (!listed()) return;
     keep(copies().filter((x) => x.id !== c.id));
-    notify({ title: `Copied ${what(c)}`, body: `${wayOf(c)}, into ${tilde(c.dir)}`, level: "success", action: open });
+    // A download says so, and under which name it landed when not under its own. A click on
+    // its notice shows the first thing it brought.
+    if (c.down) notify({ title: `Downloaded ${what(c)}`, body: `${wayOf(c)}, into ${tilde(c.dir)}${c.as ? ` as ${c.as}` : ""}`, level: "success", action: landed(join(c.dir, c.as ?? c.name)) });
+    else notify({ title: `Copied ${what(c)}`, body: `${wayOf(c)}, into ${tilde(c.dir)}`, level: "success", action: open });
     await hc(["rm", c.id]);
     return;
   }
@@ -468,5 +491,5 @@ export async function settle(c) {
     : (refused ?? last).slice(0, 240))
     || `scp ended with ${fact.exit_code === null ? "a signal" : `code ${fact.exit_code}`}`;
   keep(copies().map((x) => (x.id === c.id ? { ...x, failed: why } : x)));
-  notify({ title: `Could not copy ${what(c)}`, body: why, level: "error", action: open });
+  notify({ title: `Could not ${c.down ? "download" : "copy"} ${what(c)}`, body: why, level: "error", action: open });
 }

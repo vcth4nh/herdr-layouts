@@ -119,13 +119,15 @@ export function lookAround() {
 // only. Several things have their paths and Delete, which says how many. `flat`: the rows of
 // one folder (the transfer window), where a folder's row opens as its chevron does and a
 // relative path is only its name. `send`: { icon, label }, a copy to the transfer window's
-// other side, which comes first.
+// other side, which comes first. What is on another machine can be downloaded (download.js),
+// where what is on this computer can be shown in its file manager.
 export function rowsFor(s, local = LOCAL, system = win()?.platform) {
   const rows = s.send ? [{ verb: "send", icon: s.send.icon, label: s.send.label }] : [];
   rows.push({ verb: "file", icon: "file-plus", label: "New file", rule: rows.length > 0 }, { verb: "folder", icon: "folder-plus", label: "New folder" });
   const group = rows.length;
   if (s.kind === "many") {
     rows.push({ verb: "copy", icon: "copy", label: "Copy paths", rule: true });
+    if (s.on !== null) rows.push({ verb: "download", icon: "download", label: `Download ${s.items.length} items` });
     rows.push({ verb: "delete", icon: "trash", label: `Delete ${s.items.length} items`, rule: true, twice: true });
     return rows;
   }
@@ -134,6 +136,7 @@ export function rowsFor(s, local = LOCAL, system = win()?.platform) {
   rows.push({ verb: "copy", icon: "copy", label: "Copy path" });
   if (s.kind === "file" && !s.flat) rows.push({ verb: "relative", icon: "copy", label: "Copy relative path" });
   if (s.on === null && local.show) rows.push({ verb: "show", icon: "reveal", label: system === "macos" ? "Show in Finder" : system === "windows" ? "Show in Explorer" : "Show in file manager" });
+  if (s.on !== null && s.kind !== "top") rows.push({ verb: "download", icon: "download", label: "Download" });
   rows[group] = { ...rows[group], rule: true };
   if (s.kind !== "top") rows.push({ verb: "delete", icon: "trash", label: "Delete", rule: true, twice: true });
   return rows;
@@ -814,7 +817,8 @@ export async function using(on, paths, list = copies()) {
   return paths.map((p) => {
     for (const { c, from } of ends) {
       if (c.to === on && within(c.dir, p)) return "a copy under way writes into it";
-      const names = from ? from.map(base) : [c.name];
+      // A download that lands under another name than its own writes that name.
+      const names = c.as ? [c.as] : from ? from.map(base) : [c.name];
       if (c.to === on && names.some((x) => within(p, join(c.dir, x)))) return "a copy under way writes it";
       if (c.from === on && (from ? from.some((x) => within(x, p) || within(p, x)) : base(p) === c.name)) return "a copy under way reads from it";
     }

@@ -110,6 +110,11 @@ one "LISTED=1 OPEN=tests BUSY=tests/test_import.py" files p3 256 files-busy sp2
 one "LISTED=1 OPEN=tests SHOW=import.py PICK=tests/fixtures,tests/test_import.py,import.py,.env" files p3 256 files-picked sp2
 one "LISTED=1 OPEN=tests PICK=tests/test_import.py,import.py,README.md CARRY=import.py" files p3 256 files-carry sp2
 one "LISTED=1 OPEN=tests FIND=im PICK=import.py,src/importer.py,README.md" files p3 256 files-find-picked sp2
+one "LISTED=1 OPEN=build" files p3 256 files-far alpha/sp4
+one "LISTED=1 OPEN=build PICK=build,README.md,suppliers.csv" files p3 256 files-far-picked alpha/sp4
+one "LISTED=1 OPEN=build SHOW=README.md GETTING=1" files p3 256 files-far-getting alpha/sp4
+one "LISTED=1 OPEN=build PICK=README.md,suppliers.csv CARRY=README.md" files p3 256 files-far-carry alpha/sp4
+one "LISTED=1 OPEN=build PICK=README.md,suppliers.csv CARRY=README.md OVER=1" files p3 256 files-far-over alpha/sp4
 one "SUBJECT=file" filemenu p3 256 filemenu-file sp2
 one "SUBJECT=dir" filemenu p3 256 filemenu-dir sp2
 one "SUBJECT=top" filemenu p3 256 filemenu-top sp2
@@ -124,6 +129,8 @@ one "SUBJECT=many SURE=1 HOW=trash" filemenu p3 256 filemenu-many-trash sp2
 one "SUBJECT=many SURE=1 HOW=unlink" filemenu p3 256 filemenu-many-link sp2
 one "SUBJECT=many SURE=1 HOW=gone" filemenu p3 256 filemenu-many-gone sp2
 one "SUBJECT=many SURE=1 HOW=wait" filemenu p3 256 filemenu-many-wait sp2
+one "SUBJECT=file ON=alpha" filemenu p3 256 filemenu-far sp2
+one "SUBJECT=many ON=alpha" filemenu p3 256 filemenu-far-many sp2
 one "AWAKE=on HELD=1" bar p3 256 bar-awake-on sp2
 one "AWAKE=agent HELD=1" bar p3 256 bar-awake-agent sp2
 one "AWAKE=agent" bar p3 256 bar-awake-idle sp2

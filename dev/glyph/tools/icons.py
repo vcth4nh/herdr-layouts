@@ -61,6 +61,8 @@ ICONS = {
     # Delete: a bin with its lid.
     "trash": stroke('<path d="M3.5 6.2h17"/><path d="M8.6 6.2V4.6a1.6 1.6 0 0 1 1.6-1.6h3.6a1.6 1.6 0 0 1 1.6 1.6v1.6"/><path d="M18.6 6.2l-.8 12.9a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9L5.4 6.2"/><path d="M10 10.6v6M14 10.6v6"/>'),
     # Shown in the system's file manager: out of the box, up and to the right.
+    # Download: an arrow down into a tray.
+    "download": stroke('<path d="M12 3.5v11.5"/><path d="m7 10.5 5 5 5-5"/><path d="M4 16.5v1.8a2.2 2.2 0 0 0 2.2 2.2h11.6a2.2 2.2 0 0 0 2.2-2.2v-1.8"/>', 2),
     "reveal": stroke('<path d="M14.5 3.5h6v6"/><path d="M10.5 13.5 20.5 3.5"/><path d="M18 13.5v5a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/>'),
     "chevron-down": stroke('<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>', 2.4),
     "chevron-right": stroke('<path d="m9.5 6.5 5.5 5.5-5.5 5.5"/>', 2.4),
