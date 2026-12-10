@@ -147,6 +147,7 @@ one "USAGE=full" bar p3 256 bar-usage-full sp2
 one "USAGE=two" bar p3 256 bar-usage-two sp2
 one "USAGE=1 ROOM=300" bar p3 256 bar-usage-small sp2
 one "USAGE=capped" bar p3 256 bar-usage-capped sp2
+one "USAGE=capped USAGE_TIME=utc" bar p3 256 bar-usage-utc sp2
 one "USAGE=1" usage p3 256 usage sp2
 one "USAGE=low" usage p3 256 usage-low sp2
 one "USAGE=full" usage p3 256 usage-full sp2
@@ -161,3 +162,5 @@ one "USAGE=two" bar p3 256 bar-usage-away foxtrot/sp8
 one "USAGE=1" bar p9 256 bar-usage-dot alpha/sp4
 one "USAGE=none" usage p3 256 usage-none sp2
 one "USAGE=capped" usage p3 256 usage-capped sp2
+one "USAGE=capped USAGE_TIME=local" usage p3 256 usage-local sp2
+one "USAGE=capped USAGE_TIME=utc" usage p3 256 usage-utc sp2

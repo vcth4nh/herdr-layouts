@@ -41,6 +41,9 @@ export const closeOverlay = (id) => {
 };
 export const theme = () => THEME;
 export const props = () => ({ overlay: "ov1" });
+const values = new Map();
+export const shared = (key) => values.get(key);
+export const setShared = (key, value) => { values.set(key, value); return null; };
 // True under `herdr-app check`, where the mod must ask no machine anything.
 export const checking = () => Boolean(globalThis.__checking);
 export const window = () => (globalThis.__platform === null ? null : { platform: globalThis.__platform ?? "macos" });

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { parse, switched, limits, reads, state, look, refresh, take, switchTo, gone, accountsOn, everyone, missing, standing, working, until, pace, ago, key, usable, hot, SH, EVERY, REST, SOON, WAIT, SWITCH_WAIT } from "./data.mjs";
 import Cswap from "./main.mjs";
 import { byId, walk, focusHandle } from "./kit-stub.mjs";
-import { calls, answerWith, notices, closed, showOn } from "./herdr-fake.mjs";
+import { calls, answerWith, notices, closed, showOn, shared, setShared } from "./herdr-fake.mjs";
 import { lists, row, DANA, LEE, SAM, USED } from "./sample.mjs";
 
 let passed = 0, failed = 0;
@@ -340,11 +340,11 @@ const seed = () => { const said = lists(), now = Date.now(); for (const on of Ob
   fresh();
   const past = { fiveHour: { pct: 80, resetsAt: new Date(now - 60000).toISOString() }, sevenDay: { pct: 50, resetsAt: new Date(now + 3600000).toISOString() } };
   take(state(""), parse(JSON.stringify({ accounts: [row(1, DANA, past, { active: true })] }), now), now);
-  eq(accountsOn("", now)[0].limits.map((l) => [l.text, l.left, l.hot]), [["0%", "", false], ["50%", "1h 0m", false]], "a limit whose window has started over since it was read is unused");
+  eq(accountsOn("", now)[0].limits.map((l) => [l.text, l.left, l.hot]), [["0%", "", false], ["50%", "1h", false]], "a limit whose window has started over since it was read is unused");
 
   // Times.
   const noon = new Date(2026, 11, 7, 12, 0, 0).getTime();
-  eq([until(noon + 57 * 60000, noon), until(noon + 177 * 60000, noon), until(noon + 28 * 3600000, noon), until(noon - 1, noon), until(null, noon)], ["57m", "2h 57m", "Tue 16:00", "", ""], "when a limit starts over: minutes, hours and minutes, then the weekday and the time");
+  eq([until(noon + 57 * 60000, noon), until(noon + 177 * 60000, noon), until(noon + 28 * 3600000, noon), until(noon - 1, noon), until(null, noon)], ["57m", "2h 57m", "1d 4h", "", ""], "time left in minutes, hours and minutes, then days and hours");
   eq([ago(59000), ago(60000), ago(59 * 60000), ago(3 * 3600000), ago(49 * 3600000)], ["now", "1m", "59m", "3h", "2d"], "how old: now, minutes, hours, days");
   eq([pace({ span: 300, resets: noon + 150 * 60000 }, noon), pace({ span: null, resets: noon + 1 }, noon), pace({ span: 300, resets: null }, noon), pace({ span: 300, resets: noon + 301 * 60000 }, noon)], [0.5, null, null, null], "how much of a window has passed, where that can be told");
   ok(hot(79.5) && !hot(79.4), "a limit is running low from the percent written as 80");
@@ -459,6 +459,65 @@ const seed = () => { const said = lists(), now = Date.now(); for (const on of Ob
   fresh(); seed();
   eq(accountsOn("")[0].tip, `This computer uses ${DANA.email}`, "off a Mac this computer is called This computer");
   globalThis.__platform = undefined;
+
+  // A reset on New Year's Eve UTC falls on New Year's Day in Tokyo.
+  const savedNow = Date.now, savedZone = process.env.TZ, format = "glyph.usage.timeFormat";
+  let clock = Date.UTC(2026, 11, 31, 15, 30);
+  Date.now = () => clock;
+  process.env.TZ = "Asia/Tokyo";
+  fresh(); fleet(); seed();
+  for (const s of reads.values()) s.asked = clock;
+  setShared(format, "local");
+  v = open();
+  root = v.render();
+  const hereTimer = "cswap-time-here-2-0", allTimer = "cswap-time-all-1-0";
+  const label = (id) => texts(byId(root, id)).join("");
+  // A click can start on the label or in the empty space beside it.
+  const clickTimer = (accountId, timerId, onLabel = true) => {
+    const account = byId(root, accountId), column = byId({ __node: account }, `${timerId}-column`);
+    const path = onLabel ? [byId({ __node: column }, timerId), column] : [column];
+    const bubbled = [];
+    for (const event of ["on_mouse_down:left", "on_click"]) {
+      let stopped = false;
+      for (const node of path) {
+        node.handlers[event]?.({}, { ...cx, stop_propagation() { stopped = true; } });
+        if (stopped) break;
+      }
+      if (!stopped) { bubbled.push(event); account.handlers[event]?.({}, cx); }
+    }
+    root = v.render();
+    return bubbled;
+  };
+  eq(label(hereTimer), "1 Jan 01:11", "opens in the local date format already chosen in glyph");
+  const button = byId(root, hereTimer), column = byId(root, `${hereTimer}-column`);
+  eq([button.props.w, button.props.h, button.props.px, column.props.min_w], [undefined, [18], [3], [88]], "the local timer takes only its text and 3px of padding on each side");
+  eq([clickTimer("cswap-account-2", hereTimer, false), shared(format), calls.length], [[], "local", 0], "a miss beside the label leaves the format and account alone");
+  eq(byId(root, hereTimer).props.tooltip, ["41m left. 1 Jan 01:11 local, 31 Dec 16:11 UTC. Click or press T to cycle time formats."], "hover names all three readings and the gesture");
+  eq(clickTimer("cswap-account-2", hereTimer), [], "neither the press nor the click reaches the switchable account");
+  eq([shared(format), label(hereTimer), label("cswap-time-here-1-0"), calls.length], ["utc", "31 Dec 16:11 UTC", "2 Jan 20:30 UTC", 0], "the click updates the shared format and all timers without asking cswap");
+  root.__node.handlers.on_key_down({ key: "tab" }, cx);
+  root = v.render();
+  eq(label(allTimer), "31 Dec 16:11 UTC", "the all-machines view uses the same format");
+  clickTimer("cswap-all-1", allTimer);
+  eq([shared(format), label(allTimer)], ["left", "41m"], "a click in the all-machines view wraps back to time left");
+  for (const e of [{ keystroke: "cmd-t" }, { keystroke: "t", is_held: true }]) root.__node.handlers.on_key_down({ key: "t", ...e }, cx);
+  eq(shared(format), "left", "a modified or held T leaves the format alone");
+  root.__node.handlers.on_key_down({ key: "t", keystroke: "t" }, cx);
+  await v.close();
+  v = open(); root = v.render();
+  eq([shared(format), label(hereTimer)], ["local", "1 Jan 01:11"], "T cycles the format and the next popup remembers it");
+  setShared(format, "unknown");
+  clock += 60000;
+  root = v.render();
+  eq(label(hereTimer), "40m", "an unknown preference falls back to the live countdown");
+  clock += 40 * 60000;
+  root = v.render();
+  eq([byId(root, hereTimer), label(`${hereTimer}-column`)], [null, ""], "the expired timer leaves an empty column with no button");
+  eq([clickTimer("cswap-account-2", hereTimer, false), shared(format), calls.length], [[], "unknown", 0], "pressing the empty cell neither picks a format nor switches accounts");
+  await v.close();
+  Date.now = savedNow;
+  if (savedZone === undefined) delete process.env.TZ;
+  else process.env.TZ = savedZone;
 }
 
 console.log(`${passed} passed, ${failed} failed`);

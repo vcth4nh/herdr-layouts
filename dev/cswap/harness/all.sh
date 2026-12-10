@@ -15,6 +15,7 @@ one() {
 # way of having nothing to list. Then a switch under way, Herdr listing this computer only, and more
 # accounts than fit.
 one - here
+one "USAGE_TIME=local" here-local-time
 one - here-alpha alpha
 one "READ=bravo" here-bravo bravo
 one - here-none charlie
@@ -27,6 +28,7 @@ one "MANY=1" here-many
 # The view of every machine: read, a switch under way on alpha, only this computer read so
 # far, a machine that never answered, and seen from a project on alpha.
 one "VIEW=all" all
+one "VIEW=all USAGE_TIME=utc" all-utc-time
 one "VIEW=all SWITCH=alpha:3" all-switching
 one "VIEW=all READ=local" all-reading
 one "VIEW=all FAILED=bravo" all-failed

@@ -44,7 +44,7 @@ import { model, tabTip, find, tabMenu, asking, openGoto, openWants, closeWants, 
 import { copies, settle, openTransfer, showTransfer, STARTING } from "./copy.js";
 import { showLanded } from "./download.js";
 import { MODES, mode, setAwake, awake, pulse, awakeTip, quiet, openAwake, closeAwake, awakeShown } from "./awake.js";
-import { look as lookUsage, meters, pill as gaugePill, FIGURE, openUsage, closeUsage, usageShown } from "./usage.js";
+import { look as lookUsage, meters, pill as gaugePill, FIGURE, TIMER_PAD, openUsage, closeUsage, usageShown } from "./usage.js";
 import { ICON, INK, DISPLAY, alpha, mix, logo, inkOf, danger, orb, tile, iconButton, textWidth } from "./ui.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -905,7 +905,7 @@ export class Bar {
     this.lead = tabs.find((c) => c.active)?.program?.key ?? null;
     const used = meters(now, this.programs(), this.lead);
     this.metered = JSON.stringify(used);
-    const spare = this.terse ? used.reduce((sum, p) => sum + 6 + textWidth(p.text, FIGURE), 0) : 0;
+    const spare = this.terse ? used.reduce((sum, p) => sum + 6 + textWidth(p.text, FIGURE) + (p.timerTip ? 2 * TIMER_PAD : 0), 0) : 0;
     // The room the tabs and the launchers have. It is measured in the window's pixels, which
     // Herdr's zoom makes larger than the mod's own.
     const room = this.room === null ? null : this.room / zoom - spare;
@@ -1042,8 +1042,8 @@ export class Bar {
     // used limit of its account on the machine whose project is on show, which goes when room
     // runs short. A peach dot on it: another account there is running low. Faint where that
     // machine has no account: the fullest of the other machines' then. Peach from usage.js's HOT
-    // on. A click opens the accounts under it: see gauge(). Its hover words go while that popup
-    // is open, which hangs under it.
+    // on. The reset timer cycles formats. The rest opens the accounts under it (gauge()).
+    // Its hover words go while that popup is open.
     const pill = (p) => gaugePill(t, p, {
       terse: small, tip: asking("usage") ? "" : p.tip,
       onPress: (e) => { this.pressed = { k: "usage", x: e.position.x, was: usageShown() }; },

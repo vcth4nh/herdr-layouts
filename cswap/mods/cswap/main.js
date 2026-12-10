@@ -12,7 +12,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, props, machines, closeOverlay } from "herdr";
+import { theme, props, machines, closeOverlay, shared, setShared } from "herdr";
 import { look, refresh, gone, switchTo, shownOn, named, accountsOn, everyone, missing, standing, state, working } from "./data.js";
 
 const ICON = (name) => `mods/cswap/icons/${name}.svg`;
@@ -20,7 +20,20 @@ const MANY = 6;   // the accounts past which the list scrolls, in a room MOST ta
 const MOST = 520;
 const LOOK = 500; // ms between looks at whether what it shows changed, and at which machine is due
 const OLD = 0.55; // how faint numbers are that cswap could not read now and kept from before
+const TIME_FORMAT = "glyph.usage.timeFormat"; // the same Herdr preference as the usage pill
+const NEXT_FORMAT = { left: "local", local: "utc", utc: "left" };
+const TIME_COLUMN = { left: 64, local: 88, utc: 112 };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 let copies = 0;   // how many popups there were: each is told from the others by its number
+
+function timeFormat() {
+  const saved = shared(TIME_FORMAT);
+  return saved === "local" || saved === "utc" ? saved : "left";
+}
+
+function cycleTime() {
+  setShared(TIME_FORMAT, NEXT_FORMAT[timeFormat()]);
+}
 
 export default class Cswap extends View {
   init(_props, cx) {
@@ -76,6 +89,7 @@ export default class Cswap extends View {
     const s = this.shown(Date.now());
     this.drawn = JSON.stringify(s);
     const place = named(s.on);
+    const format = timeFormat();
     const machine = (on) => (on ? "server" : "laptop");
     const ring = (size, ink) => svg(ICON("ring")).size(size).flex_none().text_color(ink).spin(900);
 
@@ -144,12 +158,27 @@ export default class Cswap extends View {
     const meter = (l) => div().relative().w_full().h(4).flex_none().rounded_full().bg(t.border)
       .child(div().h_full().w(`${Math.round(l.used * 10) / 10}%`).rounded_full().bg(l.hot ? t.blocked : t.muted).when(l.used > 0, (el) => el.min_w(2)))
       .when(l.pace !== null, (el) => el.child(div().absolute().top(-2).left(`${Math.round(l.pace * 1000) / 10}%`).w(1).h(8).bg(t.muted)));
-    const row = (a, l) => h_flex().h(22).flex_none().px(8).items_center()
+    // The column absorbs a miss beside the label so a timer click can't switch accounts.
+    const stop = (_e, cx) => cx.stop_propagation();
+    const timer = (id, l) => {
+      const cell = h_flex().id(`${id}-column`).min_w(TIME_COLUMN[format]).h_full().flex_none().items_center().justify_end()
+        .cursor_default().on_mouse_down("left", stop).on_click(stop);
+      if (!l.left) return cell.tooltip("Reset time unavailable");
+      const d = new Date(l.resets), two = (n) => String(n).padStart(2, "0");
+      const local = `${d.getDate()} ${MONTHS[d.getMonth()]} ${two(d.getHours())}:${two(d.getMinutes())}`;
+      const utc = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())} UTC`;
+      return cell.child(h_flex().id(id).h(18).px(3).flex_none().items_center().rounded(4)
+        .text_size(11.5).text_color(t.muted).cursor_pointer()
+        .hover((el) => el.bg(t.selected).text_color(t.foreground))
+        .tooltip(`${l.left} left. ${local} local, ${utc}. Click or press T to cycle time formats.`)
+        .on_click(cycleTime).child({ left: l.left, local, utc }[format]));
+    };
+    const row = (a, l, id) => h_flex().h(22).flex_none().px(8).items_center()
       .when(a.old, (el) => el.opacity(OLD))
       .child(div().w(64).flex_none().truncate().text_size(12).text_color(t.muted).child(l.name))
       .child(div().flex_1().min_w(0).child(meter(l)))
       .child(h_flex().w(38).flex_none().justify_end().text_size(12).text_color(l.hot ? t.blocked : t.foreground).child(l.text))
-      .child(h_flex().w(74).flex_none().justify_end().text_size(11.5).text_color(t.muted).child(l.left));
+      .child(timer(id, l));
 
     // The view of one machine: each account a block, the one in use filled. A click on another
     // that can be used switches the machine to it.
@@ -162,7 +191,7 @@ export default class Cswap extends View {
           cx.notify();
         }))
       .child(head(a, true))
-      .children(a.limits.map((l) => row(a, l)));
+      .children(a.limits.map((l, i) => row(a, l, `cswap-time-here-${a.number}-${i}`)));
 
     // The view of every machine: each account with a chip for each machine that keeps it, a
     // laptop for this computer and a server for another: filled where the account is in use,
@@ -189,7 +218,7 @@ export default class Cswap extends View {
       .child(div().text_size(11.5).text_color(m.how === "failed" ? t.blocked : t.muted).child(m.name));
     const everywhere = (a, n) => v_flex().id(`cswap-all-${n}`).flex_none().py(2)
       .child(head(a, false))
-      .children(a.limits.map((l) => row(a, l)))
+      .children(a.limits.map((l, i) => row(a, l, `cswap-time-all-${n}-${i}`)))
       .child(h_flex().flex_wrap().px(8).pt(3).pb(2).gap(4).children(a.places.map((p) => chip(a, n, p))));
 
     const parts = [];
@@ -214,6 +243,8 @@ export default class Cswap extends View {
         } else if (e.key === "r") {
           refresh(s.view);
           look(cx, s.view, this.me);
+        } else if (e.keystroke === "t" && !e.is_held && s.rows.some((a) => a.limits.some((l) => l.left))) {
+          cycleTime();
         } else return;
         cx.stop_propagation();
         cx.notify();

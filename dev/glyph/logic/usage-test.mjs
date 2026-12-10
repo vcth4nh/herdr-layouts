@@ -915,6 +915,15 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   // A name and a logo from Herdr's table when it has the agent, else by its key.
   eq(programOf("codex", [[{ key: "codex", name: "Codex CLI", icon: "icons/codex.svg", tint: true }]]).name, "Codex CLI", "Herdr's own name for it");
   eq(programOf("claude", [null, []]), { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false }, "without the table: its icon by its key");
+  await start({ "": printed(["statusline", 60, statusline(100, 40, 2 * H + 13 * M)]) });
+  bar.terse = true;
+  bar.room = edge + Math.ceil(6 + textWidth("2h 13m", 11.5) + 6);
+  ok(Boolean(byId(bar.render(), "usage-pill-time")), "the countdown fits as soon as there is room for its text, padding and gap");
+  SHARED["glyph.usage.timeFormat"] = "utc";
+  bar.terse = true;
+  eq(byId(bar.render(), "usage-pill-time"), null, "the longer UTC label needs more room at the same width");
+  delete SHARED["glyph.usage.timeFormat"];
+  bar.room = null;
 }
 
 // Whose account the one pill is for: the agent's of the tab on show, on the machine whose
@@ -997,9 +1006,10 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   root = bar.render();
   eq([pillLook(root)[2], tipOf(root)], [["2h 13m", "peach"], "Claude Code: 5 hours 100%, week 40% (⇧⌘M)"], "a limit at 100: the number is when it starts over, in peach, and the words still give the percents");
   await start({ "": sl(60, 99.6, 100, 40 * M, 3 * D + 2 * H) });
-  eq(pillLook(bar.render())[2], [until(clock + 3 * D + 2 * H, clock), "peach"], "two at 100 (99.6 is written so): when the later of them starts over, a weekday after a day");
+  eq(pillLook(bar.render())[2], ["3d 2h", "peach"], "two at 100 (99.6 is written so): time left until the later reset");
   await start({ "": printed(["statusline", 60, '{"rate_limits":{"five_hour":{"used_percentage":100},"seven_day":{"used_percentage":20,"resets_at":' + secs(D) + "}}}"]) });
   eq(pillLook(bar.render())[2], ["100%", "peach"], "its time not known: 100%");
+  eq(byId(bar.render(), "usage-pill-time"), null, "100% without a known reset has no timer to click");
 }
 
 // A click on the pill opens the popup under it, and a click on it while that shows closes it,
@@ -1070,15 +1080,15 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
 {
   let last = null;
   // `view`: as if someone had picked it ("all" for every machine's accounts); none, as it opens.
-  const fresh = (view = null) => {
-    globalThis.__props = { role: "usage", overlay: "ov9" };
+  const fresh = (view = null, overlay = "ov9") => {
     last?.gone();
+    globalThis.__props = { role: "usage", overlay };
     CALLS.length = 0; timers.length = 0;
     const w = (last = new Usage(cx));
     if (view) w.chosen = view;
     const api = { w, root: w.render() };
     api.draw = () => (api.root = w.render());
-    api.key = (k) => { stopped = 0; byId(api.root, "usage").handlers.on_key_down({ key: k, modifiers: {} }, cx); return api.draw(); };
+    api.key = (k, keystroke = k) => { stopped = 0; byId(api.root, "usage").handlers.on_key_down({ key: k, keystroke, modifiers: {} }, cx); return api.draw(); };
     return api;
   };
   const heads = (root) => { const out = []; walk(root, (n) => { if (n.id?.startsWith("usage-head-")) out.push(n.children.slice(1).map((c) => text(c.__node))); }); return out; };
@@ -1087,19 +1097,20 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   // The times left, in its words, from noon on the Sunday.
   clock = NOON;
   eq([until(clock + 57 * M, clock), until(clock + 57 * M - 1, clock), until(clock + 2 * H + 57 * M, clock), until(clock + 23 * H + 59 * M, clock), until(clock + 28 * H, clock), until(clock + 3 * D + 4 * H + 30 * M, clock), until(null, clock), until(clock, clock)],
-    ["57m", "57m", "2h 57m", "23h 59m", "Mon 16:00", "Wed 16:30", "", ""], "57m under an hour, 2h 57m under a day, else the weekday and the time; nothing when not known or past");
-  process.env.TZ = "Asia/Tokyo";
-  eq(until(clock + 28 * H, clock), "Tue 01:00", "in the local time zone");
-  process.env.TZ = "UTC";
+    ["57m", "57m", "2h 57m", "23h 59m", "1d 4h", "3d 4h", "", ""], "minutes, hours and minutes, then days and hours");
+  eq([1, H - 1, D, 7 * D].map((span) => until(clock + span, clock)), ["1m", "1h", "1d", "7d"], "rounds up the last minute and omits trailing zeros");
   // One account each.
   await start({ "": claudeSays(9, 92) + codexSays(4) });
   answers = {};
   let a = fresh();
   eq(heads(a.root), [["Claude Code", "This Mac", "2m"], ["Codex", "This Mac", "3h"]], "a head for each account: its name, the machines it was read on, though one, and how old its newest record is");
-  eq(rows(a.root), [["5 hours", "9%", "57m"], ["Week", "92%", "Mon 16:00"], ["Fable", "81%", "Mon 16:00"], ["Week", "4%", "Fri 12:00"]], "a row for each limit: its name, its percent and when it starts over");
+  eq(rows(a.root), [["5 hours", "9%", "57m"], ["Week", "92%", "1d 4h"], ["Fable", "81%", "1d 4h"], ["Week", "4%", "5d"]], "a row for each limit: its name, its percent and time left");
   eq(lines(a.root), 1, "a hairline between the agents");
   const row = byId(a.root, "usage-claude-0-week");
-  eq([row.props.h[0], row.children[0].__node.props.w[0], row.children[2].__node.props.w[0], row.children[3].__node.props.w[0], row.children[2].__node.props.text_color[0], byId(a.root, "usage-claude-0-5h").children[2].__node.props.text_color[0]], [24, 64, 38, 74, t.blocked, t.foreground], "rows 24px tall, the name in 64px, the percent in 38 (peach from 80), the time in 74");
+  const column = row.children[3].__node;
+  eq([row.props.h[0], row.children[0].__node.props.w[0], row.children[2].__node.props.w[0], column.props.min_w[0], row.children[2].__node.props.text_color[0], byId(a.root, "usage-claude-0-5h").children[2].__node.props.text_color[0]], [24, 64, 38, 64, t.blocked, t.foreground], "rows 24px tall, the name in 64px, the percent in 38, the countdown column in 64");
+  const label = byId(a.root, "usage-time-claude-0-week");
+  eq([column.handlers.on_click, label.props.w, label.props.h, label.props.px], [undefined, undefined, [18], [3]], "only the label takes a click, at its own width with 3px on each side");
   const bar4 = row.children[1].__node.children[0].__node;
   eq([bar4.props.h[0], bar4.props.bg[0], bar4.children[0].__node.props.w[0], bar4.children[0].__node.props.bg[0]], [4, t.border, "92%", t.blocked], "its meter takes the rest: 4px tall, filled as far as the percent");
   const head = byId(a.root, "usage-head-claude-0");
@@ -1113,7 +1124,7 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   await start({ "": claudeSays(9, 92) + codexSays(4), bravo: printed(["statusline", 2400, statusline(30, 15, 3 * H + 10 * M, 4 * D)]), alpha: claudeSays(12, 90) });
   a = fresh("all");
   eq(heads(a.root), [["Claude Code", "This Mac, alpha", "2m"], ["Claude Code", "bravo", "40m"], ["Codex", "This Mac", "3h"]], "two accounts: each names its machines, this one first by its own name");
-  eq(rows(a.root).slice(0, 5), [["5 hours", "12%", "57m"], ["Week", "92%", "Mon 16:00"], ["Fable", "81%", "Mon 16:00"], ["5 hours", "30%", "3h 10m"], ["Week", "15%", "Thu 12:00"]], "each with its own limits, the same account's at their highest");
+  eq(rows(a.root).slice(0, 5), [["5 hours", "12%", "57m"], ["Week", "92%", "1d 4h"], ["Fable", "81%", "1d 4h"], ["5 hours", "30%", "3h 10m"], ["Week", "15%", "4d"]], "each with its own limits, the same account's at their highest");
   eq([lines(a.root), byId(a.root, "usage-head-claude-1").props.mt[0]], [1, 4], "no hairline between two accounts of one agent");
   eq(pillLook(bar.render(), "claude")[2], ["92%", "peach"], "the bar's pill is this computer's account");
   globalThis.__platform = "linux";
@@ -1150,7 +1161,7 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   globalThis.__props = { role: "bar" };
   byId(bar.render(), "usage-pill").handlers["on_mouse_down:left"]({ position: { x: 900, y: 20 } }, cx);
   byId(bar.render(), "usage-pill").handlers.on_click({}, cx);
-  a = fresh("all");
+  a = fresh("all", "ov1");
   await tick();
   CALLS.length = 0;
   byId(a.draw(), "usage-head-claude-0").handlers.on_click({}, cx);
@@ -1214,7 +1225,7 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   });
   a = fresh("all");
   eq(heads(a.root), [[DANA, "This Mac, alpha", "2m"], [SAM, "bravo, foxtrot", "40m"], [LEE, "This Mac, alpha, foxtrot", "3h"]], "each account by its email in place of its agent's name, with the machines it was read on and those logged in to it");
-  eq(rows(a.root).slice(5), [["Week", "4%", "Fri 12:00"]], "Codex's two records, a week apart in when they start over, are one account's: one row, the newer record's");
+  eq(rows(a.root).slice(5), [["Week", "4%", "5d"]], "Codex's two records, a week apart in when they start over, are one account's: one row, the newer record's");
   const h0 = byId(a.root, "usage-head-claude-0");
   eq([h0.props.tooltip[0], byId(a.root, "usage-head-codex-0").props.tooltip[0]], [`Claude Code, ${DANA}, on This Mac, alpha`, `Codex, ${LEE}, on This Mac, alpha, foxtrot`], "a head's hover says all of it: the agent, the email, every machine");
   eq([h0.children[1].__node.props.flex_shrink[0], h0.children[1].__node.props.truncate !== undefined, h0.children[2].__node.props.min_w[0], h0.children[2].__node.props.flex_1 !== undefined], [1, true, 40, true], "the email is cut short only when it is too long for the head, and the machines take the room it leaves, 40px at least");
@@ -1285,6 +1296,7 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   a = fresh();
   const ticks = (root) => { const out = []; walk(root, (n) => { if (/^usage-(claude|codex)-\d+-/.test(n.id ?? "")) { const track = n.children[1].__node.children[0].__node; out.push(track.children[1]?.__node.props.left[0] ?? null); } }); return out; };
   eq(ticks(a.root), [null, "81%", "83.3%", "83.3%", "28.6%"], "a tick on each bar at how much of its window has passed: 243 of 300 minutes, 140 of 168 hours, 2 of 7 days; none on a week with no time (an account of its own)");
+  eq(byId(a.root, "usage-time-claude-0-week"), null, "a row with no reset time has no time button");
   const tick1 = byId(a.root, "usage-claude-1-5h").children[1].__node.children[0].__node.children[1].__node;
   eq([tick1.props.absolute !== undefined, tick1.props.w[0], tick1.props.h[0], tick1.props.top[0], tick1.props.bg[0]], [true, 1, 8, -2, t.muted], "a 1px line, 8px tall over the 4px bar, in the muted color");
   eq([pace(L("5h", "5 hours", 300, 1, null), clock), pace(L("5h", "5 hours", 300, 1, clock - 1), clock), pace(L("x", "x", null, 1, clock + H), clock), pace(L("5h", "5 hours", 300, 1, clock + 6 * H), clock), pace(L("5h", "5 hours", 300, 1, clock + 5 * H), clock)], [null, null, null, null, 0],
@@ -1293,6 +1305,41 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   // A limit used up keeps its percent in the popup.
   await start({ "": printed(["statusline", 60, statusline(100, 40, 2 * H + 13 * M, 3 * D)]) });
   eq(rows(fresh().root)[0], ["5 hours", "100%", "2h 13m"], "a limit at 100: the popup still says 100%");
+  // The bar and popup share one format, including across popup instances. In Tokyo this
+  // reset falls on New Year's Day, while the UTC date is still in December.
+  const savedClock = clock;
+  clock = Date.UTC(2026, 11, 31, 14);
+  process.env.TZ = "Asia/Tokyo";
+  await start({ "": printed(["statusline", 60, statusline(100, 40, 2 * H + 13 * M, D)]) + codexSays(4) });
+  a = fresh();
+  const labels = () => rows(a.draw()).map((r) => r[2]);
+  const clickTime = (node) => {
+    stopped = 0;
+    node.handlers["on_mouse_down:left"]({}, cx);
+    node.handlers.on_click({}, cx);
+    return stopped;
+  };
+  SHARED["glyph.usage.timeFormat"] = "unknown";
+  eq(labels(), ["2h 13m", "1d", "5d"], "an unknown saved format falls back to time left");
+  const timer = byId(bar.render(), "usage-pill-time");
+  eq([timer.props.w, timer.props.h, timer.props.px], [undefined, [18], [3]], "the bar timer hugs the text at the same height as the popup timer");
+  ok(timer.props.tooltip[0].includes("1 Jan 01:13 local, 31 Dec 16:13 UTC"), "hover shows both calendar dates before any click");
+  eq([clickTime(timer), CALLS, labels()], [2, [], ["1 Jan 01:13", "1 Jan 23:00", "5 Jan 23:00"]], "a timer press and click stop at the bar timer, open no overlay, and change every row to local time");
+  eq(text(byId(bar.render(), "usage-pill-time")), "1 Jan 01:13", "the bar shows the local reset");
+  const weekTime = byId(a.root, "usage-time-claude-0-week");
+  eq([clickTime(weekTime), labels()], [2, ["31 Dec 16:13 UTC", "1 Jan 14:00 UTC", "5 Jan 14:00 UTC"]], "a click on another row advances the whole column to UTC");
+  a = fresh("all");
+  eq([labels()[0], text(byId(bar.render(), "usage-pill-time"))], ["31 Dec 16:13 UTC", "31 Dec 16:13 UTC"], "both views and a reopened popup use the saved format");
+  a.key("t", "cmd-t");
+  eq([stopped, labels()[0]], [0, "31 Dec 16:13 UTC"], "modified T passes through");
+  a.key("t");
+  eq([stopped, labels()[0]], [1, "2h 13m"], "T cycles back to the countdown");
+  clock += M;
+  eq(labels()[0], "2h 12m", "the countdown follows the clock");
+  clock += 2 * H + 12 * M;
+  eq([byId(a.draw(), "usage-time-claude-0-5h"), byId(bar.render(), "usage-pill-time")], [null, null], "at the reset, the expired timer loses its click target in both places");
+  clock = savedClock;
+  process.env.TZ = "UTC";
   // Up, Down and Enter do nothing: there is no row to pick.
   await start({ "": claudeSays(9, 92) + codexSays(4) });
   a = fresh();

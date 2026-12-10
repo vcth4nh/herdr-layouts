@@ -2,10 +2,11 @@
 
 What the mod was checked with, and what was never tried. The tools named here are described in [CONTRIBUTING.md](CONTRIBUTING.md), and their paths are relative to `dev/cswap/`.
 
+- **Quota reset timers** (2026-12-10, macOS). All 174 logic checks and all 17 sample renders passed. With simulated input on a switchable account, a click on the timer cycled the format and a click beside it did nothing. The tests covered both views, the T shortcut, reopening the popup and an expired reset. Running both mods against one sample preference confirmed that clicking glyph's bar changed cswap to the local date and clicking cswap changed the bar to UTC, including when those dates fell in different years. In the preview the “41m” button measured 27 by 18px. A point 1px outside the label's padding missed the button in all three formats. `cswap/preview.png` shows the countdown in the all-machines view. The installed mod passed `herdr-app check`.
 - **Offline** (2026-12-07, herdr-app 0.1.20, node 24):
   - `logic/run.sh cswap-test.mjs`: 161 passed. What it covers is in CONTRIBUTING.md. The script that finds cswap ran for real under `sh`, `dash` and `bash` on a Mac, against a stand-in program.
   - `harness/all.sh`: 15 runs, all passed `herdr-app check`: the view of one machine (this computer, a machine with a login that no longer works, a machine read alone, one without cswap, being asked, never answered, no account, a switch under way, this computer alone, nine accounts) and the view of every machine (read, a switch under way, only this computer read, a machine that never answered, seen from another machine's project).
-  - `tools/preview.sh`: a picture of each of those states, in Herdr's own theme. `cswap/preview.png` is the view of every machine from that run.
+  - `tools/preview.sh`: a picture of each of those states, in Herdr's own theme.
 - **Against real cswap, outside the window** (2026-12-07, `tools/read-pass.sh`, cswap 1.1.0, 1.2.0, 1.4.0 and 1.5.0, on a Mac and on Linux machines):
   - Every machine's list was read through the mod's own `data.js`: each through `sh`, with cswap found off the PATH where herdr-core's PATH lacks `~/.local/bin`. All four versions printed the same shape.
   - The statuses `ok`, `relogin_required`, `token_expired` and `unavailable` came up, some with usage kept from a much earlier read. That is where the rule for kept numbers comes from ("Watch out" in the recipe).

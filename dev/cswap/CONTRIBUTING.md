@@ -5,7 +5,7 @@ What holds for everything in this repo is in the root [CONTRIBUTING.md](../../CO
 ## Design rules
 
 - The mod works in any layout and follows whatever theme is on: colors come from `theme()` by name, never as hex values.
-- It stands by itself: it needs no look, and no look needs it. Its code imports nothing of a look's and its tools read no look's files. The two helpers it shares with glyph's tools are in the root `tools/`. glyph looks whether it is installed and, where it is, offers a way into it from its usage popup. That is glyph's to keep working, and the mod knows nothing of it.
+- It stands by itself: it needs no look, and no look needs it. Its code imports nothing of a look's and its tools read no look's files. The two helpers it shares with glyph's tools are in the root `tools/`. glyph looks whether it is installed and, where it is, offers a way into it from its usage popup. The two mods use the same Herdr preference for reset times, `glyph.usage.timeFormat`.
 - A state is a fill, a color or a motion. The words are names: an email, a plan, a machine. Everything says on hover what a click on it does, or why it does nothing.
 - It asks cswap and nothing else. It reads no file and looks at no login.
 - It asks other machines rarely: "Watch out" in the [recipe](../../cswap/RECIPE.md) says why, and `EVERY` and `REST` in `data.js` are the two rates.
@@ -18,7 +18,7 @@ Run them from `dev/cswap/`. Everything they write goes under `.local/`.
 - `harness/check.sh [TAG] [ACTIVE]` copies the mod, swaps Herdr's live data for a fixed sample (`harness/herdr-fake.js`: this computer and the machines alpha, bravo and charlie) and what cswap would have printed there (`harness/sample.js`), and runs `herdr-app check --print-spec` on the copy. The tree lands in `.local/harness/out/TAG.txt`.
   - `ACTIVE` is the machine whose project is on show, and nothing for this computer.
   - The sample's lists go through the mod's own `parse()` and `take()`, so a check also reads cswap's output as the mod does.
-  - Env hooks pretend what a check can't reach by itself. Each is described at the top of `check.sh`: `VIEW`, `READ`, `FAILED`, `EMPTY`, `SWITCH`, `ALONE`, `MANY` and `LISTS`.
+  - Env hooks pretend what a check can't reach by itself. Each is described at the top of `check.sh`: `VIEW`, `READ`, `FAILED`, `EMPTY`, `SWITCH`, `ALONE`, `MANY`, `USAGE_TIME` and `LISTS`.
   - The pictures are drawn in Herdr's own theme: `harness/theme.json` is what `theme()` gave a mod under a bare `herdr-app check`.
 - `harness/all.sh` runs check.sh in every one of those states and prints one line each.
 - `tools/preview.sh [publish]` runs all.sh, turns each tree into HTML with the shared `tools/spec2html.py`, and photographs it with Playwright's headless Chromium, as tall as the popup came out, into `.local/preview/`. With `publish` the view of every machine becomes `cswap/preview.png`. It shows the sample, so no real account gets into the shared picture.

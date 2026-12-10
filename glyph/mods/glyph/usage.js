@@ -33,8 +33,9 @@
 // The bar shows one pill, however many agents have a reading (gauge(), pill()): for the account
 // of the agent in the tab on show, on the machine whose project is on show (shownOn()), with a
 // dot when another account on that machine is running low. Where that machine has no account
-// at all, it is faint, for the fullest account anywhere. A click on it opens the popup under it
-// (Usage), and its key opens the same under the window's top edge. The popup lists each account
+// at all, it is faint, for the fullest account anywhere. A click on the timer changes the time
+// format. The rest of the pill opens the popup under it (Usage), and its key opens the same
+// under the window's top edge. The popup lists each account
 // of every agent, by its email where that is known, brought together over its machines
 // (details()), in one of two views: the accounts of the machine whose project is on show, which
 // it opens on when there are any, and those of every machine. Opened as a popup with props
@@ -43,7 +44,7 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, props, shared, machines, spaces, exec, checking, openOverlay, closeOverlay, settings, readTextFile, appHome } from "herdr";
+import { theme, props, shared, setShared, machines, spaces, exec, checking, openOverlay, closeOverlay, settings, readTextFile, appHome } from "herdr";
 import { here, keyFor, withKey, duration, ask, unasked } from "./data.js";
 import { ICON, logo, inkOf } from "./ui.js";
 
@@ -68,7 +69,12 @@ const LOOK = 500;           // ms between the popup's looks at whether what it s
 export const FIGURE = 11.5; // the size a pill's number is set in
 const AWAY = 0.45;          // how faint a pill is whose account is of another machine than the one on show
 const NOT = 1000;           // a "percent" above this is no percent: Claude Code once put a time there
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; // a weekday as the popup writes it (getDay())
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const TIME_FORMAT = "glyph.usage.timeFormat"; // one preference for the bar and every popup
+const NEXT_FORMAT = { left: "local", local: "utc", utc: "left" };
+export const TIMER_PAD = 3; // horizontal padding on either side of a timer label
+export const TIMER_WIDTH = 112; // space for a full UTC date in the popup
+const TIME_COLUMN = { left: 64, local: 88, utc: TIMER_WIDTH };
 
 // The program each machine runs, with sh, in its home folder. It prints, for each record it
 // finds, a marker line, "@@<kind> <age>", and then the record: <age> is how many seconds ago its
@@ -685,7 +691,8 @@ export function gauge(readings, now = Date.now(), lists = [], key = "", on = nul
   const plain = a.limits.filter((l) => !l.model);
   const bars = plain.length ? [...new Set([plain[0], plain[plain.length - 1]])] : [a.limits[0]];
   const most = top(a), full = a.limits.filter((l) => shown(l.used) >= 100);
-  const text = !full.length ? `${shown(most)}%` : full.some((l) => l.resets === null) ? "100%" : until(Math.max(...full.map((l) => l.resets)), now);
+  const timer = full.length && full.every((l) => l.resets !== null)
+    ? resetTime(Math.max(...full.map((l) => l.resets)), now, timeFormat()) : null;
   const peers = among.filter((x) => x.agent === a.agent), several = peers.length > 1;
   const low = away ? [] : near.filter((x) => x !== a && hot(top(x)));
   const also = low.length ? { name: programOf(fullest(low).agent, lists).name, text: `${shown(top(fullest(low)))}%` } : null;
@@ -693,7 +700,7 @@ export function gauge(readings, now = Date.now(), lists = [], key = "", on = nul
   return {
     agent: a.agent, program: p, away, also,
     bars: bars.map((l) => ({ key: l.key, span: l.span, used: l.used, hot: hot(l.used) })),
-    text, hot: hot(most), tip: withKey(words, key),
+    text: timer?.text ?? `${shown(most)}%`, timerTip: timer?.tip, hot: hot(most), tip: withKey(words, key),
   };
 }
 // The bar's pill, in a list, empty with nothing read: from what was read everywhere, for the
@@ -704,15 +711,45 @@ export function meters(now = Date.now(), lists = [], lead = null) {
   return g ? [g] : [];
 }
 
-// When a limit starts over, in the popup's words: "57m" under an hour, "2h 57m" under a day,
-// else the weekday and the local time, "Mon 16:00". "" when not known.
+// Time left in a quota window, down to minutes under a day and hours beyond it.
 export function until(resets, now) {
-  if (resets === null || resets <= now) return "";
+  if (!Number.isFinite(resets) || resets <= now || !Number.isFinite(new Date(resets).getTime())) return "";
   const m = Math.ceil((resets - now) / 60000);
   if (m < 60) return `${m}m`;
-  if (m < 1440) return `${Math.floor(m / 60)}h ${m % 60}m`;
-  const d = new Date(resets), two = (x) => String(x).padStart(2, "0");
-  return `${DAYS[d.getDay()]} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
+  const days = Math.floor(h / 24);
+  return h % 24 ? `${days}d ${h % 24}h` : `${days}d`;
+}
+
+function timeFormat() {
+  const saved = shared(TIME_FORMAT);
+  return saved === "local" || saved === "utc" ? saved : "left";
+}
+
+function cycleTime() {
+  setShared(TIME_FORMAT, NEXT_FORMAT[timeFormat()]);
+}
+
+// Use the date in the same zone as the clock. A UTC reset can fall on a different day here.
+function resetTime(resets, now, format) {
+  const left = until(resets, now);
+  if (!left) return null;
+  const d = new Date(resets), two = (n) => String(n).padStart(2, "0");
+  const local = `${d.getDate()} ${MONTHS[d.getMonth()]} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  const utc = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())} UTC`;
+  return { text: { left, local, utc }[format], tip: `${left} left. ${local} local, ${utc}.` };
+}
+
+function timeButton(t, id, tip) {
+  return h_flex().id(id).h(18).px(TIMER_PAD).flex_none().items_center().rounded(4)
+    .text_size(FIGURE).cursor_pointer().hover((el) => el.bg(t.selected))
+    .when(Boolean(tip), (el) => el.tooltip(tip))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      cycleTime();
+    });
 }
 
 // How much of a limit's window has passed at `now`, 0 to 1 to a thousandth, or null when its
@@ -731,6 +768,7 @@ export function pace(l, now) {
 // its window has passed.
 export function details(now = Date.now(), lists = [], on = null) {
   const all = accounts(everything(), now, everywhere());
+  const format = timeFormat();
   return AGENTS.flatMap((agent) => {
     const mine = all.filter((a) => a.agent === agent && a.limits.length && (on === null || a.machines.includes(on)));
     const p = programOf(agent, lists);
@@ -739,7 +777,7 @@ export function details(now = Date.now(), lists = [], on = null) {
       agent, n, program: p, name: p.name, who: a.who ?? "",
       where: where(a), tip: `${p.name}${a.who ? `, ${a.who}` : ""}, on ${where(a)}`,
       age: a.at === null ? "" : duration(now - a.at),
-      limits: a.limits.map((l) => ({ key: l.key, name: l.name, model: l.model, used: l.used, text: `${shown(l.used)}%`, hot: hot(l.used), left: until(l.resets, now), pace: pace(l, now) })),
+      limits: a.limits.map((l) => ({ key: l.key, name: l.name, model: l.model, used: l.used, text: `${shown(l.used)}%`, hot: hot(l.used), timer: resetTime(l.resets, now, format), pace: pace(l, now) })),
     }));
   });
 }
@@ -761,7 +799,7 @@ export function meter(t, used, h, at = null) {
 // words), and its number, unless `o.terse`. One that is `away`, of another machine than the one
 // on show, is faint. With `also`, a peach dot at its top right corner, as the cup's: another
 // account there is running low. o: { id, terse, tip, onPress, onClick }: with onClick it is a
-// control, with a pointer and a fill under it.
+// control, with a pointer and a fill under it. A known reset time has its own click target.
 export function pill(t, p, o = {}) {
   return h_flex().id(o.id ?? "usage-pill").relative().h(26).flex_none().pl(7).pr(8).gap(6).items_center().rounded_full()
     .when(Boolean(o.onClick), (el) => el.cursor_pointer().hover((x) => x.bg(t.hover))
@@ -774,7 +812,9 @@ export function pill(t, p, o = {}) {
     .when(Boolean(p.away), (el) => el.opacity(AWAY))
     .child(logo(p.program, 14, inkOf(t, p.program)))
     .child(v_flex().w(22).flex_none().gap(2).children(p.bars.map((b) => meter(t, b.used, b.span !== null && b.span < 1440 ? 4 : 2))))
-    .when(!o.terse, (el) => el.child(div().flex_none().text_size(FIGURE).text_color(p.hot ? t.blocked : t.muted).child(p.text)))
+    .when(!o.terse, (el) => el.child((p.timerTip
+      ? timeButton(t, "usage-pill-time", o.tip && `${p.timerTip} Click to cycle time formats.`)
+      : div().flex_none().text_size(FIGURE)).text_color(p.hot ? t.blocked : t.muted).child(p.text)))
     .when(Boolean(p.also), (el) => el.child(div().absolute().top(2).right(1).size(6).rounded_full().bg(t.blocked)));
 }
 
@@ -898,6 +938,7 @@ export class Usage {
     this.drawn = JSON.stringify(s);
     const rows = s.rows;
     const place = s.on || here();
+    const timeWidth = TIME_COLUMN[timeFormat()];
 
     // The two views: the machine on show as the rail draws a machine, a laptop for this
     // computer and a server for another, with its name, and every machine. The one on show is
@@ -935,7 +976,9 @@ export class Usage {
       .child(div().w(64).flex_none().truncate().text_size(12).text_color(t.muted).when(Boolean(l.model), (el) => el.tooltip(l.name)).child(l.name))
       .child(div().flex_1().min_w(0).child(meter(t, l.used, 4, l.pace)))
       .child(h_flex().w(38).flex_none().justify_end().text_size(12).text_color(l.hot ? t.blocked : t.foreground).child(l.text))
-      .child(h_flex().w(74).flex_none().justify_end().text_size(11.5).text_color(t.muted).child(l.left));
+      .child(h_flex().min_w(timeWidth).flex_none().justify_end()
+        .when(Boolean(l.timer), (cell) => cell.child(timeButton(t, `usage-time-${a.agent}-${a.n}-${l.key}`,
+          `${l.timer.tip} Click or press T to cycle time formats.`).text_color(t.muted).child(l.timer.text))));
 
     // The rows, and how tall they are together: a scrolling column adds no height of its own.
     const parts = [];
@@ -953,6 +996,7 @@ export class Usage {
       .on_key_down((e, cx) => {
         if (e.key === "escape") this.leave();
         else if (s.two && ["left", "right", "tab"].includes(e.key)) this.chosen = s.view === "here" ? "all" : "here";
+        else if (e.keystroke === "t" && !e.is_held && rows.some((a) => a.limits.some((l) => l.timer))) cycleTime();
         else return;
         cx.stop_propagation();
         cx.notify();

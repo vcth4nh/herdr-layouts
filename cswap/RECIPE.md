@@ -17,7 +17,7 @@ A popup for people who keep several Claude Code accounts with [claude-swap](http
 - **The view of one machine:** a block for each account cswap keeps there, in the order of its slots, 2px apart, with 8px corners. The account in use is filled with `selected`.
   - Its head is 28px tall: the slot's number at 11px in an 18px tile with 6px corners (`accent` with the number in `accent_foreground` for the account in use, `raised` with the number in `muted` for another), the email at 13px in `foreground`, then the alias and the plan in `muted` at 11.5px ("work, Max 5x").
   - At the head's end, one of: a 13px ring in `working` while the machine switches to it; a 12px mark and one or two words in `blocked` where its login there is not in order ("log in again", "no login", "keychain locked", "another login", "API key"); else a 13px tick in `done` for the account in use, and how old its numbers are in `muted` at 11.5px ("now", "4m", "3h", "2d").
-  - Under the head a 22px row for each limit: its name in `muted` at 12px in 64px ("5 hours", "Week", a model's name such as "Fable", "Extra" for extra usage), a meter across the rest, the percent right-aligned in 38px at 12px, and in `muted` at 11.5px in 74px when it starts over: "41m" under an hour, "15h 31m" under a day, else the weekday and the local time ("Wed 06:50"), and nothing when that is not known.
+  - Under the head a 22px row for each limit: its name in `muted` at 12px in 64px ("5 hours", "Week", a model's name such as "Fable", "Extra" for extra usage), a meter across the rest, the percent right-aligned in 38px at 12px, and a right-aligned reset timer at 11.5px in `muted`. The button is 18px tall with 3px on either side of the text. Its column widens for dates and stays empty for an unknown reset.
   - A meter is a 4px track in `border`, filled as far as the percent in `muted`, at least 2px once anything is used. From 80 the fill and the percent are in `blocked`. A 1px line 8px tall in `muted` marks how much of the window has passed, where its length and its reset time are known.
   - Numbers cswap could not read now and kept from an earlier read are drawn at 55% opacity.
 - **The view of every machine:** each account once, 1px lines in `border` between them (8px in from the sides, 4px above and below).
@@ -33,11 +33,12 @@ A popup for people who keep several Claude Code accounts with [claude-swap](http
 - It shows no agent and no agent status. It shows accounts.
 - **Opening:** the command `mod.open {name: "cswap"}` opens it, and closes it when it is open. That is what its key does (⇧⌘A on a Mac, Ctrl+Shift+A on Linux and Windows), the command palette's "Claude accounts (cswap)", and any mod that opens it. Esc closes it, and so does a press beside it.
 - It opens on the view of the machine whose project is on show, and follows when another project is shown. A click on a part of the top row shows that view. Left, Right and Tab go from one view to the other.
-- **Switching:** in the view of one machine, a click on an account that is not in use has that machine use it. In the view of every machine, a click on an outlined chip has that chip's machine use the account.
-  - While cswap switches, a ring turns on the account (or the chip) and in the button on top, and nothing else on that machine takes a click.
+- Click a reset timer in either view, or press T, to cycle through time left ("1d 4h"), local date and time ("7 Dec 17:00") and UTC ("7 Dec 16:00 UTC"). Hover to see all three. Herdr remembers the format across restarts and shares it with glyph when installed.
+- **Switching:** in the view of one machine, click an available account outside the timer column to have that machine use it. In the view of every machine, a click on an outlined chip has that chip's machine use the account.
+  - While cswap switches, a ring turns on the account (or the chip) and in the button on top, and the other switch controls on that machine are disabled.
   - When cswap is done the account is marked as in use at once, and the machine is asked for its list again.
   - When cswap refuses, or the machine does not answer, a notice says so with cswap's own words ("cswap could not switch alpha"), and nothing is marked. When cswap ends on another account than the one asked for, a notice names that account.
-  - The account in use takes no click. Neither does one whose login there no longer works ("log in again", "no login"): cswap has to be given that login again on the machine.
+  - Only an account with a working login can be switched to. Where it says "log in again" or "no login", cswap needs that login again on the machine.
   - Claude Code takes the new account by itself, by cswap's manual: on Linux and Windows at its next message, on a Mac within about half a minute. Nothing is restarted.
 - **Numbers:** an account's usage is the account's, whichever machine reads it. So an account's rows show the best reading among the machines read so far: one cswap read well before one it kept from an earlier read, then the newest. From numbers kept from an earlier read, a limit whose window has started over since is left out.
 - **Asking cswap:**
@@ -56,7 +57,7 @@ A popup for people who keep several Claude Code accounts with [claude-swap](http
   - `data.js`: asks cswap, keeps its answers by machine in a module variable, and says what each view lists.
   - `icons/`: six SVGs on a 24px grid, drawn in the text color: `laptop`, `server`, `refresh`, `check`, `bang`, `ring`.
 - `keys.json`: the key, under `global`.
-- From the `herdr` module: `exec`, `machines`, `spaces`, `theme`, `props`, `closeOverlay`, `notify`, `checking`, `window`. It runs no Herdr command.
+- From the `herdr` module: `exec`, `machines`, `spaces`, `theme`, `props`, `closeOverlay`, `notify`, `checking`, `window`, `shared` and `setShared`. It runs no Herdr command.
 - From gpui-kit: `flex_wrap` for the chips, `spin` for the ring, `overflow_y_scrollbar` for a long list, `track_focus` and `on_key_down` for its keys, `tooltip` for the hover words.
 - **The programs it runs**, each on the machine it is about, through `exec` with `on`, given 60 seconds:
   - `cswap list --json` for a machine's accounts.
@@ -90,6 +91,6 @@ A popup for people who keep several Claude Code accounts with [claude-swap](http
 - With a project of another machine on show, it lists that machine's accounts, under that machine's name.
 - "All machines" lists each account once, with a chip for each machine that keeps it, filled where `cswap status` on that machine names it.
 - A click on an account that is not in use makes it the one `cswap status` names on that machine, and the popup marks it.
-- An account whose login no longer works on a machine says "log in again" there and takes no click.
+- An account whose login no longer works on a machine says "log in again" there and cannot be selected for a switch.
 - A machine without cswap reads "cswap is not installed on …", and is faint in the row after the accounts of every machine.
 - Esc closes it, and Left, Right and Tab change the view.

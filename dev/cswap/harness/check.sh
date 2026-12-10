@@ -7,6 +7,7 @@
 # ACTIVE is the machine whose project is on show ("" for this computer, the default).
 # Env hooks pretend a state the check can't reach by itself:
 #   VIEW=all        the view of every machine, as if someone had picked it
+#   USAGE_TIME=local or utc   the saved reset timer format (time left when unset)
 #   READ=a,b        only those machines have answered ("local" for this computer, "none"
 #                   for no machine); the others are being asked
 #   FAILED=name     that machine never answered ("local" for this computer)
@@ -40,6 +41,7 @@ theme = json.load(open(S + "/harness/theme.json"))
 fake = open(S + "/harness/herdr-fake.js").read().replace("__THEME__", json.dumps(theme)).replace("__ACTIVE__", active)
 fake = "globalThis.__checking = true;\n" + fake
 if os.environ.get("ALONE"): fake = "globalThis.__alone = true;\n" + fake
+if os.environ.get("USAGE_TIME"): fake += '\nsetShared("glyph.usage.timeFormat", %s);\n' % json.dumps(os.environ["USAGE_TIME"])
 open(d + "/herdr-fake.js", "w").write(fake)
 env = lambda k: os.environ.get(k, "")
 local = lambda name: "" if name == "local" else name

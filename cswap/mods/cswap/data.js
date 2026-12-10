@@ -24,7 +24,6 @@ export const SOON = 10000;    // ms after a machine was asked that refresh() doe
 export const WAIT = 60000;    // ms a list is given before it has failed: cswap may wait on Anthropic
 export const SWITCH_WAIT = 60000; // ms a switch is given
 const STUCK = 2 * WAIT;       // ms after which a read that never answered no longer holds the next one back
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 // Finds cswap and runs it with what follows: the one on the PATH, else the first of the places
 // uv, pipx and Homebrew put it, since herdr-core's PATH on a machine reached by ssh often lacks
@@ -303,15 +302,15 @@ export function best(id, now) {
   return top;
 }
 
-// When a limit starts over: "57m" under an hour, "2h 57m" under a day, else the weekday and
-// the local time, "Mon 16:00". "" when not known.
+// Time left in a quota window, down to minutes under a day and hours beyond it.
 export function until(resets, now) {
-  if (resets === null || resets <= now) return "";
+  if (!Number.isFinite(resets) || resets <= now || !Number.isFinite(new Date(resets).getTime())) return "";
   const m = Math.ceil((resets - now) / 60000);
   if (m < 60) return `${m}m`;
-  if (m < 1440) return `${Math.floor(m / 60)}h ${m % 60}m`;
-  const d = new Date(resets), two = (x) => String(x).padStart(2, "0");
-  return `${DAYS[d.getDay()]} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
+  const days = Math.floor(h / 24);
+  return h % 24 ? `${days}d ${h % 24}h` : `${days}d`;
 }
 // How much of a limit's window has passed, 0 to 1 to a thousandth, or null when that is not known.
 export function pace(l, now) {
@@ -333,7 +332,7 @@ function numbers(id, now) {
   const b = best(id, now), kept = b ? live(b, now) : [];
   return {
     old: Boolean(b?.old) && kept.length > 0, age: !b || !kept.length || b.read === null ? "" : ago(now - b.read),
-    limits: kept.map((l) => ({ key: l.key, name: l.name, model: l.model, used: l.used, text: `${shown(l.used)}%`, hot: hot(l.used), left: until(l.resets, now), pace: pace(l, now) })),
+    limits: kept.map((l) => ({ key: l.key, name: l.name, model: l.model, used: l.used, text: `${shown(l.used)}%`, hot: hot(l.used), resets: l.resets, left: until(l.resets, now), pace: pace(l, now) })),
   };
 }
 // What is wrong with an account's login on a machine, in a word or two: "" when nothing is.

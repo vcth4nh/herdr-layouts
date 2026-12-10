@@ -8,7 +8,7 @@
 # one with a single tab, and the empty page that stands by behind it; golf/sp10: the home project of golf, a Windows
 # machine, which Herdr calls "dana" after its folder).
 # Env hooks pretend a state the check can't reach by itself: ROOM, DRAG, ARMED, FOLD, TUCK, PING, HOVER,
-# SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST, AWAKE, HELD, FAILED, USAGE, VIEW, SWAP,
+# SURE, COPIES, LISTED, PICK, CARRY, OUTSIDE, FIND, ADDRESS, DIRECT, BIG, TIMED, PLATFORM, LIFT, PAST, AWAKE, HELD, FAILED, USAGE, USAGE_TIME, VIEW, SWAP,
 # for the Files panel TOP, OPEN, SHOW, WIDE, MENU, NAMING and BUSY (MENU, NAMING and BUSY for the
 # transfer window too, by side) and OVER and GETTING, and for the menu SUBJECT, HOW and ON.
 export S=$(cd "$(dirname "$0")/.." && pwd)
@@ -50,6 +50,8 @@ if os.environ.get("PLATFORM"): fake = "globalThis.__platform = %s;\nglobalThis._
 if os.environ.get("PAST") == "none": fake = "globalThis.__nopast = true;\n" + fake
 # AWAKE=on, agent or off: how this computer is to be kept awake (shared glyph.awake; unset is off).
 if os.environ.get("AWAKE"): fake = "globalThis.__awake = %s;\n" % json.dumps(os.environ["AWAKE"]) + fake
+# USAGE_TIME=local or utc: the format picked by clicking a reset time.
+if os.environ.get("USAGE_TIME"): fake += '\nSHARED["glyph.usage.timeFormat"] = %s;\n' % json.dumps(os.environ["USAGE_TIME"])
 # The Files panel's menu is opened with the number of a panel's menu, which a stand-in panel answers (below).
 if role == "filemenu": fake = 'globalThis.__props = { role: "filemenu", panel: "harness", menu: 1, overlay: "ov1" };\n' + fake
 open(d + "/herdr-fake.js", "w").write(fake)
