@@ -133,6 +133,22 @@ export async function fleet() {
   }
 }
 
+// Ask this computer's core to dial the saved machine now. The CLI's "machine login"
+// needs a terminal. "hc connect" takes one JSON-RPC request per line on stdin, which
+// exec can't supply directly. Keep the name out of the sh script and quote it for PS.
+export async function connectMachine(name) {
+  const r = win()?.platform === "windows"
+    ? await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command",
+      `@{jsonrpc='2.0';id=1;method='machine.connect';params=@{machine='${name.replace(/['‘’‚‛]/g, "$&$&")}'}} | ConvertTo-Json -Compress | hc connect`])
+    : await exec("sh", ["-c", 'printf "%s\\n" "$1" | hc connect', "glyph",
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "machine.connect", params: { machine: name } })]);
+  if (r.code !== 0 || !r.stdout.trim()) throw new Error(r.stderr.trim() || "hc did not answer");
+  const { result, error } = JSON.parse(r.stdout);
+  if (error) throw new Error(error.message);
+  if (result?.name !== name || !result.state) throw new Error("Unexpected reply from hc");
+  return result;
+}
+
 // How quick another machine is to answer: a small program is run there through herdr-core's
 // own connection, and timed. PING.run: the program, one that macOS, Linux and Windows all
 // have (`true` is no program on Windows, and one that can't start counts as no answer).

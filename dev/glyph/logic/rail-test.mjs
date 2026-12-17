@@ -32,14 +32,14 @@ ok(Boolean(byId(root, "shelf")), "the shelf is there");
 await new Promise((r) => setTimeout(r, 10));
 root = rail.render();
 const shelf = byId(root, "shelf");
-eq(shelf.children.filter((c) => c.__node?.id).map((c) => [c.__node.id, text(c.__node), c.__node.props.tooltip?.[0]]), [
+eq(shelf.children.filter((c) => c.__node?.id).map((c) => [c.__node.id, text(c.__node), c.__node.children[0].__node.props.tooltip?.[0]]), [
   ["machine-charlie", "charlie", "New project on charlie"],
-  ["machine-delta-2", "delta-2", "delta-2 needs a login: run hc machine login delta-2"],
-  ["machine-echo", "echo", "echo: unreachable"],
+  ["machine-delta-2", "delta-2", "delta-2 needs a login. Run hc machine login delta-2. Click for Settings"],
+  ["machine-echo", "echo", "echo is unreachable. Click for Settings"],
 ], "shelf pills and their hover words");
-byId(root, "machine-charlie").handlers.on_click({}, cx);
-byId(root, "machine-delta-2").handlers.on_click({}, cx);
-byId(root, "machine-echo").handlers.on_click({}, cx);
+byId(root, "shelf-charlie").handlers.on_click({}, cx);
+byId(root, "shelf-delta-2").handlers.on_click({}, cx);
+byId(root, "shelf-echo").handlers.on_click({}, cx);
 eq(runs(), [["space.new", { machine: "charlie" }], ["app.settings", { section: "machines" }], ["app.settings", { section: "machines" }]], "shelf clicks");
 ok(!byId(root, "space-new-charlie") && Boolean(byId(root, "space-new-alpha")), "only machines with projects have a + on their line");
 // Hover words end with the key bound to what a click does, where one is bound. The project on
@@ -60,11 +60,13 @@ eq([PING.run, ASKS.find((a) => a[1] === PING.run).slice(2)], ["whoami", [[], { o
 // and the hover words.
 const MUTED = "#a6adc8", OFF = "#45475a", PEACH = "#fab387";
 const lit = (bars) => { const all = bars.__node.children.map((c) => c.__node.props.bg[0]); return [all.length, all.filter((c) => c !== OFF).length, all.find((c) => c !== OFF) ?? null]; };
-const sign = (name) => { const n = byId(root, `ping-${name}`); return [...lit(n.children[0]), text(n), n.props.tooltip?.[0] ?? null]; };
-const pill = (name) => { const n = byId(root, `machine-${name}`); return [...lit(n.children[1]), n.props.tooltip[0]]; };
+const sign = (name) => {
+  const n = byId(root, `ping-${name}`), icon = n.children[0].__node;
+  return [...(icon.kind === "svg" ? [icon.arg] : lit(n.children[0])), text(n), n.props.tooltip?.[0] ?? null];
+};
 const nameRoom = (name) => byId(root, `fold-${name}`).children[2].__node.props.max_w[0];
-eq(ids(root).filter((i) => i.startsWith("ping-")), ["ping-alpha", "ping-bravo", "ping-foxtrot"], "every other machine's line has bars, this computer's has none");
-eq(sign("alpha"), [4, 0, null, "", null], "before it answers: four bars, none lit, no time and no words");
+eq(ids(root).filter((i) => i.startsWith("ping-")), ["ping-alpha", "ping-bravo", "ping-foxtrot", "ping-charlie", "ping-delta-2", "ping-echo"], "every remote line and pill has a reconnect button, this computer has none");
+eq(sign("alpha"), [4, 0, null, "", "Reconnect to alpha"], "before it answers: four bars, none lit, no time");
 ok(byId(root, "machine-local") && byId(root, "fold-local").children.length === 3 && nameRoom("local") === 150, "this computer's line is as it was");
 rail.probe(cx);
 await tick();
@@ -79,31 +81,32 @@ eq([reach([]), reach([null]), reach([40, null, 45]), reach([40, null, null]), re
 rail.pings = { alpha: [38], bravo: [270, null, 300], charlie: [640], foxtrot: [null, null, 90], "delta-2": [20] };
 root = rail.render();
 eq([sign("alpha"), sign("bravo"), sign("foxtrot")], [
-  [4, 4, MUTED, "38ms", "alpha answers in 38 ms"],
-  [4, 3, MUTED, "300ms", "bravo answers in 300 ms"],
-  [4, 1, PEACH, "", "foxtrot is not answering"],
+  [4, 4, MUTED, "38ms", "Reconnect to alpha. It answers in 38 ms"],
+  [4, 3, MUTED, "300ms", "Reconnect to bravo. It answers in 300 ms"],
+  [4, 1, PEACH, "", "Reconnect to foxtrot. It is not answering"],
 ], "a machine's line: its bars, its time, and the words on hover");
 // Of the rail's 256px a line takes 86 without its name, 18 more for the bars, and 5 and its
 // width for the time: "38ms" is 29px wide, "300ms" 37.
 eq([nameRoom("alpha"), nameRoom("bravo"), nameRoom("foxtrot")], [256 - 86 - 18 - 5 - 29, 256 - 86 - 18 - 5 - 37, 150], "the name makes room for the bars and the time");
-eq([pill("charlie"), pill("delta-2"), pill("echo")], [
-  [4, 2, MUTED, "New project on charlie. It answers in 640 ms"],
-  [4, 0, null, "delta-2 needs a login: run hc machine login delta-2"],
-  [4, 0, null, "echo: unreachable"],
-], "a pill has its bars too: lit for a machine in reach, never for one that is not");
+const arrow = "mods/glyph/icons/refresh.svg";
+eq([sign("charlie"), sign("delta-2"), sign("echo")], [
+  [4, 2, MUTED, "", "Reconnect to charlie. It answers in 640 ms"],
+  [arrow, "", "Reconnect to delta-2"],
+  [arrow, "", "Reconnect to echo"],
+], "a pill has the bars when in reach and a retry arrow otherwise");
 rail.pings.foxtrot = [1400];
 root = rail.render();
-eq(sign("foxtrot"), [4, 1, PEACH, "1.4s", "foxtrot answers in 1.4 s"], "over a second: one bar and the time, in peach");
+eq(sign("foxtrot"), [4, 1, PEACH, "1.4s", "Reconnect to foxtrot. It answers in 1.4 s"], "over a second: one bar and the time, in peach");
 // The logos-only rail keeps the bars and leaves the time to the hover words.
 layout().children[0].size.px = 160;
 root = rail.render();
-eq([sign("alpha"), sign("foxtrot")], [[4, 4, MUTED, "", "alpha answers in 38 ms"], [4, 1, PEACH, "", "foxtrot answers in 1.4 s"]], "logos only: bars without the time");
+eq([sign("alpha"), sign("foxtrot")], [[4, 4, MUTED, "", "Reconnect to alpha. It answers in 38 ms"], [4, 1, PEACH, "", "Reconnect to foxtrot. It answers in 1.4 s"]], "logos only: bars without the time");
 layout().children[0].size.px = 256;
 // A machine that goes out of reach loses its bars, and its old answers with them.
 const info = rail.machineInfo;
 rail.machineInfo = info.map((k) => (k.name === "bravo" ? { ...k, state: "unreachable" } : k));
 root = rail.render();
-eq(sign("bravo"), [4, 0, null, "", null], "out of reach: no bar lit");
+eq(sign("bravo"), [arrow, "", "Reconnect to bravo"], "out of reach: a retry arrow instead of bars");
 rail.probe(cx);
 ok(!("bravo" in rail.pings) && !("delta-2" in rail.pings) && "alpha" in rail.pings, "and what it answered before is forgotten");
 rail.machineInfo = info;
@@ -147,6 +150,86 @@ rail.machineInfo = info;
 }
 rail.pings = {};
 root = rail.render();
+
+// A reconnect is local, by saved name. A press can come while the last list and
+// the last timing of that machine are both still on their way.
+{
+  let oldPing, oldList, finish;
+  const reply = (result) => ({ code: 0, stdout: JSON.stringify({ jsonrpc: "2.0", id: 1, result }) + "\n", stderr: "" });
+  globalThis.__exec = (cmd, args, options) => {
+    if (cmd === "whoami" && options.on === "alpha" && !oldPing) return new Promise((resolve) => { oldPing = resolve; });
+    if (cmd === "sh") return new Promise((resolve) => { finish = resolve; });
+  };
+  globalThis.__ping = () => true;
+  const retry = new Rail(cx);
+  await tick();
+  ASKS.length = CALLS.length = 0;
+  const button = (name) => byId(retry.render(), `ping-${name}`);
+  const click = (name) => button(name).handlers.on_click({}, cx);
+  const notice = () => CALLS.filter(([k]) => k === "notify").at(-1)?.[1];
+  globalThis.__hc = () => new Promise((resolve) => { oldList = resolve; });
+  retry.refreshMachines(cx);
+  retry.folded.alpha = true;
+  retry.pings.alpha = [900, 920, 910];
+  click("alpha");
+  click("alpha");
+  await tick();
+  const request = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "machine.connect", params: { machine: "alpha" } });
+  eq(ASKS.filter(([k]) => k === "exec"), [["exec", "sh", ["-c", 'printf "%s\\n" "$1" | hc connect', "glyph", request], {}]], "a folded machine's bars ask this computer once, with the machine name passed as data");
+  eq([button("alpha").props.tooltip[0], button("alpha").children[0].__node.props.spin, retry.pings.alpha], ["Reconnecting to alpha", [1300], undefined], "the ring turns during a retry and old answers are gone");
+  finish(reply({ name: "alpha", state: "connected" }));
+  await tick();
+  eq([notice(), asked(), retry.pings.alpha.length, retry.folded.alpha, runs()], [{ title: "Connected to alpha", level: "success" }, ["alpha"], 1, true, []], "success times that machine afresh without unfolding it or changing projects");
+  oldPing({ code: 0, stdout: "", stderr: "" });
+  oldList({ code: 0, stdout: JSON.stringify({ machines: [{ name: "alpha", state: "unreachable" }] }) });
+  await tick();
+  eq([retry.pings.alpha.length, retry.machineInfo], [1, info], "a late answer and a late machine list cannot undo a reconnect");
+  delete globalThis.__hc;
+
+  layout().children[0].size.px = 160;
+  click("echo");
+  await tick();
+  finish(reply({ name: "echo", state: "connecting" }));
+  await tick();
+  eq([notice().title, button("echo").children[0].__node.arg], ["Still connecting to echo", arrow], "a pending connection still offers a retry");
+  click("echo");
+  await tick();
+  finish(reply({ name: "echo", state: "unreachable", why: "Connection refused" }));
+  await tick();
+  eq([notice().level, notice().body, notice().action, button("echo").children[0].__node.arg], ["warning", "Connection refused", { name: "app.settings", args: { section: "machines" } }, arrow], "the narrow shelf keeps its retry arrow and reports the reason with a way to Settings");
+  click("echo");
+  await tick();
+  finish(reply({ name: "echo", state: "connected" }));
+  await tick();
+  eq([byId(retry.render(), "shelf-echo").props.tooltip[0], asked(), runs()], ["New project on echo", ["alpha", "echo"], []], "a successful retry changes the pill at once without starting a project or opening Settings");
+  layout().children[0].size.px = 256;
+
+  globalThis.__platform = "windows";
+  globalThis.__exec = (cmd) => cmd === "powershell" ? reply({ name: "delta-2", state: "needs_login" }) : null;
+  click("delta-2");
+  await tick();
+  eq(ASKS.at(-1), ["exec", "powershell", ["-NoProfile", "-NonInteractive", "-Command", "@{jsonrpc='2.0';id=1;method='machine.connect';params=@{machine='delta-2'}} | ConvertTo-Json -Compress | hc connect"], {}], "Windows sends the same request through PowerShell");
+  eq([notice().body, runs()], ["Run hc machine login delta-2 in a terminal", []], "when a login is needed, show the command and leave the terminal to the person");
+  delete globalThis.__platform;
+  globalThis.__exec = (cmd) => cmd === "sh" ? { code: 0, stdout: '{"error":{"message":"Unknown machine"}}', stderr: "" } : null;
+  click("bravo");
+  await tick();
+  eq([notice().level, notice().body, retry.reconnecting.size], ["error", "Unknown machine", 0], "a core error is reported and releases the button");
+  globalThis.__exec = () => { throw new Error("Cannot run hc"); };
+  click("bravo");
+  await tick();
+  eq([notice().body, retry.reconnecting.size], ["Cannot run hc", 0], "a failed launch also leaves the button usable");
+  ASKS.length = 0;
+  globalThis.__checking = true;
+  click("alpha");
+  delete globalThis.__checking;
+  retry.ended = Date.now();
+  click("bravo");
+  await tick();
+  eq(ASKS, [], "no reconnect under a check or from a drag's release");
+  delete globalThis.__exec;
+  delete globalThis.__ping;
+}
 
 // A tab row's right-click opens this mod's menu.
 CALLS.length = 0;

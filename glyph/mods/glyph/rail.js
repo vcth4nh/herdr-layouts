@@ -12,10 +12,11 @@
 // A machine's line folds its projects away and back (click its name): folded, the line
 // shows its tabs as such beads, so nothing that needs you is hidden.
 // A project folds its tabs the same way, by its tile or the chevron beside it.
-// Machines with nothing running share one row of dashed pills at the end: click one to
-// start a project there.
+// Machines with nothing running share one row of dashed pills at the end. Click a name
+// to start a project there or open Settings if that machine is out of reach.
 // After another machine's name, four bars say how quick it is to answer, as a phone shows
-// its signal, and the wide rail writes the time beside them.
+// its signal, and the wide rail writes the time beside them. Click the bars, or the
+// round arrow in their place when the machine is out of reach, to reconnect.
 // Drag a project by its tile or its name, up or down among its machine's, to move it there,
 // a machine by its name to move it and its projects, and a tab by its row among its
 // project's tabs: a line shows where it will land. See hold().
@@ -25,8 +26,8 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, run, layout, settings, window as win, openOverlay, agents, setAgentOrder, updates, checking, spaces, setShared } from "herdr";
-import { model, fleet, ping, reach, PING, ORDER, here as hereName, goTab, goSub, lineUp, tabTip, subTip, since, find, tabMenu, asking, says, openHistory, keyFor, withKey, ripe, ripeness, repeat } from "./data.js";
+import { theme, run, layout, settings, window as win, openOverlay, agents, setAgentOrder, updates, checking, spaces, setShared, notify } from "herdr";
+import { model, fleet, connectMachine, ping, reach, PING, ORDER, here as hereName, goTab, goSub, lineUp, tabTip, subTip, since, find, tabMenu, asking, says, openHistory, keyFor, withKey, ripe, ripeness, repeat } from "./data.js";
 import { ICON, DISPLAY, alpha, orb, bead, tile, iconButton, bars, textWidth } from "./ui.js";
 
 const COMPACT = 160, WIDE = 256;
@@ -66,6 +67,7 @@ export function share(states, span) {
 export class Rail {
   constructor(cx) {
     this.machineInfo = [];
+    this.reconnecting = new Set();
     this.pings = {};  // another machine's name -> its last answers, newest last (reach in data.js)
     this.asking = {}; // the machines being asked now
     // Each tab's state and since when, kept across restarts: the app's own tab times
@@ -94,8 +96,10 @@ export class Rail {
 
   refreshMachines(cx) {
     cx.spawn(async (cx) => {
+      const before = this.machineInfo;
       const all = await fleet();
-      if (!all) return;
+      // A reconnect may have answered since this list was asked for.
+      if (!all || this.machineInfo !== before) return;
       const next = all.filter((k) => !k.temporary).map((k) => ({ name: k.name, state: k.state }));
       if (JSON.stringify(next) === JSON.stringify(this.machineInfo)) return;
       this.machineInfo = next;
@@ -105,18 +109,56 @@ export class Rail {
     });
   }
 
+  reconnect(name, cx) {
+    if (!name || checking() || this.dragged() || this.reconnecting.has(name)) return;
+    this.reconnecting.add(name);
+    delete this.asking[name];
+    delete this.pings[name];
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const { state, why } = await connectMachine(name);
+        // The reply is the machine's new line. Leave the other machines alone.
+        if (this.machineInfo.some((k) => k.name === name)) {
+          this.machineInfo = this.machineInfo.map((k) => k.name === name ? { name, state } : k);
+        } else this.refreshMachines(cx);
+        if (state === "connected") {
+          notify({ title: `Connected to ${name}`, level: "success" });
+        } else if (state === "connecting") {
+          notify({ title: `Still connecting to ${name}`, body: why || "Herdr will keep trying", level: "info" });
+        } else {
+          const login = state === "needs_login";
+          notify({
+            title: login ? `${name} needs a login` : `Couldn't reconnect to ${name}`,
+            body: login ? `Run hc machine login ${name} in a terminal` : why || state.replace(/_/g, " "),
+            level: "warning", action: { name: "app.settings", args: { section: "machines" } },
+          });
+        }
+      } catch (e) {
+        notify({ title: `Couldn't reconnect to ${name}`, body: String(e?.message ?? e), level: "error" });
+        this.refreshMachines(cx);
+      } finally {
+        this.reconnecting.delete(name);
+        this.probe(cx, name);
+        cx.notify();
+      }
+    });
+  }
+
   // Asks every other machine in reach how long it takes to answer. One that has not
   // answered yet is not asked again, so a machine that hangs is asked once at a time.
-  probe(cx) {
+  probe(cx, only) {
     if (checking()) return;
     const names = model(this.machineInfo).groups.filter((g) => g.name !== null && g.state === "connected").map((g) => g.name);
     // What a machine answered before it went out of reach says nothing once it is back.
     for (const name of Object.keys(this.pings)) if (!names.includes(name)) delete this.pings[name];
     for (const name of names) {
-      if (this.asking[name]) continue;
-      this.asking[name] = true;
+      if ((only && name !== only) || this.asking[name] || this.reconnecting.has(name)) continue;
+      const request = {};
+      this.asking[name] = request;
       cx.spawn(async (cx) => {
         const ms = await ping(name);
+        if (this.asking[name] !== request) return; // from before a reconnect
         delete this.asking[name];
         const was = JSON.stringify(reach(this.pings[name]));
         this.pings[name] = [...(this.pings[name] ?? []), ms].slice(-3);
@@ -125,7 +167,7 @@ export class Rail {
     }
   }
 
-  // What is known of the way to another machine. Out of reach, it has no bar lit.
+  // Ignore old timings once a machine is out of reach.
   heard(g) {
     return reach(g.state === "connected" ? this.pings[g.name] : []);
   }
@@ -133,6 +175,23 @@ export class Rail {
   // What the bars stand for, in words: the time with its unit apart ("270 ms").
   heardTip(name, s) {
     return s.text ? `${name} answers in ${s.text.replace(/(m?s)$/, " $1")}` : s.bad ? `${name} is not answering` : "";
+  }
+
+  // The same button on a machine's line and on its pill. Its padding reaches into
+  // the gaps on either side, so even the narrow rail has a 21px target.
+  signal(t, g, sig, said = "") {
+    const busy = this.reconnecting.has(g.name);
+    const there = g.state === "connected";
+    const tip = busy ? `Reconnecting to ${g.name}` : says(`Reconnect to ${g.name}`, this.heardTip("It", sig));
+    const ink = sig.bad || g.state === "needs_login" ? t.blocked : t.muted;
+    return h_flex().id(`ping-${g.name}`).h(22).flex_none().gap(5).px(5).ml(-5).mr(-5).items_center().rounded(7)
+      .when(!this.quiet, (el) => el.tooltip(tip))
+      .when(!this.quiet && !busy, (el) => el.cursor_pointer().hover((x) => x.bg(t.hover)))
+      .on_click((_e, cx) => this.reconnect(g.name, cx))
+      .child(busy || !there
+        ? svg(ICON(busy ? "ring" : "refresh")).size(13).ml(-1).mr(-1).flex_none().text_color(busy ? t.working : ink).when(busy, (el) => el.spin(1300))
+        : bars(t, sig.lit, ink))
+      .when(Boolean(said), (el) => el.child(div().flex_none().text_size(11).text_color(sig.bad ? t.blocked : t.dim).child(said)));
   }
 
   track(m, now) {
@@ -409,7 +468,6 @@ export class Rail {
     // second or does not answer.
     const sig = local ? null : this.heard(g);
     const said = sig && wide ? sig.text : "";
-    const heardTip = sig ? this.heardTip(g.name, sig) : "";
     // The name gets the room the rest of the line leaves: the chevron and the icon, the
     // bars and the time, 8px of rule at least, and the button. This computer's name is kept
     // whole where the rule's room is enough for it: the rule goes, and the button stays at
@@ -447,10 +505,7 @@ export class Rail {
         .child(svg(ICON(local ? "laptop" : "server")).size(14).flex_none().mr(7).text_color(ink).opacity(there || login ? 1 : 0.45))
         .child(div().flex_none().max_w(room).truncate().text_size(12.5).font_family(DISPLAY).font_semibold()
           .text_color(ink).opacity(there || login ? 1 : 0.55).child(name)))
-      .when(Boolean(sig), (el) => el.child(h_flex().id(`ping-${g.name}`).h(22).flex_none().gap(5).items_center()
-        .when(Boolean(heardTip) && !this.quiet, (x) => x.tooltip(heardTip))
-        .child(bars(t, sig.lit, sig.bad ? t.blocked : t.muted))
-        .when(Boolean(said), (x) => x.child(div().flex_none().text_size(11).text_color(sig.bad ? t.blocked : t.dim).child(said)))))
+      .when(Boolean(sig), (el) => el.child(this.signal(t, g, sig, said)))
       .when(!whole, (el) => el.child(folded ? this.tally(t, `on-${g.name ?? "local"}`, g.spaces.flatMap((s) => s.tabs), { guess: rest, band: 18, tall: 4, now }).flex_1().min_w(0) : div().flex_1().h(1).bg(t.border)))
       .when(there, (el) => el.child(iconButton(t, {
         id: `space-new-${g.name ?? "local"}`, icon: "plus", size: 18, glyph: 11,
@@ -467,8 +522,8 @@ export class Rail {
   }
 
   // Machines with nothing running, as one row: a dashed pill each, the way an empty
-  // place to start something is drawn elsewhere. Click one for a new project there.
-  // Another machine's pill has its bars too, and says its time on hover.
+  // place to start something is drawn elsewhere. The name and the connection are
+  // separate targets so a reconnect can't also start a project or open Settings.
   shelf(t, groups, here) {
     return h_flex().id("shelf").flex_none().flex_wrap().mt(10).pl(13).pr(8).gap(6)
       .on_mouse_move((_e, cx) => { if (this.toward("shelf")) cx.notify(); })
@@ -479,17 +534,22 @@ export class Rail {
         const login = g.state === "needs_login";
         const there = g.state === "connected";
         const sig = local ? null : this.heard(g);
-        const tip = there ? says(`New project on ${name}`, sig ? this.heardTip("It", sig) : "")
-          : login ? `${name} needs a login: run hc machine login ${name}`
-          : `${name}: ${(g.why ?? g.state).replace(/_/g, " ")}`;
-        return h_flex().id(`machine-${g.name ?? "local"}`).h(24).flex_none().max_w_full().px(8).gap(6).items_center().rounded(12).cursor_pointer()
+        const tip = there ? `New project on ${name}`
+          : login ? `${name} needs a login. Run hc machine login ${name}. Click for Settings`
+          : `${name} is ${(g.why ?? g.state).replace(/_/g, " ")}. Click for Settings`;
+        return h_flex().id(`machine-${g.name ?? "local"}`).h(24).flex_none().max_w_full().pr(sig ? 8 : 0).gap(5).items_center().rounded(12)
           .border_1().border_dashed().border_color(login ? alpha(t.blocked, "99") : t.input)
-          .text_color(login ? t.blocked : t.muted).opacity(there || login ? 1 : 0.5)
-          .hover((x) => x.bg(t.hover).text_color(login ? t.blocked : t.foreground))
-          .tooltip(tip)
-          .on_click(() => (there ? run("space.new", { machine: g.name ?? "" }) : run("app.settings", { section: "machines" })))
-          .child(div().min_w(0).truncate().text_size(12).font_family(DISPLAY).font_semibold().child(name))
-          .when(Boolean(sig), (el) => el.child(bars(t, sig.lit, sig.bad ? t.blocked : t.muted)));
+          .child(h_flex().id(`shelf-${g.name ?? "local"}`).min_w(0).h(22).pl(8).pr(sig ? 1 : 8).items_center().rounded(11).cursor_pointer()
+            .text_color(login ? t.blocked : there ? t.muted : t.dim)
+            .hover((x) => x.bg(t.hover).text_color(login ? t.blocked : t.foreground))
+            .when(!this.quiet, (el) => el.tooltip(tip))
+            .on_click(() => {
+              if (this.dragged()) return;
+              if (there) run("space.new", { machine: g.name ?? "" });
+              else run("app.settings", { section: "machines" });
+            })
+            .child(div().min_w(0).truncate().text_size(12).font_family(DISPLAY).font_semibold().child(name)))
+          .when(Boolean(sig), (el) => el.child(this.signal(t, g, sig)));
       }));
   }
 

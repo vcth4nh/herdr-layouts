@@ -21,12 +21,12 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - A status line on top has a bead for every tab that has a state: a pill 5px tall, in the state's color. The beads share the width between the rail's 13px margins, 2px apart. "The status line" below has their order and what they do.
 - Under the bead of the tab on show is a 2px mark in the accent (`#cba6f7`), as wide as the bead and at most 14px.
 - Each machine with projects has a 26px line: a 10px chevron, a laptop or server icon, its name at 12.5px, a hairline, and a 18px "+". One machine alone gets no line. Where the hairline would leave this computer's name too little room, as in the 160px rail on Linux and Windows, the hairline goes and the name is whole. A rail dragged narrower than that cuts "This computer" short.
-- Every machine but this computer has four bars after its name, each 2px wide and rising from 4px to 10px, as a phone shows its signal. After them comes the time that machine takes to answer, at 11px ("270ms").
+- A connected machine other than this computer has four bars after its name, each 2px wide and rising from 4px to 10px, as a phone shows its signal. After them comes the time that machine takes to answer, at 11px ("270ms"). A machine out of reach has a round arrow in place of the bars and a gear in place of the "+".
 - Under it, each project is a 36px tile beside its name at 13px. The shown project also has a 3px bar at the rail's edge.
 - A project with tabs has a 10px chevron in the margin left of its tile, under its machine's.
 - Each tab is a 28px row: a 20px orb and a label at 12.5px. The shown tab's row is raised (`#313244`).
 - Each sub-agent is a 24px row under its tab's: a hook in `#45475a` hanging from the logo of whatever started it, a 16px orb and a name at 12px. A sub-agent is a terminal that one of the tab's agents started with Herdr's `hc run`, a helper agent or a plain program, and that has no pane. `hc` is the command line of herdr-core, the background program that runs Herdr's terminals and keeps them alive when the window closes.
-- Machines with nothing running share one row of dashed pills at the end. The pill of a machine other than this computer has the bars after its name.
+- Machines with nothing running share one row of dashed pills at the end. The pill of a machine other than this computer has the same bars or round arrow after its name.
 - A 42px foot has five icon buttons: settings, add a machine, new project, closed projects (a clock whose rim turns back), and one that switches the rail between 256px and 160px.
 - A project, a machine or a tab being dragged is drawn at 40% opacity in its place, a machine with its projects and a tab with its sub-agents. A 2px line in the accent says where it would land: across the rail for a project or a machine, across the tabs' rows for a tab, and upright beside a logo in the rail narrower than 200px.
 - Narrower than 200px, the rows go, sub-agents' too, and each project's orbs wrap beside its tile. A machine keeps its bars and loses the time. The chevrons stay.
@@ -306,12 +306,13 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 
 **Machines**
 
-- "+" on a machine's line starts a project there. A dashed pill does the same for a machine with nothing running.
-- A machine that needs a login is drawn in peach and says what to run on hover.
+- "+" on a machine's line starts a project there. Click the name in a dashed pill to do the same. For a machine out of reach, the gear on its line or the name in its pill opens Settings at Machines.
+- Click the round arrow after a machine's name to reconnect now. If the machine still shows as connected, click its bars or time. A blue ring turns while Herdr tries, and a notice gives the result. Once connected, the machine gets a fresh timing.
+- A machine that needs a login is drawn in peach. Hover its name for the command to run in a terminal.
 - The bars after a machine's name say how quick it is to answer. Four are lit up to 100 ms, three up to 400 ms, two up to a second, and one beyond that.
-- A machine that takes over a second has its one bar and its time in peach. One that does not answer within 5 s has the one peach bar and no time. One that is out of reach or needs a login has no bar lit.
+- A machine that takes over a second has its one bar and its time in peach. One that does not answer within 5 s has the one peach bar and no time.
 - The rail asks every 10 s and shows the middle one of the last three answers. One slow answer changes nothing, and two do.
-- Hover the bars, or a pill, for the time in words.
+- Hover the bars for the time in words.
 
 **Panes**
 
@@ -484,6 +485,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 **Programs**
 
 - The rail runs `hc machine ls --json` every 20 s, to learn of machines without projects and of those that need a login. The transfer window does too while it is open, for how ssh reaches each machine.
+- A manual reconnect sends `machine.connect` with the saved machine's name to `hc connect` on this computer, through `sh` on a Mac or Linux and PowerShell on Windows. It needs `hc` on the PATH.
 - Marking finished tabs as read runs `hc label <terminal> herdr.seen=<turn>` for each of their agents that finished, sub-agents included, and `hc get <terminal> --json` first for one whose turn Herdr's listing lacks.
 - The bell's and the tick's lists run `hc get <terminal> --json` on a row's agent when Herdr has no time for its tab, once for each row.
 - The rail runs `whoami` on every other machine in reach every 10 s, through Herdr's `exec`, and times it. It goes over the connection Herdr keeps to that machine.
@@ -920,7 +922,8 @@ Five more commands have no key:
 - Dragging a project's tile under the next project of its machine and letting go moves it there, in the rail and in `herdr-app ls`. Dragging a machine's name over the machine above it moves the machine and its projects there, and the Go-to list has them in that order too.
 - Dragging a tab's row over the first tab of its project and letting go makes it the first, in the rail, in the bar when its project is on show, and in `herdr-app ls`.
 - Clicking a project's tile, or the chevron beside it, hides its tabs' rows and shows a status line of them under its name. Clicking it again brings them back. Clicking the project's name shows the project, and clicking a bead of a folded project shows that tab.
-- Within a few seconds of the layout showing, the line of a machine other than this computer has bars lit and a time after its name. The time is near what `hc exec --on <machine> whoami` takes when timed in a shell.
+- Within a few seconds of the layout showing, the line of a connected machine other than this computer has bars lit and a time after its name. The time is near what `hc exec --on <machine> whoami` takes when timed in a shell.
+- When a machine comes back within reach, clicking its round arrow brings back its bars without opening a project or changing a fold.
 - Closing a project puts a row for it on top of the list the clock in the rail's foot opens: its tile, its name, its folder and the logo of the agent it ran.
 - Clicking that row opens the project again. `herdr-app ls` lists it on its machine, in that folder, with one tab, its tile has the hue it had, and its row is gone from the list.
 - ⌘Y opens the same list under the window's top edge, and ⌘Y again closes it.
