@@ -499,4 +499,8 @@ What each part of glyph was checked with, and what was never tried. The tools na
   - `herdr-app check` rendered both dialogs and the Settings start page. Chromium previews showed both sets of arrows and the full hover fill of a dashed pill. A real rail frame showed the spacing at rest. The shared preview stayed byte for byte the same.
   - With two local hc sessions, Settings reported the failed reconnect during an outage and Add a machine connected after the link came back. The rail passed the same check again. No real remote was reconnected or real pointer moved.
   - A second install left the files unchanged. With unrecognized screen sources the installer warned, selected the original dialogs and the mod passed `herdr-app check`.
+- **Antigravity quota on a Mac** (2026-12-18)
+  - All 16 logic suites passed, including 443 usage checks. All 157 harness cases passed. Chromium showed the bar and all four rows with countdowns and with UTC dates.
+  - The mod's reader ran `agy usage --json` and got four limits and three reset times with zero model turns. The installed bar showed both meters and the popup left the unknown reset blank.
+  - The PowerShell fallback was simulated. No native Windows or Linux run.
 - **Never run to its end:** a direct copy with a real password. Every step up to the prompt, and the typing into a pretend one, was tried. A real login, the files landing and a wrong password were not. `direct-pass.sh A B --ask` runs the copy for whoever has the password.

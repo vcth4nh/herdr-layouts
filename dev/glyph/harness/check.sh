@@ -52,6 +52,13 @@ if os.environ.get("PAST") == "none": fake = "globalThis.__nopast = true;\n" + fa
 if os.environ.get("AWAKE"): fake = "globalThis.__awake = %s;\n" % json.dumps(os.environ["AWAKE"]) + fake
 # USAGE_TIME=local or utc: the format picked by clicking a reset time.
 if os.environ.get("USAGE_TIME"): fake += '\nSHARED["glyph.usage.timeFormat"] = %s;\n' % json.dumps(os.environ["USAGE_TIME"])
+if os.environ.get("USAGE") == "agy":
+    fake += '''
+const agy = { ...P.claude, key: "antigravity", name: "Antigravity", icon: "icons/antigravity.svg" };
+const active = PANES.find(p => p.focused);
+active.program = TERMS.find(t => t.address === active.terminal).program = agy;
+active.app = agy.key;
+'''
 # The Files panel's menu is opened with the number of a panel's menu, which a stand-in panel answers (below).
 if role == "filemenu": fake = 'globalThis.__props = { role: "filemenu", panel: "harness", menu: 1, overlay: "ov1" };\n' + fake
 open(d + "/herdr-fake.js", "w").write(fake)
@@ -295,7 +302,8 @@ for f in glob.glob(d + "/*.js"):
     # 4, its record 3 hours old), both on this computer, each with its login's email, and alpha
     # logged in to both with no record of its own. USAGE=low: all under 80. USAGE=full:
     # Claude's week at 100. USAGE=capped: Claude's 5 hours at 100, starting over in 2h 13m.
-    # USAGE=two: and a second Claude account, read on bravo. USAGE=none: nothing read (usage.js).
+    # USAGE=two: and a second Claude account, read on bravo. USAGE=agy: an Antigravity tab
+    # and its two model groups. USAGE=none: nothing read (usage.js).
     # The emails are made up. VIEW=all: the popup as if every machine's accounts had been picked.
     # SWAP=1: the popup as with the cswap mod installed.
     if os.environ.get("SWAP") and f.endswith("/usage.js"):
@@ -323,6 +331,18 @@ for f in glob.glob(d + "/*.js"):
             ("alpha", place([], [("claude", dana), ("codex", lee)]))]
         if how == "two": seen.append(("bravo", place([("statusline", rec("statusline", "claude", "bravo", 40 * m, [lim("5h", "5 hours", 300, 30, 3 * h + 10 * m), lim("week", "Week", 10080, 15, 4 * d)], sam))], [("claude", sam)])))
         s = s.replace(head, "export const reads = new Map([%s]);" % ", ".join('["%s", %s]' % kv for kv in seen))
+        if how == "agy":
+            s += '''
+const sample = (window, remaining_fraction, hours) => ({
+  window, remaining_fraction, reset_time: hours ? new Date(Date.now() + hours * 3600000).toISOString() : null,
+});
+const groups = [
+  { name: "Gemini Models", buckets: [sample("weekly", 0.15, 72), sample("5h", 1)] },
+  { name: "Claude and GPT models", buckets: [sample("weekly", 0.75, 96), sample("5h", 0.625, 1)] },
+];
+const report = JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups } } });
+reads.get("").kept.agy = { ...fromAgy(report, Date.now()), from: "agy", on: "", who: null };
+'''
     # DRAG=from:to[:nowidths]: pretend a tab is held and has been moved (bar.js only).
     if os.environ.get("DRAG") and f.endswith("/bar.js"):
         parts = os.environ["DRAG"].split(":"); F, T = int(parts[0]), int(parts[1])

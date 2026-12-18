@@ -1,4 +1,4 @@
-// The agents' plan usage (usage.js): reading the four records and whose they are, the program
+// The agents' plan usage (usage.js): reading the five records and whose they are, the program
 // that prints them on each machine (its sh and its PowerShell held word for word, the sh one run
 // for real under dash and /bin/sh against a home of its own), folding what was read into
 // accounts, the bar's looks, its one pill, and the popup of the details.
@@ -9,11 +9,11 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, rmSync, existsSync, utimesSync, chmodSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { Usage, AGENTS, HOT, EVERY, SOON, WAIT, ASK_WAIT, ASK_EVERY, ASK_SOON, ASK_REST, FRESH, SH, PS, fromClaude, reads, parse, whose, fromStatusline, fromCcstatusline, fromCodex, foldLimits, keep, accounts, current, look, hurry, meters, gauge, details, pace, until, spanName, programOf, everything } from "./usage.mjs";
+import { Usage, AGENTS, HOT, EVERY, SOON, WAIT, ASK_WAIT, ASK_EVERY, ASK_SOON, ASK_REST, FRESH, SH, PS, AGY_SH, AGY_PS, fromAgy, fromClaude, reads, parse, whose, fromStatusline, fromCcstatusline, fromCodex, foldLimits, keep, accounts, current, look, hurry, meters, gauge, details, pace, until, spanName, programOf, everything } from "./usage.mjs";
 import { Bar } from "./bar.mjs";
 import { textWidth } from "./ui.mjs";
 import { byId, walk } from "./kit-stub.mjs";
-import { CALLS, SHARED, TEXTS, ASKS, theme, spaces } from "./herdr-fake.mjs";
+import { CALLS, SHARED, TEXTS, ASKS, theme, spaces, panes } from "./herdr-fake.mjs";
 
 process.env.TZ = "UTC";
 let failed = 0, passed = 0;
@@ -67,9 +67,20 @@ const L = (key, name, span, used, resets, model = null, extra = {}) => ({ key, n
 // usage_report, as Claude Code 2.1.337 printed it.
 const CLAUDE_LINE = '{"type":"assistant","local_command_run":true,"usage_report":{"session":{},"rate_limits":{"limits":[{"kind":"session","group":"session","percent":43,"resets_at":"2026-12-07T01:09:59.633963+00:00","scope":null,"severity":"normal","is_active":false},{"kind":"weekly_all","group":"weekly","percent":97,"resets_at":"2026-12-07T15:59:59.633978+00:00","scope":null,"severity":"critical","is_active":true},{"kind":"weekly_scoped","group":"weekly","percent":83,"resets_at":"2026-12-07T15:59:59.634080+00:00","scope":{"model":{"display_name":"Fable"},"surface":null},"severity":"warning","is_active":false}],"extra_usage":{"is_enabled":false}}}}';
 const claudeAsked = (o) => JSON.stringify({ type: "assistant", local_command_run: true, usage_report: { session: {}, rate_limits: o } });
+const agyReport = (groups) => JSON.stringify({ status: "SUCCESS", usage: { total_tokens: 0 }, command: { name: "usage", data: { groups } } });
+const agySays = (left = 0.15) => agyReport([
+  { name: "Gemini Models", buckets: [
+    { id: "gemini-weekly", window: "weekly", remaining_fraction: left, reset_time: isoIn(3 * D) },
+    { id: "gemini-5h", window: "5h", remaining_fraction: 1 },
+  ] },
+  { name: "Claude and GPT models", buckets: [
+    { id: "3p-weekly", window: "weekly", remaining_fraction: 0.75, reset_time: isoIn(4 * D) },
+    { id: "3p-5h", window: "5h", remaining_fraction: 0.625, reset_time: isoIn(H) },
+  ] },
+]);
 const brief = (r) => r && [r.agent, r.limits.map((l) => [l.key, l.used, l.resets === null ? null : (l.resets - clock) / M]), r.at === null ? null : (r.at - clock) / S];
 
-// ---- The three records -----------------------------------------------------------------------
+// ---- The records -----------------------------------------------------------------------------
 {
   // Claude Code's status line data, whole or only its rate_limits, as the docs show it.
   const doc = '{ "rate_limits": { "five_hour": { "used_percentage": 9, "resets_at": 1796605800 }, "seven_day": { "used_percentage": 92, "resets_at": 1796659200 } } }';
@@ -136,6 +147,22 @@ const brief = (r) => r && [r.agent, r.limits.map((l) => [l.key, l.used, l.resets
   eq(fromClaude(claudeAsked({ limits: [{ kind: "weekly_scoped", percent: 50, resets_at: null, scope: { model: null } }, { kind: "weekly_scoped", percent: 60, resets_at: null, scope: null }, { kind: "weekly_all", percent: 1796605800, resets_at: null }] }), 1), null, "a scoped row without a model's name is left out, and so is a percent that is a time");
   eq([fromClaude("", 1), fromClaude(CLAUDE_LINE.slice(0, 90), 1)], [null, null], "nothing, or a line cut off: none");
   eq(parse(printed(["claude", 0, CLAUDE_LINE]), clock).map((r) => [r.from, r.agent, r.at === clock]), [["claude", "claude", true]], "after its marker it is the claude record, as new as the read");
+  eq(brief(fromAgy(agySays(), clock)), ["antigravity", [
+    ["5h:Claude and GPT models", 37.5, 60], ["week:Claude and GPT models", 25, 4 * 1440],
+    ["5h:Gemini Models", 0, null], ["week:Gemini Models", 85, 3 * 1440],
+  ], 0], "Antigravity reports fractions left, with each group's own five hours and week");
+  eq(fromAgy(agySays(0)).limits.at(-1).used, 100, "zero left is a full meter");
+  const partial = agyReport([null, { name: "No limits" }, { name: "All Models", buckets: [
+    null, { window: "weekly", remaining_fraction: -1 }, { window: "5h", remaining_fraction: "0" },
+    { window: "5h", remaining_fraction: 1.1 }, { window: "5h", remaining_count: 1 },
+    { name: "Model A", remaining_fraction: 1, reset_time: "1970-01-01T00:00:00Z" },
+    { name: "Model B", remaining_fraction: 0.5, reset_time: "invalid" },
+  ] }]);
+  eq(fromAgy(partial).limits.map((l) => [l.name, l.span, l.used, l.resets]),
+    [["Model A", null, 0, null], ["Model B", null, 50, null]], "named limits without a span, no reset for epoch or nonsense, invalid fractions and counts skipped");
+  for (const bad of ["", "{", "null", '{"usage":{"total_tokens":0}}', agyReport([]), agySays().replace("SUCCESS", "ERROR")]) {
+    eq(fromAgy(bad), null, "no reading from a failed or empty agy report");
+  }
   eq([300, 10080, 180, 60, 2880, 1440, 90, 1].map(spanName), ["5 hours", "Week", "3 hours", "1 hour", "2 days", "1 day", "90 minutes", "1 minute"], "windows named by their length");
 }
 
@@ -402,6 +429,13 @@ const PS_TEXT = [
   `exit 0`,
 ].join("\n");
 eq(PS, PS_TEXT, "the PowerShell program, word for word");
+eq(AGY_PS.split("\n"), [
+  "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
+  "$a = Get-Command agy -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1",
+  "if (-not $a) { $a = Join-Path $env:LOCALAPPDATA 'agy/bin/agy.exe' }",
+  "& $a usage --json",
+  "exit $LASTEXITCODE",
+], "PowerShell uses the installed CLI's usage subcommand");
 ok(!PS.includes('"') && !PS.includes("\\"), "it holds no double quote and no backslash: Herdr hands it over in a command line");
 
 {
@@ -577,6 +611,17 @@ ok(!PS.includes('"') && !PS.includes("\\"), "it holds no double quote and no bac
       r = run({ PATH: bare }, ["ask"]);
       eq([r.code, kinds(r), existsSync(said)], [0, ["statusline", "ccstatusline", "codex"], false], `${name}: no Claude Code anywhere: nothing more, and it ends well`);
     }
+    // No directory of the real PATH is searched here.
+    const agy = () => spawnSync(shell, ["-c", AGY_SH, "glyph"], {
+      cwd: home, encoding: "utf8", env: { HOME: home, PATH: bin, LOCALAPPDATA: path.join(home, "local data") },
+    });
+    ok(agy().status !== 0, `${name}: no installed agy`);
+    for (const rel of ["local data/agy/bin/agy.exe", ".local/bin/agy", "bin/agy"]) {
+      const f = put(rel, '#!/bin/sh\nprintf "%s\\n" "$0" "$@"\n', 0);
+      chmodSync(f, 0o755);
+      const a = agy();
+      eq([a.status, a.stdout.trim().split("\n")], [0, [f, "usage", "--json"]], `${name}: agy found at ${rel}, quota only`);
+    }
   }
   rmSync(ROOT, { recursive: true, force: true });
 }
@@ -587,15 +632,21 @@ ok(!PS.includes('"') && !PS.includes("\\"), "it holds no double quote and no bac
 const HANG = Symbol("hang");
 let answers = {};
 const calls = [];
+const isAgy = (args) => args.includes(AGY_SH) || args.includes(AGY_PS);
+let agyAnswers = {};
+const agyCalls = [];
 const pending = [];
 globalThis.__exec = (command, args, options) => {
   if (command !== "sh" && command !== "powershell") return undefined;
   const on = options?.on ?? "";
-  calls.push([command, on]);
-  let a = answers[on];
+  const agy = isAgy(args);
+  if (agy) agyCalls.push([command, on, args, options.timeout]);
+  else calls.push([command, on]);
+  let a = (agy ? agyAnswers : answers)[on];
   if (typeof a === "function") a = a(command);
   if (a instanceof Error) return Promise.reject(a);
   if (a === HANG) return new Promise((resolve) => pending.push({ on, resolve }));
+  if (a?.code !== undefined) return a;
   return { code: 0, stdout: a ?? "", stderr: "" };
 };
 const NOSH = new Error("`herdr.exec`: cannot run sh: program not found");
@@ -603,10 +654,12 @@ const THERE = ["", "alpha", "bravo", "charlie", "delta-2", "foxtrot"]; // in rea
 const claudeSays = (five, week, fable = 81) => printed(["ccstatusline", 120, ccstatus({ sessionUsage: five, weeklyUsage: week, fableUsage: fable })]);
 const codexSays = (week, ago = 3 * H) => printed(["codex", Math.round(ago / 1000), codexLine(win(week, 10080, 5 * D), null, ago)]);
 const shown = (now = clock) => accounts(everything(), now).map((a) => [a.agent, `${Math.round(Math.max(...a.limits.map((l) => l.used)))}%`, a.limits.filter((l) => !l.model).map((l) => Math.round(l.used))]);
-const start = async (o = {}) => {
+const start = async (o = {}, agy = {}) => {
   reads.clear();
   calls.length = 0;
+  agyCalls.length = 0;
   answers = o;
+  agyAnswers = agy;
   look(cx, clock);
   await tick();
 };
@@ -710,18 +763,19 @@ const start = async (o = {}) => {
   asked.length = 0;
   look(cx, clock);
   await tick();
-  const mine = asked.filter((x) => (x[2].on ?? null) === null);
+  const mine = asked.filter((x) => !isAgy(x[1]) && (x[2].on ?? null) === null);
   eq(mine, [["sh", ["-c", SH, "glyph", "ask"], { on: null, timeout: ASK_WAIT }], ["powershell", ["-NoProfile", "-NonInteractive", "-Command", PS], { on: null, timeout: WAIT }]], "sh is given the program as -c, here at first with ask and 30 s to answer, PowerShell as -Command with 15 s, on this computer");
   globalThis.__exec = was;
   // Under `herdr-app check` nothing is read.
   reads.clear();
   calls.length = 0;
+  agyCalls.length = 0;
   globalThis.__checking = true;
   hurry();
   look(cx, clock);
   await tick();
   delete globalThis.__checking;
-  eq([calls, reads.size], [[], 0], "under herdr-app check nothing is read");
+  eq([calls, agyCalls, reads.size], [[], [], 0], "under herdr-app check nothing is read");
   look(cx, clock);
   await tick();
   // A machine out of reach is not read and keeps what it gave; one Herdr no longer lists is forgotten.
@@ -743,7 +797,7 @@ const start = async (o = {}) => {
 {
   const told = [];
   const was = globalThis.__exec;
-  globalThis.__exec = (command, args, options) => { if ((options?.on ?? "") === "") told.push([command, args[3] ?? null, options.timeout]); return was(command, args, options); };
+  globalThis.__exec = (command, args, options) => { if (!isAgy(args) && (options?.on ?? "") === "") told.push([command, args[3] ?? null, options.timeout]); return was(command, args, options); };
   const step = async (ms, rush = false) => { clock += ms; if (rush) hurry(); look(cx, clock); await tick(); return told.splice(0); };
   const ASKED = [["sh", "ask", ASK_WAIT]], PLAIN = [["sh", null, WAIT]];
   const CL = printed(["claude", 0, CLAUDE_LINE]);
@@ -806,6 +860,42 @@ const start = async (o = {}) => {
   eq(accounts([q2, { ...cap, at: clock + S }], clock)[0].limits.map((l) => l.used), [12, 90], "a newer, higher capture does");
 }
 
+// Antigravity has its own schedule. A missing installation, a timeout or a late answer
+// never holds up the files or changes when Claude Code is asked.
+{
+  const step = async (ms, rush = false) => {
+    agyCalls.length = 0;
+    clock += ms;
+    if (rush) hurry();
+    look(cx, clock);
+    await tick();
+    return agyCalls.map((c) => c[1]);
+  };
+  const windows = (command) => command === "sh" ? NOSH : agySays();
+  await start({ "": claudeSays(5, 8), alpha: codexSays(3), foxtrot: (cmd) => cmd === "sh" ? NOSH : "" },
+    { "": agySays(), alpha: HANG, foxtrot: windows });
+  eq(agyCalls.slice(0, THERE.length).map((c) => c[1]), THERE, "agy is asked on each reachable machine");
+  eq(agyCalls[0], ["sh", "", ["-c", AGY_SH, "glyph"], ASK_WAIT], "Antigravity gets its own timeout");
+  eq(agyCalls.at(-1), ["powershell", "foxtrot", ["-NoProfile", "-NonInteractive", "-Command", AGY_PS], ASK_WAIT], "PowerShell fallback for agy");
+  eq(reads.get("alpha").kept.codex.limits[0].used, 3, "Codex already read while agy is still running");
+  eq(details(clock).at(-1).where, "This Mac, foxtrot", "the same Antigravity windows on two machines give one account");
+  eq(await step(ASK_SOON - 1, true), [], "opening the popup too soon does not ask agy again");
+  agyAnswers.alpha = agySays(0.5);
+  eq(await step(1, true), ["", "alpha", "foxtrot"], "a minute later, opened again, it skips machines with no agy report");
+  pending.pop().resolve({ code: 0, stdout: agySays(0) });
+  await tick();
+  const week = (on) => reads.get(on).kept.agy.limits.find((l) => l.key === "week:Gemini Models").used;
+  eq(week("alpha"), 50, "a late reply cannot replace a newer one");
+  eq(await step(ASK_EVERY - 1), [], "no regular refresh before five minutes");
+  agyAnswers = { "": agySays(0.75), alpha: new Error("timed out"), foxtrot: { code: 1, stdout: agySays(0) } };
+  eq(await step(1), ["", "alpha", "foxtrot"], "a fresh Claude cache does not delay the next agy report");
+  eq([week(""), week("alpha"), week("foxtrot")], [25, 50, 85], "a new snapshot replaces the old one and both failures leave the last good reading");
+  eq(await step(ASK_SOON, true), [""], "failed calls rest even when hurried");
+  agyAnswers = { "": "{", alpha: agySays() };
+  await step(ASK_REST - ASK_SOON);
+  eq([week(""), week("alpha")], [25, 85], "a broken report keeps the old one, and a machine that failed is tried again after half an hour");
+}
+
 // A capture that parses but has no rate_limits (a session that has not heard from the API
 // yet) leaves what was kept as it was.
 {
@@ -837,6 +927,21 @@ const tipOf = (root) => pillOf(root).props.tooltip?.[0] ?? null;
 const faint = (root) => pillOf(root).props.opacity?.[0] ?? 1;
 // The tab on show in this computer's project: the first is Claude Code's, the second a shell.
 const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
+{
+  await start({ "": claudeSays(5, 92, 0) }, { "": agySays() });
+  const pane = panes().find((p) => p.tab === HOME.tabs[0].id), saved = pane.program;
+  ok(tipOf(bar.render()).includes("and Antigravity at 85%"), "a low Antigravity quota lights the dot on another agent's pill");
+  pane.program = { ...programOf("antigravity"), agent: true };
+  const root = bar.render();
+  eq(pillLook(root), ["icons/antigravity.svg", [["37.5%", "quiet"], ["85%", "peach"]], ["85%", "peach"]],
+    "the Antigravity tab shows the fullest group for each span, even with a fuller Claude account");
+  eq(tipOf(root), "Antigravity: Claude/GPT 5h 38%, Claude/GPT 7d 25%, Gemini 5h 0%, Gemini 7d 85%, and Claude Code at 92% (⇧⌘M)", "each group and span has a distinct name on hover");
+  await start({}, { "": agySays(0) });
+  eq(pillLook(bar.render())[2], ["3d", "peach"], "an exhausted group gives the pill its reset timer");
+  eq(gauge(everything(), clock + 3 * D).text, "25%", "the next live window leads once that group resets");
+  pane.program = saved;
+  await start({ "": claudeSays(9, 92) + codexSays(4) });
+}
 {
   ok(timers.filter((x) => x.ms === 1000 && x.every).length >= 2, "the bar has a timer of its own for the usage, every second");
   let root = bar.render();
@@ -1092,7 +1197,7 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
     return api;
   };
   const heads = (root) => { const out = []; walk(root, (n) => { if (n.id?.startsWith("usage-head-")) out.push(n.children.slice(1).map((c) => text(c.__node))); }); return out; };
-  const rows = (root) => { const out = []; walk(root, (n) => { if (/^usage-(claude|codex)-\d+-/.test(n.id ?? "")) out.push([n.children[0], n.children[2], n.children[3]].map((c) => text(c.__node))); }); return out; };
+  const rows = (root) => { const out = []; walk(root, (n) => { if (/^usage-(claude|codex|antigravity)-\d+-/.test(n.id ?? "")) out.push([n.children[0], n.children[2], n.children[3]].map((c) => text(c.__node))); }); return out; };
   const lines = (root) => byId(root, "usage-list").children.filter((c) => c.__node.props.h?.[0] === 1).length;
   // The times left, in its words, from noon on the Sunday.
   clock = NOON;
@@ -1340,6 +1445,14 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   eq([byId(a.draw(), "usage-time-claude-0-5h"), byId(bar.render(), "usage-pill-time")], [null, null], "at the reset, the expired timer loses its click target in both places");
   clock = savedClock;
   process.env.TZ = "UTC";
+  await start({ "": codexSays(4) }, { "": agySays() });
+  a = fresh();
+  eq(heads(a.root).at(-1), ["Antigravity", "This Mac", "now"], "Antigravity is identified by agent and machine");
+  eq(rows(a.root).slice(1), [["Claude/GPT 5h", "38%", "1h"], ["Claude/GPT 7d", "25%", "4d"], ["Gemini 5h", "0%", ""], ["Gemini 7d", "85%", "3d"]], "the popup shows all group limits and only known reset times");
+  eq(byId(a.root, "usage-list").props.h[0], 52 + 9 + 28 + 4 * 24, "the four windows and the divider fit");
+  const agyRow = byId(a.root, "usage-antigravity-0-5h:Claude and GPT models");
+  ok(agyRow.children[0].__node.props.w[0] > textWidth("Claude/GPT 5h", 12), "the group and its window fit in the label");
+  eq(agyRow.children[1].__node.children[0].__node.children[1].__node.props.left[0], "80%", "one hour left on the group's five-hour window");
   // Up, Down and Enter do nothing: there is no row to pick.
   await start({ "": claudeSays(9, 92) + codexSays(4) });
   a = fresh();
@@ -1369,7 +1482,7 @@ const onTab = (n) => HOME.tabs.forEach((c, k) => { c.active = k === n; });
   globalThis.__props = undefined;
 }
 
-eq([AGENTS, HOT, EVERY, SOON, WAIT], [["claude", "codex"], 80, 60000, 10000, 15000], "Claude Code before Codex, peach from 80, a read a minute, hurried no sooner than 10 s after one, 15 s to answer");
+eq([AGENTS, HOT, EVERY, SOON, WAIT], [["claude", "codex", "antigravity"], 80, 60000, 10000, 15000], "agent order, peach from 80, a read a minute, hurried no sooner than 10 s after one, 15 s to answer");
 Date.now = real;
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

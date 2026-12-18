@@ -1,8 +1,8 @@
-// Plan usage: how much of their plans' limits the coding agents (Claude Code, Codex) have
+// Plan usage: how much of their plans' limits the coding agents have
 // used, and when each limit starts over. A plan has a short window (5 hours) and a weekly one,
 // and sometimes a weekly one for a single model. Each is a percent used and a time.
 // The numbers come only from records the agents' own tools leave or give, and glyph never
-// uses a login. Four records:
+// uses a login. Five records:
 //   statusline    Claude Code's status line data, where someone has their status line write it
 //                 to ~/.cache/glyph/claude-status.json: the JSON Claude Code pipes to a status
 //                 line command, whose `rate_limits` holds `five_hour` and `seven_day`
@@ -13,8 +13,9 @@
 //   claude        Claude Code's own answer to its /usage, asked in print mode on a machine that
 //                 has no fresh record of Claude's in a file: it answers without a model turn,
 //                 so no token is spent, and reads its own login, which glyph never sees
+//   agy           Antigravity's own usage command, one set of windows per model group
 // The status line data is a capture: an idle session writes what it last heard, so it may be
-// older than its file. The other three are true at their own time.
+// older than its file. The other records are true at their own time.
 // Whose the numbers are comes from three more places, read on the machine itself, of which only
 // an email and an id are printed:
 //   Claude Code's   the `oauthAccount` its own settings file names, ${CLAUDE_CONFIG_DIR:-~}/.claude.json:
@@ -26,7 +27,8 @@
 // Those say which account a machine is logged in to now, and a Codex record which one made it.
 // One program for each machine and each look reads the files and prints them, each after a
 // marker line, then asks Claude Code when it is told to (SH, else PS where a machine has no sh,
-// which never asks), and glyph reads what it printed (parse).
+// which never asks), and glyph reads what it printed (scan). Antigravity runs separately so
+// waiting for it never holds up those records.
 // The bar looks once a second (look(), from meter() in bar.js): it reads this computer and every
 // other machine in reach once a minute, and at once after hurry(). Copies of a mod share its
 // modules, so what was read is kept here, at module level, for the bar and the popup alike.
@@ -48,14 +50,14 @@ import { theme, props, shared, setShared, machines, spaces, exec, checking, open
 import { here, keyFor, withKey, duration, ask, unasked } from "./data.js";
 import { ICON, logo, inkOf } from "./ui.js";
 
-export const AGENTS = ["claude", "codex"]; // the agents with a plan, in the bar's order
-const NAMES = { claude: "Claude Code", codex: "Codex" }; // what each is called where Herdr's table does not say
+export const AGENTS = ["claude", "codex", "antigravity"]; // the agents with a plan, in the bar's order
+const NAMES = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
 export const HOT = 80;      // the percent from which a meter and its number are peach
 export const EVERY = 60000; // ms from one read of a machine to the next
 export const SOON = 10000;  // ms after a machine was read that hurry() does not read it again
 export const WAIT = 15000;  // ms a read is given before it has failed
-export const ASK_WAIT = 30000;   // ms a read that asks Claude Code is given before it has failed
-export const ASK_EVERY = 300000; // ms from one asking of Claude Code on a machine to the next
+export const ASK_WAIT = 30000;   // ms a read that asks an agent is given before it has failed
+export const ASK_EVERY = 300000; // ms between calls to the same agent on a machine
 export const ASK_SOON = 60000;   // ms after an asking that hurry() may ask again there
 export const ASK_REST = 1800000; // ms an asking that brought nothing, or failed, is not repeated there
 export const FRESH = 300000;     // ms a live Claude record from a file spares its machine the asking
@@ -218,11 +220,27 @@ export const PS = [
   "exit 0",
 ].join("\n");
 
+// The CLI can live outside the PATH Herdr inherited, even where the shell can run it.
+// Use the quota subcommand only. It takes no prompt and needs no session.
+export const AGY_SH = [
+  'if command -v agy >/dev/null 2>&1; then exec agy usage --json </dev/null; fi',
+  'if [ -x "$HOME/.local/bin/agy" ]; then exec "$HOME/.local/bin/agy" usage --json </dev/null; fi',
+  'if [ -n "$LOCALAPPDATA" ]; then exec "$LOCALAPPDATA/agy/bin/agy.exe" usage --json </dev/null; fi',
+  "exit 127",
+].join("\n");
+export const AGY_PS = [
+  "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
+  "$a = Get-Command agy -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1",
+  "if (-not $a) { $a = Join-Path $env:LOCALAPPDATA 'agy/bin/agy.exe' }",
+  "& $a usage --json",
+  "exit $LASTEXITCODE",
+].join("\n");
+
 // ---- Reading the records --------------------------------------------------------------------
 // A limit: { key, name, span, used, resets, model }. `key` is "5h", "week", "week:<model>" or
 // "<minutes>m", and for a single model's "<that>:<model>" ("week:Fable", "5h:Spark"), `span`
 // its length in minutes (null when not known), `used` a percent, `resets` when it starts over
-// (ms, null when not known), `model` the one model it is for, else null. A limit of Codex's
+// (ms, null when not known), `model` the model or group it is for, else null. A limit of Codex's
 // also has `at`, the time of its own line.
 // A reading: { agent, limits, at }, `at` when it was true (ms, null when not known).
 
@@ -348,6 +366,33 @@ export function fromClaude(text, at = null) {
     else if (x.kind === "weekly_scoped" && typeof model === "string" && model) limits.push(limit(10080, used, resets, model));
   }
   return limits.length ? { agent: "claude", limits: limits.sort(order), at } : null;
+}
+
+// agy usage --json reports the fraction left in each bucket. Its top-level usage counts
+// tokens. Keep the full group name in the key and label both windows explicitly.
+export function fromAgy(text, at = null) {
+  const o = json(text), groups = o?.command?.data?.groups;
+  if (!Array.isArray(groups) || (o.status && o.status !== "SUCCESS") || (o.command.name && o.command.name !== "usage")) return null;
+  const limits = [];
+  for (const group of groups) {
+    const model = typeof group?.name === "string" && group.name.trim();
+    if (!model || !Array.isArray(group.buckets)) continue;
+    const label = model.replace(/\s+models$/i, "").replace(/ and /gi, "/");
+    for (const b of group.buckets) {
+      const left = b?.remaining_fraction;
+      if (!Number.isFinite(left) || left < 0 || left > 1) continue;
+      const span = b.window === "5h" ? 300 : b.window === "weekly" ? 10080 : null;
+      const used = 100 - 100 * left, resets = iso(b.reset_time) || null;
+      if (span) {
+        limits.push({ ...limit(span, used, resets, model), name: `${label} ${short(span)}` });
+      } else if (typeof b.name === "string" && b.name.trim()) {
+        // Some plans name individual models without giving a window length.
+        const name = b.name.trim();
+        limits.push({ key: `agy:${model}:${name}`, name, span, used, resets, model });
+      }
+    }
+  }
+  return limits.length ? { agent: "antigravity", limits: limits.sort(order), at } : null;
 }
 
 // An account as a record tells it: { email, id }, either of them null when not known, and null
@@ -545,6 +590,7 @@ export function accounts(readings, now, logins = []) {
 // record, the reading it gave there, folded over time (keep()), with `on` its machine.
 // `logins`: by agent, the account it is logged in to there, as last read (scan()).
 // `asking`: when Claude Code was last asked there, and `bare`: that asking brought nothing.
+// `agy` keeps the same two facts for Antigravity, independent of the file reader.
 export const reads = new Map();
 let rushed = false; // hurry() was called: see look()
 
@@ -573,12 +619,15 @@ export function look(cx, now = Date.now()) {
   rushed = false;
   for (const on of ["", ...listed.filter((k) => k.name && k.layout === "ready").map((k) => k.name)]) {
     const s = state(on);
+    if (due(s.agy, now, rush)) readAgy(on, s, now, cx);
     if (s.busy && now - s.asked < STUCK) continue;
     const ago = now - s.asked;
     if (s.asked && ago < EVERY && !(rush && ago >= SOON)) continue;
     read(on, s, now, cx, asks(s, now, rush));
   }
 }
+
+const due = (last, now, rush) => !last?.asking || now - last.asking >= (last.bare ? ASK_REST : rush ? ASK_SOON : ASK_EVERY);
 
 // Whether a read of a machine asks Claude Code too. Not where a file there holds a live Claude
 // record younger than FRESH: a status line that keeps one fresh spares it, and Claude Code's
@@ -588,8 +637,7 @@ export function look(cx, now = Date.now()) {
 function asks(s, now, rush) {
   if (s.how === "powershell") return false;
   const fresh = ["statusline", "ccstatusline"].map((k) => s.kept[k]).some((r) => r && r.at !== null && now - r.at < FRESH && running(r, now));
-  const ago = now - (s.asking ?? 0);
-  return !fresh && ago >= (s.bare ? ASK_REST : rush ? ASK_SOON : ASK_EVERY);
+  return !fresh && due(s, now, rush);
 }
 
 // Reads every machine at the next look: the popup asks it as it opens. Only the bar's timer
@@ -609,7 +657,7 @@ function read(on, s, now, cx, ask) {
   cx.spawn(async () => {
     let out = null;
     try {
-      out = await answer(on, s, ask);
+      out = (await answer(on, s, { sh: SH, ps: PS, ask })).stdout;
     } catch {}
     if (s.seq !== seq || reads.get(on) !== s) return;
     s.busy = false;
@@ -620,25 +668,41 @@ function read(on, s, now, cx, ask) {
   });
 }
 
+// Even the shortest interval between calls exceeds the timeout. Ignore a late reply if
+// a new call has started or Herdr has forgotten the machine. A failure keeps the last reading.
+function readAgy(on, s, now, cx) {
+  const call = { asking: now, bare: false };
+  s.agy = call;
+  cx.spawn(async () => {
+    let got = null;
+    try {
+      const r = await answer(on, s, { sh: AGY_SH, ps: AGY_PS, timeout: ASK_WAIT });
+      if (r.code === 0) got = fromAgy(r.stdout, Date.now());
+    } catch {}
+    if (s.agy !== call || reads.get(on) !== s) return;
+    call.bare = !got;
+    if (got) s.kept.agy = { ...got, from: "agy", on, who: null };
+  });
+}
+
 const missing = (e) => /program not found/i.test(String(e?.message ?? e));
-// What the program printed on a machine: by sh, else by PowerShell where there is no sh. The
-// one that answered there is asked first the next time. `ask`: sh asks Claude Code too, and is
-// given ASK_WAIT.
-async function answer(on, s, ask) {
-  const where = { on: on || null, timeout: WAIT };
+// Use sh, else PowerShell where there is no sh. Remember which shell answered there.
+async function answer(on, s, { sh, ps, ask = false, timeout = WAIT }) {
+  const where = { on: on || null, timeout };
   if (s.how !== "powershell") {
     try {
-      const r = await exec("sh", ["-c", SH, "glyph", ...(ask ? ["ask"] : [])], { ...where, timeout: ask ? ASK_WAIT : WAIT });
+      const args = ["-c", sh, "glyph", ...(ask ? ["ask"] : [])];
+      const r = await exec("sh", args, ask ? { ...where, timeout: ASK_WAIT } : where);
       s.how = "sh";
-      return r.stdout;
+      return r;
     } catch (e) {
       if (!missing(e)) throw e;
     }
   }
   try {
-    const r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", PS], where);
+    const r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], where);
     s.how = "powershell";
-    return r.stdout;
+    return r;
   } catch (e) {
     if (missing(e)) s.how = null;
     throw e;
@@ -663,6 +727,19 @@ export const hot = (used) => shown(used) >= HOT;
 // A limit in a line of words: a window in small letters ("week"), a model by its name.
 const named = (l) => (l.model ? l.name : l.name.charAt(0).toLowerCase() + l.name.slice(1));
 
+// Antigravity has no plan-wide meter. For each window show the group closest to its
+// limit, even when different groups lead the five hours and the week.
+function barsFor(a) {
+  const plain = a.limits.filter((l) => !l.model);
+  if (plain.length) return [...new Set([plain[0], plain[plain.length - 1]])];
+  if (a.agent !== "antigravity") return [a.limits[0]];
+  const bySpan = new Map();
+  for (const l of a.limits) {
+    if (!bySpan.has(l.span) || l.used > bySpan.get(l.span).used) bySpan.set(l.span, l);
+  }
+  return [...bySpan.values()].sort((a, b) => a.span - b.span);
+}
+
 // The bar's pill for `readings`, at `now`, or null with nothing read: one, however many agents
 // there are. With `on`, a machine ("" for this computer), it is for an account of that machine:
 // that of `lead`, the agent of the tab on show, and where that agent has none there (a shell, an
@@ -672,7 +749,7 @@ const named = (l) => (l.model ? l.name : l.name.charAt(0).toLowerCase() + l.name
 // is for the fullest anywhere. `logins`: as accounts() takes them.
 // `also` is the fullest other account of that machine that is running low (hot()), which the
 // pill shows as a dot: { name, text }, else null.
-// `bars` are its meters, the shortest window over the longest, both for all models: one, when
+// `bars` are its meters, the shortest window over the longest (barsFor): one, when
 // it has one. `text` is its most used limit's percent, a single model's included, and once
 // that is at 100 when it starts over ("100%" when that is not known). `tip` is its words on
 // hover, which say that it is of other machines when it is, how many accounts of its agent it
@@ -688,8 +765,6 @@ export function gauge(readings, now = Date.now(), lists = [], key = "", on = nul
   const mine = among.filter((x) => x.agent === lead);
   const a = fullest(!away && mine.length ? mine : among);
   const p = programOf(a.agent, lists);
-  const plain = a.limits.filter((l) => !l.model);
-  const bars = plain.length ? [...new Set([plain[0], plain[plain.length - 1]])] : [a.limits[0]];
   const most = top(a), full = a.limits.filter((l) => shown(l.used) >= 100);
   const timer = full.length && full.every((l) => l.resets !== null)
     ? resetTime(Math.max(...full.map((l) => l.resets)), now, timeFormat()) : null;
@@ -699,7 +774,7 @@ export function gauge(readings, now = Date.now(), lists = [], key = "", on = nul
   const words = `${p.name}${away ? " on other machines" : ""}${several && a.who ? `, ${a.who}` : ""}: ${a.limits.map((l) => `${named(l)} ${shown(l.used)}%`).join(", ")}${several ? `, fullest of ${peers.length} accounts` : ""}${also ? `, and ${also.name} at ${also.text}` : ""}`;
   return {
     agent: a.agent, program: p, away, also,
-    bars: bars.map((l) => ({ key: l.key, span: l.span, used: l.used, hot: hot(l.used) })),
+    bars: barsFor(a).map((l) => ({ key: l.key, span: l.span, used: l.used, hot: hot(l.used) })),
     text: timer?.text ?? `${shown(most)}%`, timerTip: timer?.tip, hot: hot(most), tip: withKey(words, key),
   };
 }
@@ -939,6 +1014,8 @@ export class Usage {
     const rows = s.rows;
     const place = s.on || here();
     const timeWidth = TIME_COLUMN[timeFormat()];
+    // Keep the meters aligned while making room for both a group and a window.
+    const nameWidth = rows.some((a) => a.agent === "antigravity") ? 100 : 64;
 
     // The two views: the machine on show as the rail draws a machine, a laptop for this
     // computer and a server for another, with its name, and every machine. The one on show is
@@ -973,7 +1050,7 @@ export class Usage {
       .child(div().flex_none().text_size(11.5).text_color(t.muted).child(a.age))
       .when(swaps(a), (el) => el.child(svg(ICON("chevron-right")).size(12).flex_none().text_color(t.muted)));
     const row = (a, l) => h_flex().id(`usage-${a.agent}-${a.n}-${l.key}`).h(24).flex_none().px(8).items_center()
-      .child(div().w(64).flex_none().truncate().text_size(12).text_color(t.muted).when(Boolean(l.model), (el) => el.tooltip(l.name)).child(l.name))
+      .child(div().w(nameWidth).flex_none().truncate().text_size(12).text_color(t.muted).when(Boolean(l.model), (el) => el.tooltip(l.name)).child(l.name))
       .child(div().flex_1().min_w(0).child(meter(t, l.used, 4, l.pace)))
       .child(h_flex().w(38).flex_none().justify_end().text_size(12).text_color(l.hot ? t.blocked : t.foreground).child(l.text))
       .child(h_flex().min_w(timeWidth).flex_none().justify_end()
