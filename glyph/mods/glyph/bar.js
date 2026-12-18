@@ -26,8 +26,8 @@
 // A last tab that ends by itself (its shell exits) leaves the same page: while the project
 // on show has a single tab, one stands by behind it, out of sight. See stand().
 // Keys bound to this layout in keys.json ("layout:glyph") arrive as commands:
-//   rename, close, close-pane, new, new-<program key> (new-claude, new-codex, ...), transfer, goto, history, awake, usage.
-// transfer, goto, history, awake and usage close what they opened when asked again. transfer-show, which a copy's
+//   rename, close, close-pane, new, new-<program key> (new-claude, new-codex, ...), transfer, settings, goto, history, awake, usage.
+// transfer, settings, goto, history, awake and usage close what they opened when asked again. transfer-show, which a copy's
 // notice sends when clicked, only opens. landed-<n>, which a download's notice sends when clicked, shows what it
 // brought in the system's file manager (download.js). awake-on, awake-agent and awake-off set how this computer
 // is kept awake, with no popup: no key is bound to them, but `herdr-app do` and a key of your own can send them.
@@ -40,6 +40,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, run, layout, settings, spaces, panes, terminals, focused, machines, shared, setShared, notify, window as win, openOverlay, knownAgents, nextCommand, setBadge, checking } from "herdr";
+import { openAdd, openSettings } from "./machines.js";
 import { model, tabTip, find, tabMenu, asking, openGoto, openWants, closeWants, wantsShown, renameTab, newTab, shell, keyFor, withKey, homeOf, closePane, BLANK, SHUT, ARM, PAST, past, sketch, former, shelve, openHistory, ripe, ripeness, repeat } from "./data.js";
 import { copies, settle, openTransfer, showTransfer, STARTING } from "./copy.js";
 import { showLanded } from "./download.js";
@@ -176,6 +177,9 @@ export class Bar {
     } else if (name === "transfer") openTransfer();
     else if (name === "transfer-show") showTransfer();
     else if (name.startsWith("landed-")) showLanded(name.slice(7));
+    else if (name === "add-machine") openAdd();
+    else if (name === "settings") openSettings();
+    else if (name === "machines") openSettings("machines");
     else if (name === "goto") openGoto();
     else if (name === "history") openHistory(true);
     else if (name === "awake") openAwake();

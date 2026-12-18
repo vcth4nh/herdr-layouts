@@ -4,7 +4,8 @@
 //   { "role": "bar" }   the top strip: this project's tabs, starters, alerts (bar.js)
 //   { "role": "pane" }  the header on each pane; the app adds { pane, terminal } (pane.js)
 //   { "role": "files" } the panel beside the panes: the folder of the pane with the keyboard (files.js)
-// eight it opens over the window itself:
+// it opens these over the window itself:
+//   { "role": "settings", section } and { "role": "add" }  the machine dialogs (machines.js)
 //   { "role": "menu", tab }      a tab's right-click menu (menu.js)
 //   { "role": "filemenu", panel, menu }  the Files panel's right-click menu (filemenu.js)
 //   { "role": "goto" }           the list you type in to go to a tab (goto.js)
@@ -21,6 +22,7 @@
 
 import { View } from "gpui-kit";
 import { props } from "herdr";
+import { machineDialog } from "./machines.js";
 import { Rail } from "./rail.js";
 import { Bar } from "./bar.js";
 import { PaneHead } from "./pane.js";
@@ -41,6 +43,10 @@ export default class Glyph extends View {
   init(_props, cx) {
     const p = props() ?? {};
     const role = p.role ?? (p.pane ? "pane" : "rail");
+    if (role === "settings" || role === "add") {
+      this.part = machineDialog(p, cx);
+      return;
+    }
     this.part = role === "bar" ? new Bar(cx) : role === "pane" ? new PaneHead(cx) : role === "menu" ? new Menu(cx) : role === "goto" ? new Goto(cx) : role === "wants" ? new Wants(cx) : role === "history" ? new History(cx) : role === "awake" ? new Awake(cx) : role === "usage" ? new Usage(cx) : role === "blank" ? new Blank(cx) : role === "transfer" ? new Transfer(cx) : role === "files" ? new Files(cx) : role === "filemenu" ? new FileMenu(cx) : new Rail(cx);
   }
 

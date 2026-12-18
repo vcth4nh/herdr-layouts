@@ -1,5 +1,6 @@
 // The rail, the tab menu and the pane header.
 // Run with the menu role and a tab: ROLE=menu PANE=alpha/tb8 sh logic/run.sh rail-test.mjs
+import { reconnecting } from "./machines.mjs";
 import { Rail, share } from "./rail.mjs";
 import { PaneHead } from "./pane.mjs";
 import { Menu } from "./menu.mjs";
@@ -37,6 +38,9 @@ eq(shelf.children.filter((c) => c.__node?.id).map((c) => [c.__node.id, text(c.__
   ["machine-delta-2", "delta-2", "delta-2 needs a login. Run hc machine login delta-2. Click for Settings"],
   ["machine-echo", "echo", "echo is unreachable. Click for Settings"],
 ], "shelf pills and their hover words");
+const pill = byId(root, "machine-echo"), label = byId(root, "shelf-echo"), retry = byId(root, "ping-echo");
+eq([pill.props.h, pill.props.rounded, label.props.pr, label.props.rounded, retry.props.pl, retry.props.pr, retry.props.ml, retry.props.mr],
+  [[26], [13], [4], undefined, [4], [9], undefined, undefined], "one rounded boundary, eight pixels between the name and arrow, no overlap");
 byId(root, "shelf-charlie").handlers.on_click({}, cx);
 byId(root, "shelf-delta-2").handlers.on_click({}, cx);
 byId(root, "shelf-echo").handlers.on_click({}, cx);
@@ -214,11 +218,11 @@ root = rail.render();
   globalThis.__exec = (cmd) => cmd === "sh" ? { code: 0, stdout: '{"error":{"message":"Unknown machine"}}', stderr: "" } : null;
   click("bravo");
   await tick();
-  eq([notice().level, notice().body, retry.reconnecting.size], ["error", "Unknown machine", 0], "a core error is reported and releases the button");
+  eq([notice().level, notice().body, reconnecting.size], ["error", "Unknown machine", 0], "a core error is reported and releases the button");
   globalThis.__exec = () => { throw new Error("Cannot run hc"); };
   click("bravo");
   await tick();
-  eq([notice().body, retry.reconnecting.size], ["Cannot run hc", 0], "a failed launch also leaves the button usable");
+  eq([notice().body, reconnecting.size], ["Cannot run hc", 0], "a failed launch also leaves the button usable");
   ASKS.length = 0;
   globalThis.__checking = true;
   click("alpha");

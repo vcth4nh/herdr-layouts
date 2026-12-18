@@ -26,7 +26,7 @@ Three regions: the rail down the left, the bar across the top of the rest, and t
 - A project with tabs has a 10px chevron in the margin left of its tile, under its machine's.
 - Each tab is a 28px row: a 20px orb and a label at 12.5px. The shown tab's row is raised (`#313244`).
 - Each sub-agent is a 24px row under its tab's: a hook in `#45475a` hanging from the logo of whatever started it, a 16px orb and a name at 12px. A sub-agent is a terminal that one of the tab's agents started with Herdr's `hc run`, a helper agent or a plain program, and that has no pane. `hc` is the command line of herdr-core, the background program that runs Herdr's terminals and keeps them alive when the window closes.
-- Machines with nothing running share one row of dashed pills at the end. The pill of a machine other than this computer has the same bars or round arrow after its name.
+- Machines with nothing running share one row of dashed pills at the end. Each pill is 26px tall and fills to its dashed edge on hover. The pill of a machine other than this computer has the same bars or round arrow after its name.
 - A 42px foot has five icon buttons: settings, add a machine, new project, closed projects (a clock whose rim turns back), and one that switches the rail between 256px and 160px.
 - A project, a machine or a tab being dragged is drawn at 40% opacity in its place, a machine with its projects and a tab with its sub-agents. A 2px line in the accent says where it would land: across the rail for a project or a machine, across the tabs' rows for a tab, and upright beside a logo in the rail narrower than 200px.
 - Narrower than 200px, the rows go, sub-agents' too, and each project's orbs wrap beside its tile. A machine keeps its bars and loses the time. The chevrons stay.
@@ -308,6 +308,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 
 - "+" on a machine's line starts a project there. Click the name in a dashed pill to do the same. For a machine out of reach, the gear on its line or the name in its pill opens Settings at Machines.
 - Click the round arrow after a machine's name to reconnect now. If the machine still shows as connected, click its bars or time. A blue ring turns while Herdr tries, and a notice gives the result. Once connected, the machine gets a fresh timing.
+- In Glyph's “Add a machine” and Settings → Machines, the round arrow beside a saved machine retries that connection. The arrow in the heading reads the list again. In “Add a machine” it also reads the SSH hosts again and keeps what you typed.
 - A machine that needs a login is drawn in peach. Hover its name for the command to run in a terminal.
 - The bars after a machine's name say how quick it is to answer. Four are lit up to 100 ms, three up to 400 ms, two up to a second, and one beyond that.
 - A machine that takes over a second has its one bar and its time in peach. One that does not answer within 5 s has the one peach bar and no time.
@@ -468,6 +469,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - `main.js` picks a part from `props().role`: `rail.js`, `bar.js`, `pane.js`, `files.js` (the Files panel), `menu.js` (a popup the mod opens for a tab), `filemenu.js` (the right-click menu of the Files panel and of the transfer window, and the scripts its rows run), `goto.js` (the Go-to list, a popup the bar opens), `wants.js` (the list of the tabs that need you or that finished, a popup the bell and the tick open), `history.js` (the list of closed projects, a popup the rail and the bar open), `awake.js` (the popup the cup in the bar opens, and the heartbeat the bar runs to keep this computer awake), `usage.js` (the popup the usage pill or its key opens, what the pill shows, and the reading of each machine's usage records that the bar runs) or `blank.js` (a project's empty page, as a tab's only pane).
 - A part's repeating timers end with its copy: `main.js` ends them when Herdr calls the copy's `close()`, as a popup closes or another layout is shown (`repeat()` in `data.js`). The transfer window's are its own, and the popups of `awake.js` and `usage.js` end their two themselves as they go.
 - `data.js` shapes Herdr's lists into machines, projects and tabs. `ui.js` draws the tile, the orb, the bead and the icon button.
+- `machines.js` handles reconnects and opens the two machine dialogs. The [install steps](../README.md#installing-a-look) link local copies of Herdr's Settings and Add a machine through `screens.js`. Without that step, or if the tool cannot match the installed screens, Glyph opens Herdr's original dialogs. Herdr's own menu and palette still open the originals.
 - `transfer.js` is the transfer window, opened as a Herdr window overlay with props `{ "role": "transfer" }`. `copy.js` reads folders, starts, lists and ends copies, and finds out whether one machine can log in to another. `find.js` matches names against what is typed in a find box, and ranks them. `download.js` finds this computer's Downloads folder and the names that are free in it, and starts the copies of a download.
 - `fonts/`: Nunito Sans SemiBold and Bold, for Linux and Windows, as they come from `github.com/googlefonts/NunitoSans`, with their license beside them (`OFL.txt`, the SIL Open Font License).
 - `icons/`: 45 SVGs on a 24px grid with round strokes, drawn in `currentColor`. Program logos are Herdr's own, from `icons/` in Herdr's home (`~/.config/herdr-app`).
@@ -479,7 +481,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 - Shared values: `space.colors` (the hues, shared with Herdr's Spaces list), `glyph.machines` (the order of the machines, as the rail's drag left them), `new-menu.agents` (read: the agents each machine can start, as Herdr's `new-menu` mod keeps them, for the launchers and the start keys before `knownAgents` has answered), `glyph.blank` (the name and folder an empty project's page shows, noted while its last tab is still there), `glyph.shut` (a close asked of the bar), `glyph.copies` (the copies under way and the ones that failed), `glyph.side` (where the transfer window's right side was left), `glyph.routes` (what was last learned of the direct way between two machines), `glyph.history` (the projects that were closed, the last one first), `glyph.awake` (how this computer is kept awake: `off`, `agent` or `on`, and off when unset), `glyph.usage.timeFormat` (the reset timer format).
 - Kept in the rail's `localStorage`: `seen` (since when each tab has rested), `folded` (the folded machines) and `tucked` (the folded projects). Kept in the bar's: `notes` (what each open project would be listed as if it closed now). Each place the layout puts the mod is a copy with a `localStorage` of its own.
 - Commands: `tab.select`, `tab.new`, `tab.close`, `tab.settle`, `tab.move`, `tab.next`, `tab.prev`, `space.select`, `space.new`, `space.move`, `pane.focus`, `pane.split`, `pane.zoom`, `pane.close`, `terminal.peek`, `terminal.park`, `overlay.close`, `mod.open`, `layout.resize`, `layout.select`, `layout.show`, `layout.hide`, `app.settings`, `window.minimize`, `window.maximize`, `window.close`.
-- Herdr's own mods, opened as they are: `menu` (the project menu), `prompt` (rename), `new-menu`, `machine-add`, `changes`.
+- Herdr's own mods, opened as they are: `menu` (the project menu), `prompt` (rename), `new-menu`, `changes`.
 - `setAgentOrder` follows the rail, so `agent.next` and `agent.prev` walk it top to bottom.
 
 **Programs**
@@ -527,7 +529,7 @@ Keys are written here as on a Mac. "Keys" under "Built from" gives the ones for 
 
 **Keys**
 
-`keys.json` holds a `layout:glyph` section. Each action is a command the bar waits for with `nextCommand()`: `rename`, `new`, `new-<key>` for any agent key in Herdr's program table, `close`, `close-pane`, `transfer`, `goto`, `history`, `awake`, `usage`.
+`keys.json` holds a `layout:glyph` section. Each action is a command the bar waits for with `nextCommand()`: `rename`, `new`, `new-<key>` for any agent key in Herdr's program table, `close`, `close-pane`, `transfer`, `settings`, `goto`, `history`, `awake`, `usage`.
 
 Each command has a key for macOS and one for Linux and Windows. Where glyph takes one of Herdr's own keys, it is for the command that does that job in glyph.
 
@@ -540,13 +542,16 @@ Each command has a key for macOS and one for Linux and Windows. Where glyph take
 | `close` | ⌘W | Ctrl+Shift+W | `tab.close` |
 | `close-pane` | ⇧⌘W | Ctrl+Shift+X | `pane.close` |
 | `transfer` | ⇧⌘T | Ctrl+Shift+R | |
+| `settings` | ⌘, | Ctrl+, | `app.settings` |
 | `goto` | ⌘P | Ctrl+Shift+K | `mod.open:picker` |
 | `history` | ⌘Y | Ctrl+Shift+H | |
 | `awake` | ⇧⌘S | Ctrl+Shift+S | |
 | `usage` | ⇧⌘M | Ctrl+Shift+M | |
 
-Five more commands have no key:
+Seven more commands have no key.
 
+- `machines` opens Settings at Machines. A reconnect warning uses it.
+- `add-machine` opens Add a machine.
 - `transfer-show`, which a copy's notice sends when it is clicked. It opens the transfer window and leaves an open one alone.
 - `landed-<n>`, which a download's notice sends when it is clicked. It shows what that download brought in the system's file manager. The number is the notice's own.
 - `awake-on`, `awake-agent` and `awake-off`. Each sets that way of keeping this computer awake without the popup, for `herdr-app do` or a key you bind yourself.

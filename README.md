@@ -43,7 +43,8 @@ Herdr's manual has the steps an agent follows to add a shared layout: "Layouts a
    - Herdr stops auto-updating that file once it has been edited.
    - A key left out keeps Herdr's own action.
    - Do this after step 1: a bar that doesn't know a command ignores it, so the key would do nothing.
-4. Run `herdr-app check ~/.config/herdr-app/mods/glyph`, then switch to the layout.
+4. Run `python3 dev/glyph/tools/machine-dialogs.py` from this repo to add refresh and reconnect to Glyph's machine dialogs. Run it again after updating Herdr or copying a new version of Glyph.
+5. Run `herdr-app check ~/.config/herdr-app/mods/glyph`, then switch to the layout.
 
 Another look goes in the same way from its own folder. Its recipe lists the files it is built from.
 

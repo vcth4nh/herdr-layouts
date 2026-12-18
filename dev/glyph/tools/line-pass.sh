@@ -25,16 +25,19 @@ def sub(old, new):
     assert s.count(old) == 1, (s.count(old), old[:70])
     s = s.replace(old, new)
 # Nothing this stand-in does can reach the app or outlast it.
-sub('import { theme, run, layout, settings, window as win, openOverlay, agents, setAgentOrder, updates, checking } from "herdr";',
-    'import { theme, layout, settings, window as win, agents, updates, checking } from "herdr";\nconst run = () => null, openOverlay = () => null, setAgentOrder = () => null;')
-sub('here as hereName, goTab, goSub, lineUp,', 'here as hereName, lineUp,')
-sub(' find, tabMenu, says } from "./data.js";', ' find, says } from "./data.js";\nconst goTab = () => null, goSub = () => null, tabMenu = () => null;')
+# Remove action imports, including the machine dialogs and manual reconnect.
+for name in ("run", "openOverlay", "setAgentOrder", "setShared", "goTab", "goSub", "tabMenu", "openHistory", "openAdd", "openSettings", "reconnect"):
+    if " " + name + ", " in s:
+        sub(" " + name + ", ", " ")
+    else:
+        sub(", " + name + " } from", " } from")
+    s += "\nconst " + name + " = () => null;"
 assert s.count("localStorage.setItem(") == 3
 s = s.replace("localStorage.setItem(", "(() => null)(")
 sub("    this.track(m, now);\n", "    this.act(m, now);\n")
 # The play. Step by step: made-up states, then one tab goes to work, needs you, finishes,
 # is pointed at, and comes to rest. A machine and a project are folded meanwhile.
-sub("    this.refreshMachines(cx);\n    cx.timer.every(20000,", """    this.step = 0;
+sub("    this.refreshMachines(cx);\n    repeat(this, cx, 20000,", """    this.step = 0;
     this.cast = null;
     for (const [ms, step] of [[900, 1], [1700, 2], [2500, 3], [3300, 4], [3900, 5], [4500, 6]]) cx.timer.after(ms, (cx) => { this.step = step; cx.notify(); });
     // While the bead of step 2 slides, the rail is drawn again every 45 ms, as a pointer
@@ -42,7 +45,7 @@ sub("    this.refreshMachines(cx);\n    cx.timer.every(20000,", """    this.step
     const born = Date.now();
     cx.timer.every(45, (cx) => { const at = Date.now() - born; if (at > 1750 && at < 2300) cx.notify(); });
     this.refreshMachines(cx);
-    cx.timer.every(20000,""")
+    repeat(this, cx, 20000,""")
 sub("  // The pointer came to a tab's bead or to its row, or left it.", """  act(m, now) {
     const all = m.flat.filter((c) => c.status);
     if (!this.cast) {
@@ -77,10 +80,11 @@ PY
 rm -rf "$W/demo"; mkdir -p "$W/demo"
 cp "$L"/mods/glyph/*.js "$L"/mods/glyph/mod.json "$W/demo/" && cp "$W/rail-demo.js" "$W/demo/rail.js"
 cp -R "$L/mods/glyph/icons" "$W/demo/icons"
+python3 "$S/tools/machine-dialogs.py" "$W/demo" || exit 1
 herdr-app check "$W/demo" 2>&1 | grep -q "^check passed" || { echo "stand-in does not pass the check: not tried"; herdr-app check "$W/demo" 2>&1 | tail -3 | cut -c1-400; exit 1; }
 [ "$1" = "dry" ] && { echo "dry run: stand-in passes the check"; exit 0; }
 # The stand-in, ui.js and data.js will run beside every other installed file of the mod.
-for f in "$L"/mods/glyph/*.js; do
+for f in "$W"/demo/*.js; do
   n=$(basename "$f")
   case "$n" in rail.js|ui.js|data.js) continue ;; esac
   cmp -s "$f" "$H/mods/glyph/$n" || { echo "the installed $n is not this checkout's: not filmed. Install this checkout first (tools/sync.sh), or film from the checkout that is installed"; exit 1; }

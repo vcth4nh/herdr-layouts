@@ -13,6 +13,8 @@
     "ctrl-shift-x": "glyph.close-pane",
     "cmd-shift-t": "glyph.transfer",
     "ctrl-shift-r": "glyph.transfer",
+    "cmd-,": "glyph.settings",
+    "ctrl-,": "glyph.settings",
     "cmd-p": "glyph.goto",
     "ctrl-shift-k": "glyph.goto",
     "cmd-y": "glyph.history",

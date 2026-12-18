@@ -19,12 +19,12 @@ const HERDR = {
   macOS: {
     global: "cmd-q cmd-h cmd-alt-h cmd-m cmd-t cmd-w ctrl-tab ctrl-shift-tab cmd-shift-] cmd-shift-[ cmd-alt-] cmd-alt-[ cmd-] cmd-[ cmd-shift-l cmd-n cmd-p cmd-shift-p cmd-, cmd-d cmd-shift-d cmd-shift-w cmd-shift-enter cmd-alt-left cmd-alt-right cmd-alt-up cmd-alt-down cmd-alt-shift-left cmd-alt-shift-right cmd-alt-shift-up cmd-alt-shift-down f2 shift-f2 cmd-/ cmd-shift-/ cmd-b cmd-= cmd-+ cmd-- cmd-0 cmd-1 cmd-2 cmd-3 cmd-4 cmd-5 cmd-6 cmd-7 cmd-8 cmd-9 ctrl-1 ctrl-2 ctrl-3 ctrl-4 ctrl-5 ctrl-6 ctrl-7 ctrl-8 ctrl-9",
     terminal: "cmd-f cmd-a cmd-c cmd-v ctrl-v alt-left alt-right alt-backspace cmd-left cmd-right cmd-backspace",
-    takes: { "cmd-t": ["tab.new", "glyph.new"], "cmd-w": ["tab.close", "glyph.close"], "cmd-shift-w": ["pane.close", "glyph.close-pane"], "cmd-p": ["mod.open:picker", "glyph.goto"], f2: ["tab.rename", "glyph.rename"] },
+    takes: { "cmd-,": ["app.settings", "glyph.settings"], "cmd-t": ["tab.new", "glyph.new"], "cmd-w": ["tab.close", "glyph.close"], "cmd-shift-w": ["pane.close", "glyph.close-pane"], "cmd-p": ["mod.open:picker", "glyph.goto"], f2: ["tab.rename", "glyph.rename"] },
   },
   "Linux and Windows": {
     global: "alt-1 alt-2 alt-3 alt-4 alt-5 alt-6 alt-7 alt-8 alt-9 alt-h alt-j alt-k alt-l alt-left alt-right alt-shift-h alt-shift-j alt-shift-k alt-shift-l ctrl-+ ctrl-- ctrl-0 ctrl-= ctrl-1 ctrl-2 ctrl-3 ctrl-4 ctrl-5 ctrl-6 ctrl-7 ctrl-8 ctrl-9 ctrl-pagedown ctrl-pageup ctrl-tab ctrl-shift-tab alt-] alt-[ ctrl-shift-pagedown ctrl-shift-pageup alt-down alt-up ctrl-? ctrl-shift-/ ctrl-shift-? ctrl-shift-b ctrl-shift-n ctrl-shift-t ctrl-shift-k ctrl-shift-p ctrl-, ctrl-shift-o ctrl-shift-e ctrl-shift-w ctrl-shift-x ctrl-shift-z ctrl-shift-l f2 shift-f2",
     terminal: "ctrl-backspace ctrl-left ctrl-right ctrl-shift-c ctrl-shift-v ctrl-shift-f ctrl-v ctrl-insert shift-insert",
-    takes: { "ctrl-shift-t": ["tab.new", "glyph.new"], "ctrl-shift-w": ["tab.close", "glyph.close"], "ctrl-shift-x": ["pane.close", "glyph.close-pane"], "ctrl-shift-k": ["mod.open:picker", "glyph.goto"], f2: ["tab.rename", "glyph.rename"] },
+    takes: { "ctrl-,": ["app.settings", "glyph.settings"], "ctrl-shift-t": ["tab.new", "glyph.new"], "ctrl-shift-w": ["tab.close", "glyph.close"], "ctrl-shift-x": ["pane.close", "glyph.close-pane"], "ctrl-shift-k": ["mod.open:picker", "glyph.goto"], f2: ["tab.rename", "glyph.rename"] },
   },
 };
 const words = (s) => new Set(s.split(" "));
@@ -36,7 +36,7 @@ const own = Object.entries(file["layout:glyph"]);
 const mods = (k) => k.split("-").slice(0, -1);
 const withCmd = (k) => mods(k).some((m) => ["cmd", "super", "win"].includes(m));
 for (const [k, a] of own) {
-  ok(/^glyph\.(rename|new(-[a-z0-9_-]+)?|close|close-pane|transfer|goto|history|awake|usage)$/.test(a), `${k}: ${a} is a command the bar waits for`);
+  ok(/^glyph\.(rename|new(-[a-z0-9_-]+)?|close|close-pane|transfer|settings|goto|history|awake|usage)$/.test(a), `${k}: ${a} is a command the bar waits for`);
   ok(!(mods(k).length === 1 && mods(k)[0] === "ctrl" && /^[a-z[]$/.test(k.split("-").pop())), `${k} is not a plain ctrl+letter, which programs rely on`);
   ok(!(mods(k).includes("ctrl") && mods(k).includes("alt")), `${k} is not ctrl+alt, which is AltGr on Windows`);
   ok(!mods(k).includes("secondary"), `${k} names its system's key: secondary would be ctrl outside macOS`);
@@ -62,10 +62,10 @@ const sorted = [...own].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k
 eq(keys().filter((b) => b.section === "layout:glyph").map((b) => [b.keys, b.action]), sorted, "the fake app's layout:glyph keys are keys.json's");
 
 // What the hover words show.
-const shown = () => ["glyph.new", "glyph.new-claude", "glyph.new-codex", "glyph.close", "glyph.close-pane", "glyph.transfer", "glyph.goto", "glyph.history", "glyph.awake", "glyph.usage", "glyph.rename"].map((n) => keyFor(n));
+const shown = () => ["glyph.new", "glyph.new-claude", "glyph.new-codex", "glyph.close", "glyph.close-pane", "glyph.transfer", "glyph.goto", "glyph.history", "glyph.awake", "glyph.usage", "glyph.settings", "glyph.rename"].map((n) => keyFor(n));
 globalThis.__platform = "macos";
-eq(shown(), ["⌘T", "⇧⌘C", "⇧⌘O", "⌘W", "⇧⌘W", "⇧⌘T", "⌘P", "⌘Y", "⇧⌘S", "⇧⌘M", "F2"], "macOS shows the ⌘ keys");
-const linux = ["Ctrl+Shift+T", "Ctrl+Shift+A", "Ctrl+Shift+D", "Ctrl+Shift+W", "Ctrl+Shift+X", "Ctrl+Shift+R", "Ctrl+Shift+K", "Ctrl+Shift+H", "Ctrl+Shift+S", "Ctrl+Shift+M", "F2"];
+eq(shown(), ["⌘T", "⇧⌘C", "⇧⌘O", "⌘W", "⇧⌘W", "⇧⌘T", "⌘P", "⌘Y", "⇧⌘S", "⇧⌘M", "⌘,", "F2"], "macOS shows the ⌘ keys");
+const linux = ["Ctrl+Shift+T", "Ctrl+Shift+A", "Ctrl+Shift+D", "Ctrl+Shift+W", "Ctrl+Shift+X", "Ctrl+Shift+R", "Ctrl+Shift+K", "Ctrl+Shift+H", "Ctrl+Shift+S", "Ctrl+Shift+M", "Ctrl+,", "F2"];
 for (const p of ["linux", "windows"]) {
   globalThis.__platform = p;
   eq(shown(), linux, `${p} shows the keys without ⌘`);
@@ -86,7 +86,7 @@ delete globalThis.__keys;
 
 // Herdr's own commands, named as keys.json names them, one with its first argument. The fake
 // app binds a few as a Mac's Herdr does, and none to adding a machine.
-eq([keyFor("app.settings"), keyFor("pane.split:right"), keyFor("pane.split:down"), keyFor("pane.zoom"), keyFor("space.new"), keyFor("mod.open:machine-add")],
+eq([keyFor("glyph.settings", "app.settings"), keyFor("pane.split:right"), keyFor("pane.split:down"), keyFor("pane.zoom"), keyFor("space.new"), keyFor("mod.open:machine-add")],
   ["⌘,", "⌘D", "⇧⌘D", "⇧⌘Enter", "⇧⌘N", ""], "Herdr's own keys are read the same way, and a command nobody bound has none");
 // The layout's section wins over global: ⌘T, ⌘W and ⇧⌘W are the layout's there.
 eq([keyFor("tab.new"), keyFor("tab.close"), keyFor("pane.close"), keyFor("glyph.close-pane", "pane.close")], ["", "", "", "⇧⌘W"], "a global key the layout gives to another command is not shown for Herdr's");

@@ -415,14 +415,14 @@ export const focused = () => {
 export const nextCommand = () => new Promise((resolve) => { globalThis.__deliver = resolve; });
 // The bindings in the order Herdr lists them, by section and then by key. The layout:glyph
 // ones are glyph/keys.json's, which keys-test.mjs checks. The global ones are a few of
-// Herdr's own on a Mac, for the commands glyph's controls run: three of them (⇧⌘W, ⌘T, ⌘W)
+// Herdr's own on a Mac, for the commands glyph's controls run: four of them
 // the layout gives to its own commands. A test may give others in globalThis.__keys.
 const KEYS = [
   ["global", "cmd-,", "app.settings"], ["global", "cmd-d", "pane.split:right"], ["global", "cmd-shift-d", "pane.split:down"], ["global", "cmd-shift-enter", "pane.zoom"],
   ["global", "cmd-shift-n", "space.new"], ["global", "cmd-shift-w", "pane.close"], ["global", "cmd-t", "tab.new"], ["global", "cmd-w", "tab.close"], ["global", "f2", "tab.rename"],
-  ["layout:glyph", "cmd-p", "glyph.goto"], ["layout:glyph", "cmd-shift-c", "glyph.new-claude"], ["layout:glyph", "cmd-shift-m", "glyph.usage"], ["layout:glyph", "cmd-shift-o", "glyph.new-codex"],
+  ["layout:glyph", "cmd-,", "glyph.settings"], ["layout:glyph", "cmd-p", "glyph.goto"], ["layout:glyph", "cmd-shift-c", "glyph.new-claude"], ["layout:glyph", "cmd-shift-m", "glyph.usage"], ["layout:glyph", "cmd-shift-o", "glyph.new-codex"],
   ["layout:glyph", "cmd-shift-s", "glyph.awake"], ["layout:glyph", "cmd-shift-t", "glyph.transfer"], ["layout:glyph", "cmd-shift-w", "glyph.close-pane"], ["layout:glyph", "cmd-t", "glyph.new"],
-  ["layout:glyph", "cmd-w", "glyph.close"], ["layout:glyph", "cmd-y", "glyph.history"], ["layout:glyph", "ctrl-shift-a", "glyph.new-claude"], ["layout:glyph", "ctrl-shift-d", "glyph.new-codex"],
+  ["layout:glyph", "cmd-w", "glyph.close"], ["layout:glyph", "cmd-y", "glyph.history"], ["layout:glyph", "ctrl-,", "glyph.settings"], ["layout:glyph", "ctrl-shift-a", "glyph.new-claude"], ["layout:glyph", "ctrl-shift-d", "glyph.new-codex"],
   ["layout:glyph", "ctrl-shift-h", "glyph.history"], ["layout:glyph", "ctrl-shift-k", "glyph.goto"], ["layout:glyph", "ctrl-shift-m", "glyph.usage"], ["layout:glyph", "ctrl-shift-r", "glyph.transfer"], ["layout:glyph", "ctrl-shift-s", "glyph.awake"], ["layout:glyph", "ctrl-shift-t", "glyph.new"],
   ["layout:glyph", "ctrl-shift-w", "glyph.close"], ["layout:glyph", "ctrl-shift-x", "glyph.close-pane"], ["layout:glyph", "f2", "glyph.rename"],
 ].map(([section, keys, action]) => ({ section, keys, action }));
@@ -436,7 +436,7 @@ export const layout = () => LAYOUT;
 export const window = () => ({ platform: globalThis.__platform ?? "macos", titlebar: "none", buttons: Boolean(globalThis.__buttons), maximized: Boolean(globalThis.__maximized), fullscreen: true, active: !globalThis.__inactive, visible: true });
 // A test may pretend Herdr's zoom with globalThis.__zoom.
 export const settings = () => ({ zoom: globalThis.__zoom ?? 1 });
-export const updates = () => ({ app: { version: "0.1.15", ready: "0.1.16", updates: true } });
+export const updates = () => ({ app: { version: "0.1.15", ready: "0.1.16", updates: true }, core: { version: "0.1.23" } });
 export const home = () => "/Users/me";
 export const appHome = () => "/Users/me/.config/herdr-app";
 // A test may say the mod is only being checked: globalThis.__checking = true.

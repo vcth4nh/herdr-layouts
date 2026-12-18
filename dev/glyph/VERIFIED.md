@@ -494,4 +494,9 @@ What each part of glyph was checked with, and what was never tried. The tools na
   - With two throwaway local hc sessions joined by `--via`, the rail's click handler ran against the real core from Node. With the link down it reported the failure. With the link back the next click connected and timed the machine.
   - `herdr-app check` passed. A real frame showed the arrows on offline pills and the bars on connected lines and pills. The sample fleet showed the arrow at both 256px and 160px.
   - Not tried with a real pointer, over SSH or on Linux or Windows. The test checks the PowerShell command as text.
+- **Machine dialogs on a Mac** (2026-12-18, herdr-app 0.1.21, hc 0.1.23)
+  - All 16 logic suites passed. `machines-test.mjs` exercised both dialogs with a sample fleet, including two saved names for one SSH target, duplicate presses, a fresh timing in the rail, and a changed SSH config with a draft in the input.
+  - `herdr-app check` rendered both dialogs and the Settings start page. Chromium previews showed both sets of arrows and the full hover fill of a dashed pill. A real rail frame showed the spacing at rest. The shared preview stayed byte for byte the same.
+  - With two local hc sessions, Settings reported the failed reconnect during an outage and Add a machine connected after the link came back. The rail passed the same check again. No real remote was reconnected or real pointer moved.
+  - A second install left the files unchanged. With unrecognized screen sources the installer warned, selected the original dialogs and the mod passed `herdr-app check`.
 - **Never run to its end:** a direct copy with a real password. Every step up to the prompt, and the typing into a pretend one, was tried. A real login, the files landing and a wrong password were not. `direct-pass.sh A B --ask` runs the copy for whoever has the password.

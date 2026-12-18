@@ -26,8 +26,9 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, run, layout, settings, window as win, openOverlay, agents, setAgentOrder, updates, checking, spaces, setShared, notify } from "herdr";
-import { model, fleet, connectMachine, ping, reach, PING, ORDER, here as hereName, goTab, goSub, lineUp, tabTip, subTip, since, find, tabMenu, asking, says, openHistory, keyFor, withKey, ripe, ripeness, repeat } from "./data.js";
+import { theme, run, layout, settings, window as win, openOverlay, agents, setAgentOrder, updates, checking, spaces, setShared } from "herdr";
+import { model, fleet, ping, reach, PING, ORDER, here as hereName, goTab, goSub, lineUp, tabTip, subTip, since, find, tabMenu, asking, says, openHistory, keyFor, withKey, ripe, ripeness, repeat } from "./data.js";
+import { openAdd, openSettings, reconnect, reconnecting, release, changedMachines } from "./machines.js";
 import { ICON, DISPLAY, alpha, orb, bead, tile, iconButton, bars, textWidth } from "./ui.js";
 
 const COMPACT = 160, WIDE = 256;
@@ -67,7 +68,6 @@ export function share(states, span) {
 export class Rail {
   constructor(cx) {
     this.machineInfo = [];
-    this.reconnecting = new Set();
     this.pings = {};  // another machine's name -> its last answers, newest last (reach in data.js)
     this.asking = {}; // the machines being asked now
     // Each tab's state and since when, kept across restarts: the app's own tab times
@@ -91,17 +91,36 @@ export class Rail {
     repeat(this, cx, 20000, (cx) => this.refreshMachines(cx));
     repeat(this, cx, PING.every, (cx) => this.probe(cx));
     repeat(this, cx, 60000, (cx) => cx.notify()); // resting logos fade by the minute
-    repeat(this, cx, 120, (cx) => { if (ripe(this.ripe)) cx.notify(); }); // a tab's title waited long enough to show
+    repeat(this, cx, 120, (cx) => {
+      if (ripe(this.ripe)) cx.notify(); // a tab's title waited long enough to show
+      if (changedMachines.size) {
+        const retried = [...changedMachines].filter(Boolean);
+        changedMachines.clear();
+        for (const name of retried) {
+          delete this.asking[name];
+          delete this.pings[name];
+        }
+        this.refreshMachines(cx, retried);
+        cx.notify();
+      }
+    });
   }
 
-  refreshMachines(cx) {
+  gone() {
+    release(this);
+  }
+
+  refreshMachines(cx, retried = []) {
     cx.spawn(async (cx) => {
       const before = this.machineInfo;
       const all = await fleet();
       // A reconnect may have answered since this list was asked for.
       if (!all || this.machineInfo !== before) return;
       const next = all.filter((k) => !k.temporary).map((k) => ({ name: k.name, state: k.state }));
-      if (JSON.stringify(next) === JSON.stringify(this.machineInfo)) return;
+      if (JSON.stringify(next) === JSON.stringify(this.machineInfo)) {
+        for (const name of retried) this.probe(cx, name);
+        return;
+      }
       this.machineInfo = next;
       cx.notify();
       // A machine that has just come into reach is asked at once.
@@ -110,38 +129,15 @@ export class Rail {
   }
 
   reconnect(name, cx) {
-    if (!name || checking() || this.dragged() || this.reconnecting.has(name)) return;
-    this.reconnecting.add(name);
+    if (this.dragged() || checking() || reconnecting.has(name)) return;
     delete this.asking[name];
     delete this.pings[name];
-    cx.notify();
-    cx.spawn(async (cx) => {
-      try {
-        const { state, why } = await connectMachine(name);
-        // The reply is the machine's new line. Leave the other machines alone.
-        if (this.machineInfo.some((k) => k.name === name)) {
-          this.machineInfo = this.machineInfo.map((k) => k.name === name ? { name, state } : k);
-        } else this.refreshMachines(cx);
-        if (state === "connected") {
-          notify({ title: `Connected to ${name}`, level: "success" });
-        } else if (state === "connecting") {
-          notify({ title: `Still connecting to ${name}`, body: why || "Herdr will keep trying", level: "info" });
-        } else {
-          const login = state === "needs_login";
-          notify({
-            title: login ? `${name} needs a login` : `Couldn't reconnect to ${name}`,
-            body: login ? `Run hc machine login ${name} in a terminal` : why || state.replace(/_/g, " "),
-            level: "warning", action: { name: "app.settings", args: { section: "machines" } },
-          });
-        }
-      } catch (e) {
-        notify({ title: `Couldn't reconnect to ${name}`, body: String(e?.message ?? e), level: "error" });
-        this.refreshMachines(cx);
-      } finally {
-        this.reconnecting.delete(name);
-        this.probe(cx, name);
-        cx.notify();
-      }
+    reconnect(this, name, cx, (state, cx) => {
+      // The reply is the machine's new line. Leave the other machines alone.
+      if (state && this.machineInfo.some((k) => k.name === name)) {
+        this.machineInfo = this.machineInfo.map((k) => k.name === name ? { name, state } : k);
+      } else this.refreshMachines(cx);
+      this.probe(cx, name);
     });
   }
 
@@ -153,7 +149,7 @@ export class Rail {
     // What a machine answered before it went out of reach says nothing once it is back.
     for (const name of Object.keys(this.pings)) if (!names.includes(name)) delete this.pings[name];
     for (const name of names) {
-      if ((only && name !== only) || this.asking[name] || this.reconnecting.has(name)) continue;
+      if ((only && name !== only) || this.asking[name] || reconnecting.has(name)) continue;
       const request = {};
       this.asking[name] = request;
       cx.spawn(async (cx) => {
@@ -177,19 +173,22 @@ export class Rail {
     return s.text ? `${name} answers in ${s.text.replace(/(m?s)$/, " $1")}` : s.bad ? `${name} is not answering` : "";
   }
 
-  // The same button on a machine's line and on its pill. Its padding reaches into
-  // the gaps on either side, so even the narrow rail has a 21px target.
-  signal(t, g, sig, said = "") {
-    const busy = this.reconnecting.has(g.name);
+  // On a line the button reaches into the gaps on either side. In a pill it
+  // has its own space inside the dashed edge, and the whole pill lights up.
+  signal(t, g, sig, said = "", pill = false) {
+    const busy = reconnecting.has(g.name);
     const there = g.state === "connected";
     const tip = busy ? `Reconnecting to ${g.name}` : says(`Reconnect to ${g.name}`, this.heardTip("It", sig));
     const ink = sig.bad || g.state === "needs_login" ? t.blocked : t.muted;
-    return h_flex().id(`ping-${g.name}`).h(22).flex_none().gap(5).px(5).ml(-5).mr(-5).items_center().rounded(7)
+    return h_flex().id(`ping-${g.name}`).flex_none().gap(5).items_center()
+      .when(pill, (el) => el.h(24).pl(4).pr(9))
+      .when(!pill, (el) => el.h(22).px(5).ml(-5).mr(-5).rounded(7))
       .when(!this.quiet, (el) => el.tooltip(tip))
-      .when(!this.quiet && !busy, (el) => el.cursor_pointer().hover((x) => x.bg(t.hover)))
+      .text_color(busy ? t.working : ink)
+      .when(!this.quiet && !busy, (el) => el.cursor_pointer().hover((x) => pill ? x.text_color(t.foreground) : x.bg(t.hover)))
       .on_click((_e, cx) => this.reconnect(g.name, cx))
       .child(busy || !there
-        ? svg(ICON(busy ? "ring" : "refresh")).size(13).ml(-1).mr(-1).flex_none().text_color(busy ? t.working : ink).when(busy, (el) => el.spin(1300))
+        ? svg(ICON(busy ? "ring" : "refresh")).size(13).when(!pill, (el) => el.ml(-1).mr(-1)).flex_none().when(busy, (el) => el.spin(1300))
         : bars(t, sig.lit, ink))
       .when(Boolean(said), (el) => el.child(div().flex_none().text_size(11).text_color(sig.bad ? t.blocked : t.dim).child(said)));
   }
@@ -516,8 +515,8 @@ export class Rail {
       // Out of reach, the way to its settings is here.
       .when(!there, (el) => el.child(iconButton(t, {
         id: `machine-fix-${g.name}`, icon: "gear", size: 18, glyph: 12, color: login ? t.blocked : t.dim,
-        tip: withKey("Machines", keyFor("app.settings:machines")),
-        onClick: () => run("app.settings", { section: "machines" }),
+        tip: withKey("Machines", keyFor("glyph.machines", "app.settings:machines")),
+        onClick: () => openSettings("machines"),
       })));
   }
 
@@ -537,19 +536,20 @@ export class Rail {
         const tip = there ? `New project on ${name}`
           : login ? `${name} needs a login. Run hc machine login ${name}. Click for Settings`
           : `${name} is ${(g.why ?? g.state).replace(/_/g, " ")}. Click for Settings`;
-        return h_flex().id(`machine-${g.name ?? "local"}`).h(24).flex_none().max_w_full().pr(sig ? 8 : 0).gap(5).items_center().rounded(12)
+        return h_flex().id(`machine-${g.name ?? "local"}`).h(26).flex_none().max_w_full().items_center().rounded(13)
+          .hover((x) => x.bg(t.hover))
           .border_1().border_dashed().border_color(login ? alpha(t.blocked, "99") : t.input)
-          .child(h_flex().id(`shelf-${g.name ?? "local"}`).min_w(0).h(22).pl(8).pr(sig ? 1 : 8).items_center().rounded(11).cursor_pointer()
+          .child(h_flex().id(`shelf-${g.name ?? "local"}`).min_w(0).h(24).pl(9).pr(sig ? 4 : 9).items_center().cursor_pointer()
             .text_color(login ? t.blocked : there ? t.muted : t.dim)
-            .hover((x) => x.bg(t.hover).text_color(login ? t.blocked : t.foreground))
+            .hover((x) => x.text_color(login ? t.blocked : t.foreground))
             .when(!this.quiet, (el) => el.tooltip(tip))
             .on_click(() => {
               if (this.dragged()) return;
               if (there) run("space.new", { machine: g.name ?? "" });
-              else run("app.settings", { section: "machines" });
+              else openSettings("machines");
             })
             .child(div().min_w(0).truncate().text_size(12).font_family(DISPLAY).font_semibold().child(name)))
-          .when(Boolean(sig), (el) => el.child(this.signal(t, g, sig)));
+          .when(Boolean(sig), (el) => el.child(this.signal(t, g, sig, "", true)));
       }));
   }
 
@@ -710,9 +710,9 @@ export class Rail {
     // Five buttons, which the rail at its narrower width just holds.
     return h_flex().h(42).flex_none().px(6).gap(2).items_center().justify_center()
       .child(div().relative().flex_none()
-        .child(iconButton(t, { id: "settings", icon: "gear", tip: withKey(ready ? "Settings: an update is ready" : "Settings", keyFor("app.settings")), onClick: () => run("app.settings") }))
+        .child(iconButton(t, { id: "settings", icon: "gear", tip: withKey(ready ? "Settings: an update is ready" : "Settings", keyFor("glyph.settings", "app.settings")), onClick: () => openSettings() }))
         .when(ready, (el) => el.child(div().absolute().top(4).right(4).size(6).rounded_full().bg(t.accent))))
-      .child(iconButton(t, { id: "add-machine", icon: "server-plus", tip: withKey("Add a machine", keyFor("mod.open:machine-add")), onClick: () => run("mod.open", { name: "machine-add" }) }))
+      .child(iconButton(t, { id: "add-machine", icon: "server-plus", tip: withKey("Add a machine", keyFor("glyph.add-machine", "mod.open:machine-add")), onClick: openAdd }))
       .child(iconButton(t, { id: "space-new", icon: "plus", tip: withKey("New project", keyFor("space.new")), onClick: () => run("space.new") }))
       .child(iconButton(t, { id: "history", icon: "history", tip: asking("history") ? "" : withKey("Closed projects", keyFor("glyph.history")), onClick: (_e, cx) => openHistory(false, cx) }))
       .child(iconButton(t, {
